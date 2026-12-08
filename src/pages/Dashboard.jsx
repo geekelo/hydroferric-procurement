@@ -9,6 +9,7 @@ import { useStore } from '../domain/store.jsx'
 import { formatWhen } from '../lib/format.js'
 import { StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock } from '../domain/documents.js'
+import { VerificationCard } from '../components/Verification.jsx'
 import { DecisionForm, Empty, PageHead } from '../components/ui.jsx'
 import { useState } from 'react'
 
@@ -16,14 +17,26 @@ export function Pending() {
   const { state } = useStore()
   const user = currentUser(state)
   const tasks = pendingItems(state, user)
+  const verifying = user.role === 'verifier'
   return (
     <>
-      <PageHead kicker="Approving" title="Pending" lead="Items waiting for your decision." />
+      <PageHead
+        kicker={verifying ? 'Verifying' : 'Approving'}
+        title="Pending"
+        lead={verifying ? 'Delivery checklists waiting for your confirmation.' : 'Items waiting for your decision.'}
+      />
       {tasks.length ? (
         <div className="stack">
           {tasks.map((task) => <PendingCard key={task.id} task={task} />)}
         </div>
-      ) : <Empty title="Nothing is pending" text="When a requisition, quotation, payment or delivery reaches you, it will appear here." />}
+      ) : (
+        <Empty
+          title="Nothing is pending"
+          text={verifying
+            ? 'When accounts hold an invoice for delivery confirmation, the checklist will appear here.'
+            : 'When a requisition, quotation, payment or delivery reaches you, it will appear here.'}
+        />
+      )}
     </>
   )
 }
@@ -55,11 +68,15 @@ function PendingCard({ task }) {
   const block = taskBlock(store.state, task)
   const request = taskRequest(store.state, task)
   if (task.type === 'verify') {
+    const verification = store.state.verifications.find((item) => item.id === task.recordId)
+    if (!verification) return null
     return (
-      <a className="card card-pad task" href={task.href}>
-        <strong>{task.title}</strong>
-        <span>{task.detail}</span>
-      </a>
+      <VerificationCard
+        verification={verification}
+        user={currentUser(store.state)}
+        assignee={personName(store.state, verification.assigneeId)}
+        saveVerification={store.saveVerification}
+      />
     )
   }
   return (
@@ -90,9 +107,14 @@ export function Done() {
   const { state } = useStore()
   const user = currentUser(state)
   const rows = decidedItems(state, user)
+  const verifying = user.role === 'verifier'
   return (
     <>
-      <PageHead kicker="Approving" title="Done" lead="Decisions you have already recorded." />
+      <PageHead
+        kicker={verifying ? 'Verifying' : 'Approving'}
+        title="Done"
+        lead={verifying ? 'Delivery confirmations you have already recorded.' : 'Decisions you have already recorded.'}
+      />
       {rows.length ? (
         <section className="card card-pad">
           {rows.map((row) => (

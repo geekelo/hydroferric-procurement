@@ -32,6 +32,7 @@ export function homeHash(user) {
 }
 
 export function deskLabel(user) {
+  if (user?.role === 'verifier') return 'Verifying'
   const desk = deskOf(user)
   if (desk === 'approving') return 'Approving'
   if (desk === 'accounts') return 'Accounts'

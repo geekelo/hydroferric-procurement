@@ -5,7 +5,7 @@ import { Icon } from '../components/Icons.jsx'
 import { currentUser, personName, projectFigures, visibleProjects } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { RequestList } from '../components/Documents.jsx'
-import { approvalBlock } from '../domain/documents.js'
+import { VerificationCard } from '../components/Verification.jsx'
 import { Empty, Field, PageHead } from '../components/ui.jsx'
 
 export function Projects() {
@@ -112,42 +112,5 @@ export function ProjectDetail({ id, verificationId, requestId = '' }) {
       {user.role === 'requester' || user.role === 'admin' ? <a className="fab" href={`#/requests/new?project=${project.id}`} aria-label="New request"><Icon name="plus" size={22} /></a> : null}
       {focus?.status === 'assigned' ? <VerificationCard verification={focus} user={user} assignee={personName(state, focus.assigneeId)} saveVerification={saveVerification} /> : null}
     </>
-  )
-}
-
-function VerificationCard({ verification, user, assignee, saveVerification }) {
-  const { state } = useStore()
-  const [checklist, setChecklist] = useState(verification.checklist)
-  const [deliveryConfirmed, setDeliveryConfirmed] = useState(verification.deliveryConfirmed)
-  const [remarks, setRemarks] = useState(verification.remarks)
-  const allowed = user.role === 'admin' || user.id === verification.assigneeId
-  if (verification.status !== 'assigned') return null
-  const payload = { id: verification.id, checklist, deliveryConfirmed, remarks, evidence: verification.evidence }
-  const documentBlock = approvalBlock(state, state.requests.find((item) => item.id === verification.requestId), 'po_waybill')
-  return (
-    <article className="card card-pad stack">
-      <h2>{verification.number} · delivery checklist</h2>
-      {!allowed ? <p className="hint">Assigned to {assignee}. Sign in as that verifier to complete it.</p> : null}
-      <div className="check-list">
-        {checklist.map((item) => (
-          <label key={item.id} className="check">
-            <input type="checkbox" checked={item.done} disabled={!allowed} onChange={(event) => setChecklist(checklist.map((line) => line.id === item.id ? { ...line, done: event.target.checked } : line))} />
-            {item.label}
-          </label>
-        ))}
-      </div>
-      <label className="check"><input type="checkbox" checked={deliveryConfirmed} disabled={!allowed} onChange={(event) => setDeliveryConfirmed(event.target.checked)} /> Delivery confirmed</label>
-      <p className="hint">Photographs and the waybill are filed on the request by the HOD, accounts, the MD or the site admin. An approver cannot upload them.</p>
-      <div className="chips">{(verification.evidence || []).map((file) => <span key={file.id} className="chip">{file.name}</span>)}</div>
-      <Field label="Remarks"><textarea rows={3} value={remarks} disabled={!allowed} onChange={(event) => setRemarks(event.target.value)} /></Field>
-      {documentBlock ? <p className="hint">{documentBlock}</p> : null}
-      {allowed ? (
-        <div className="btn-row">
-          <button className="btn btn-ghost" type="button" onClick={() => saveVerification(payload)}>Save progress</button>
-          <button className="btn btn-primary" type="button" onClick={() => saveVerification({ ...payload, decision: 'approve' })} disabled={Boolean(documentBlock)}>Approve verification</button>
-          <button className="btn btn-danger" type="button" onClick={() => saveVerification({ ...payload, decision: 'reject' })}>Refuse delivery</button>
-        </div>
-      ) : null}
-    </article>
   )
 }
