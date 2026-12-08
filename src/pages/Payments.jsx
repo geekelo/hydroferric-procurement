@@ -21,6 +21,7 @@ export function Payments() {
   const [picked, setPicked] = useState({})
   const [terms, setTerms] = useState('')
   const [days, setDays] = useState('')
+  const [panel, setPanel] = useState('schedules')
   const finance = ['finance', 'admin'].includes(user.role)
   const own = new Set(state.requests.filter((request) => request.requesterId === user.id).map((request) => request.id))
   const eligible = useMemo(() => state.invoices.filter((invoice) => {
@@ -94,18 +95,22 @@ export function Payments() {
           <button className="btn btn-primary" type="submit">Create schedule</button>
         </form>
       ) : null}
-      <section className="split">
-        <article className="card card-pad">
+      <div className="tabs pay-tabs" role="tablist" aria-label="Payment lists">
+        <button type="button" role="tab" className={`tab ${panel === 'schedules' ? 'on' : ''}`} aria-selected={panel === 'schedules'} onClick={() => setPanel('schedules')}>Schedules</button>
+        <button type="button" role="tab" className={`tab ${panel === 'disbursements' ? 'on' : ''}`} aria-selected={panel === 'disbursements'} onClick={() => setPanel('disbursements')}>Disbursements</button>
+      </div>
+      <section className={`split pay-split show-${panel}`}>
+        <article className="card card-pad" data-panel="schedules">
           <h2>Schedules</h2>
-          {visibleSchedules.map((schedule) => (
+          {visibleSchedules.length ? visibleSchedules.map((schedule) => (
             <p key={schedule.id}><a href={`#/payments/${schedule.id}`}>{schedule.number}</a> · {formatDate(schedule.from)} – {formatDate(schedule.to)} · <StatusBadge map={SCHEDULE_STATUS} status={schedule.status} /></p>
-          ))}
+          )) : <p className="hint">No schedules yet.</p>}
         </article>
-        <article className="card card-pad">
+        <article className="card card-pad" data-panel="disbursements">
           <h2>Disbursements</h2>
-          {visiblePayments.map((payment) => (
+          {visiblePayments.length ? visiblePayments.map((payment) => (
             <p key={payment.id}><a href={`#/payments/${payment.id}`}>{payment.number}</a> · {supplierById(state, payment.supplierId)?.name} · {money(disbursed(payment))} of {money(payment.approvedAmount)}</p>
-          ))}
+          )) : <p className="hint">No disbursements recorded yet.</p>}
         </article>
       </section>
     </>

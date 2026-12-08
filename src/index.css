@@ -141,6 +141,7 @@ p { margin: 0; }
 .flow-index { color: var(--teal-deep); font-family: var(--display); font-weight: 700; }
 .flow-step p, .flow-step em { color: var(--muted); font-size: 0.86rem; font-style: normal; }
 .split { display: grid; grid-template-columns: 1.3fr 0.9fr; gap: 16px; }
+.tabs.pay-tabs { display: none; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .doc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .req-board { background: white; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
@@ -594,10 +595,29 @@ p { margin: 0; }
   .drawer-back.mobile-page { background: var(--paper); animation: none; }
   .mobile-page .drawer { width: 100%; box-shadow: none; animation: drawer-in 0.24s ease-out; }
   .mobile-page .drawer-bar { padding: 8px 12px; background: var(--sidebar); border-bottom: 0; }
-  .drawer-back-btn { display: inline-flex; color: white; }
-  .drawer-title { margin: 0 0 0 auto; color: white; font-size: 0.95rem; }
+  .drawer-back.mobile-page .drawer-back-btn { display: inline-flex; color: white; }
+  .drawer-back.mobile-page .drawer-title { margin: 0 0 0 auto; color: white; font-size: 0.95rem; }
   .mobile-page .drawer-close { display: none; }
   .mobile-page .drawer-body { padding: 16px 14px calc(28px + env(safe-area-inset-bottom)); }
+  /* Sheet: same slide-from-right panel on mobile, with the close control kept. */
+  .drawer-back.mobile-sheet { background: rgba(22, 36, 52, 0.46); }
+  .mobile-sheet .drawer { width: min(100vw, 100%); max-width: 100%; animation: drawer-in 0.24s ease-out; }
+  .mobile-sheet .drawer-bar { padding: 10px 12px; }
+  .mobile-sheet .drawer-title { font-size: 0.92rem; }
+  .mobile-sheet .drawer-body { padding: 14px 12px calc(24px + env(safe-area-inset-bottom)); }
+  .mobile-sheet .drawer-close { display: inline-flex; }
+  .payment-drawer .drawer-body { font-size: 13px; }
+  .payment-drawer .page-head h1, .payment-drawer h1 { font-size: 1.25rem; }
+  .payment-drawer .page-head .lead, .payment-drawer .lead { font-size: 0.82rem; }
+  .payment-drawer .kicker { font-size: 0.68rem; }
+  .payment-drawer .notice { font-size: 0.8rem; padding: 10px 12px; }
+  .payment-drawer .stat-grid { gap: 8px; }
+  .payment-drawer .stat { padding: 10px; }
+  .payment-drawer .stat b { font-size: 0.95rem; }
+  .payment-drawer .stat span, .payment-drawer .stat em { font-size: 0.72rem; }
+  .payment-drawer .table th, .payment-drawer .table td { font-size: 0.78rem; }
+  .payment-drawer .card h2, .payment-drawer h2 { font-size: 0.95rem; }
+  .payment-drawer .hint, .payment-drawer .timeline span, .payment-drawer .timeline time { font-size: 0.76rem; }
   /* Popup variant: a centred card over a dimmed backdrop instead of a full page. */
   .drawer-back.mobile-popup { justify-content: center; align-items: center; padding: 12px; }
   .mobile-popup .drawer { width: 100%; height: auto; max-height: 100%; border-radius: 18px; overflow: hidden; box-shadow: 0 18px 48px rgba(22, 36, 52, 0.34); animation: popup-in 0.22s ease-out; }
@@ -639,6 +659,13 @@ p { margin: 0; }
   .split, .login { grid-template-columns: 1fr; }
 }
 @media (max-width: 860px) {
+  .tabs.pay-tabs { display: flex; }
+  .tabs.pay-tabs .tab { flex: 1 1 0; justify-content: center; text-align: center; border-radius: 14px; }
+  .pay-split { grid-template-columns: 1fr; }
+  .pay-split > [data-panel] { display: none; }
+  .pay-split.show-schedules > [data-panel="schedules"],
+  .pay-split.show-disbursements > [data-panel="disbursements"] { display: block; }
+  .pay-split > [data-panel] > h2 { display: none; }
   .sidebar { width: min(300px, 88vw); transform: translateX(-105%); padding-top: max(18px, env(safe-area-inset-top)); }
   .sidebar.open { transform: none; }
   .scrim.show { display: block; position: fixed; inset: 0; background: rgba(22, 36, 52, 0.45); z-index: 15; }

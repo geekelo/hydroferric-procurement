@@ -24,17 +24,19 @@ function parseRoute(hash) {
   return { parts: path.split('/').filter(Boolean), search: new URLSearchParams(search) }
 }
 
-// A single request opens in a panel over the page the user came from.
-function isRequestPanel(hash) {
+// A request or payment record opens in a panel over the page the user came from.
+function isDetailPanel(hash) {
   const [section, id, action] = parseRoute(hash).parts
-  return section === 'requests' && Boolean(id) && id !== 'new' && action !== 'edit'
+  if (section === 'requests' && id && id !== 'new' && action !== 'edit') return true
+  if (section === 'payments' && id) return true
+  return false
 }
 
 function Workspace() {
   const { state } = useStore()
   const [nav, setNav] = useState(() => {
     const first = window.location.hash || '#/'
-    return { hash: first, base: isRequestPanel(first) ? '' : first, fromPanel: false }
+    return { hash: first, base: isDetailPanel(first) ? '' : first, fromPanel: false }
   })
   const hash = nav.hash
   useEffect(() => {
@@ -42,14 +44,14 @@ function Workspace() {
       const next = window.location.hash || '#/'
       setNav((prev) => ({
         hash: next,
-        base: isRequestPanel(next) ? prev.base : next,
-        fromPanel: isRequestPanel(prev.hash) && !isRequestPanel(next),
+        base: isDetailPanel(next) ? prev.base : next,
+        fromPanel: isDetailPanel(prev.hash) && !isDetailPanel(next),
       }))
     }
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)
   }, [])
-  const panelOpen = isRequestPanel(hash)
+  const panelOpen = isDetailPanel(hash)
   const keepScroll = panelOpen || nav.fromPanel
   useEffect(() => {
     if (!keepScroll) window.scrollTo(0, 0)
@@ -122,16 +124,29 @@ function Workspace() {
     return <Empty title="That page is not on your desk" action={homeLink} />
   }
 
-  // A request opens over the page the user came from. A direct link falls back to its project.
-  const request = panelOpen ? state.requests.find((item) => item.id === id) : null
-  const fallback = request?.projectId && desk !== 'approving' && desk !== 'accounts' ? `#/projects/${request.projectId}` : home
+  // Detail records open over the page the user came from.
+  const request = panelOpen && section === 'requests' ? state.requests.find((item) => item.id === id) : null
+  const schedule = panelOpen && section === 'payments' ? state.schedules.find((item) => item.id === id) : null
+  const payment = panelOpen && section === 'payments' && !schedule ? state.payments.find((item) => item.id === id) : null
+  const paymentPanel = Boolean(schedule || payment || (panelOpen && section === 'payments'))
+  const fallback = request?.projectId && desk !== 'approving' && desk !== 'accounts'
+    ? `#/projects/${request.projectId}`
+    : paymentPanel
+      ? '#/payments'
+      : home
   const base = panelOpen ? nav.base || fallback : hash
   const close = () => { window.location.hash = base }
+  const drawerTitle = request?.number || schedule?.number || payment?.number || (paymentPanel ? 'Payment' : 'Requisition')
   return (
     <Shell hash={base}>
       {build(base)}
       {panelOpen ? (
-        <Drawer title={request ? request.number : 'Requisition'} onClose={close}>
+        <Drawer
+          className={paymentPanel ? 'payment-drawer' : ''}
+          mobile={paymentPanel ? 'sheet' : 'page'}
+          title={drawerTitle}
+          onClose={close}
+        >
           {build(hash)}
         </Drawer>
       ) : null}
