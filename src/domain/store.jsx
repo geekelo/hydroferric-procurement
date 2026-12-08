@@ -80,6 +80,7 @@ export function StoreProvider({ children }) {
       hideDocumentComment: (projectId, documentId, commentId) => dispatch({ type: 'hide-document-comment', projectId, documentId, commentId }),
       archiveDocumentComment: (projectId, documentId, commentId, archived = true) => dispatch({ type: 'archive-document-comment', projectId, documentId, commentId, archived }),
       archiveCommentMonth: (month) => dispatch({ type: 'archive-comment-month', month }),
+      designateStage: (payload) => dispatch({ type: 'designate-stage', ...payload }),
       saveUser: (user) => dispatch({ type: 'save-user', user }),
       savePolicy: (policy) => dispatch({ type: 'save-policy', policy }),
       restore: (data) => dispatch({ type: 'restore', data }),

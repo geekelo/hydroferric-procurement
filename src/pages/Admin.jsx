@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { DEPARTMENTS, ROLES, roleLabel } from '../domain/constants.js'
-import { currentUser, personName } from '../domain/selectors.js'
+import { currentUser } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { paymentLevels, quotationLevels, requestLevels } from '../domain/workflow.js'
 import { money } from '../lib/format.js'
@@ -37,14 +37,13 @@ function People() {
       </div>
       <div className="table-wrap card">
         <table className="table">
-          <thead><tr><th>Name</th><th>Role</th><th>Department</th><th>Delegate</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Role</th><th>Department</th><th>Status</th><th></th></tr></thead>
           <tbody>
             {state.users.map((person) => (
               <tr key={person.id}>
                 <td data-label="Name"><strong>{person.name}</strong><span className="muted">{person.email}</span></td>
                 <td data-label="Role"><Badge tone="purple">{roleLabel(person.role)}</Badge></td>
                 <td data-label="Department">{person.department}</td>
-                <td data-label="Delegate">{person.delegateActive ? personName(state, person.delegateId) : '—'}</td>
                 <td data-label="Status">{person.active ? 'Active' : 'Inactive'}</td>
                 <td><button className="btn btn-ghost btn-small" type="button" onClick={() => setEditing(person)}>Edit</button></td>
               </tr>
@@ -58,12 +57,11 @@ function People() {
 }
 
 function PersonModal({ person, onClose, onSave }) {
-  const { state } = useStore()
-  const [form, setForm] = useState({ ...person, delegateId: person.delegateId || '', delegateActive: Boolean(person.delegateActive) })
+  const [form, setForm] = useState({ ...person })
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
   return (
     <Modal title={person.id ? person.name : 'New person'} onClose={onClose}>
-      <form className="stack" onSubmit={(event) => { event.preventDefault(); onSave({ ...form, active: form.active !== false, delegateActive: Boolean(form.delegateActive) }) }}>
+      <form className="stack" onSubmit={(event) => { event.preventDefault(); onSave({ ...form, active: form.active !== false }) }}>
         {!person.id ? <Field label="Name"><input value={form.name} onChange={set('name')} required /></Field> : null}
         {!person.id ? <Field label="Email"><input type="email" value={form.email} onChange={set('email')} required /></Field> : null}
         <Field label="Title"><input value={form.title || ''} onChange={set('title')} /></Field>
@@ -73,13 +71,6 @@ function PersonModal({ person, onClose, onSave }) {
         <Field label="Department">
           <select value={form.department} onChange={set('department')}>{DEPARTMENTS.map((item) => <option key={item}>{item}</option>)}</select>
         </Field>
-        <Field label="Delegate">
-          <select value={form.delegateId || ''} onChange={set('delegateId')}>
-            <option value="">None</option>
-            {state.users.filter((item) => item.id !== person.id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </Field>
-        <label className="check"><input type="checkbox" checked={Boolean(form.delegateActive)} onChange={set('delegateActive')} /> Delegation active</label>
         {person.id ? <label className="check"><input type="checkbox" checked={form.active !== false} onChange={(event) => setForm({ ...form, active: event.target.checked })} /> Active</label> : null}
         <button className="btn btn-primary" type="submit">Save</button>
       </form>

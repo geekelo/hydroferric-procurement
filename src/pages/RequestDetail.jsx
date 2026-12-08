@@ -12,12 +12,13 @@ import {
 } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import {
-  actingFor,
   alreadyActed,
+  candidatesForLevel,
   pendingLevel,
   requestTotal,
   userMayDecide,
 } from '../domain/workflow.js'
+import { canDelegateStage } from '../domain/desk.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
 import { CostFigures, RequestComments, StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock, canFileDocuments } from '../domain/documents.js'
@@ -141,11 +142,11 @@ export function RequestDetail({ id }) {
         <div className="stack">
           <article className="card rq-card">
             <h2 className="rq-h2"><Icon name="admin" size={20} /> Approval trail</h2>
-            <LevelList state={state} levels={request.approval?.levels} />
+            <LevelList state={state} request={request} chain="approval" levels={request.approval?.levels} />
             {request.quoteApproval ? (
               <>
                 <h3>Quotation approval</h3>
-                <LevelList state={state} levels={request.quoteApproval.levels} />
+                <LevelList state={state} request={request} chain="quoteApproval" levels={request.quoteApproval.levels} />
               </>
             ) : null}
           </article>
@@ -201,12 +202,17 @@ const LEVEL_STATUS = {
   returned: { label: 'Returned', tone: 'warn' },
 }
 
-function LevelList({ state, levels }) {
+function LevelList({ state, request, chain, levels }) {
+  const store = useStore()
+  const user = currentUser(state)
+  const canDelegate = canDelegateStage(user, request)
   if (!levels?.length) return <p className="hint">Not in approval.</p>
   return (
     <ol className="trail">
       {levels.map((level, index) => {
         const who = level.actorId || level.designatedUserId
+        const open = ['pending', 'waiting'].includes(level.status)
+        const candidates = candidatesForLevel(state, level)
         return (
           <li key={`${level.role}-${index}`}>
             <i className={`trail-dot ${level.status}`} aria-hidden="true" />
@@ -215,8 +221,21 @@ function LevelList({ state, levels }) {
             </span>
             <div>
               <strong>{roleLabel(level.role)}{who ? ` — ${personName(state, who)}` : ''}</strong>
-              <span>{level.actorId ? '' : 'No decision yet'}</span>
+              <span>{level.actorId ? '' : level.designatedUserId ? 'Delegated · no decision yet' : 'Not delegated yet'}</span>
               {level.comment ? <p>{level.comment}</p> : null}
+              {canDelegate && open ? (
+                <label className="rq-delegate">
+                  <span>Delegate to</span>
+                  <select
+                    aria-label={`Delegate ${roleLabel(level.role)} stage`}
+                    value={level.designatedUserId || ''}
+                    onChange={(event) => store.designateStage({ requestId: request.id, chain, index, designatedUserId: event.target.value })}
+                  >
+                    <option value="">Any {roleLabel(level.role).toLowerCase()}</option>
+                    {candidates.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+                  </select>
+                </label>
+              ) : null}
             </div>
             <time>{level.at ? formatWhen(level.at) : ''}</time>
           </li>
@@ -232,7 +251,6 @@ function RequestDecision({ request, level, user, state, store }) {
   if (!allowed) {
     return <Notice>Waiting for the {roleLabel(level.role)}. You will be notified if it reaches your desk.</Notice>
   }
-  const acting = actingFor(state, user, level)
   const block = approvalBlock(state, request, 'request')
   return (
     <article className="card card-pad stack">
@@ -241,7 +259,7 @@ function RequestDecision({ request, level, user, state, store }) {
       <DecisionForm
         comment={comment}
         setComment={setComment}
-        note={block || (acting.length ? `You are acting for ${acting.map((person) => person.name).join(', ')}.` : `This is the ${roleLabel(level.role)} level.`)}
+        note={block || (level.designatedUserId ? `Delegated to you as ${roleLabel(level.role)}.` : `This is the ${roleLabel(level.role)} level.`)}
         approveDisabled={Boolean(block)}
         approveLabel="Approve level"
         onApprove={() => store.decideRequest(request.id, 'approve', comment)}
@@ -329,7 +347,7 @@ function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel
           <DecisionForm
             comment={comment}
             setComment={setComment}
-            note={approvalBlock(state, request, 'quotation') || (actingFor(state, user, quoteLevel).length ? `You are acting for ${actingFor(state, user, quoteLevel).map((person) => person.name).join(', ')}.` : 'Designated quotation approval. Approving issues the purchase order.')}
+            note={approvalBlock(state, request, 'quotation') || (quoteLevel.designatedUserId ? 'Delegated quotation approval. Approving issues the purchase order.' : 'Quotation approval. Approving issues the purchase order.')}
             approveDisabled={Boolean(approvalBlock(state, request, 'quotation'))}
             approveLabel="Approve and issue order"
             onApprove={() => store.decideQuotation(request.id, 'approve', comment)}

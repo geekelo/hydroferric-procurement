@@ -54,7 +54,7 @@ export function createSeed() {
   const users = [
     { id: 'u-ada', name: 'Adaeze Okonkwo', email: 'adaeze.okonkwo@hydroferric.example', role: 'requester', title: 'Project engineer', department: 'Projects', active: true, delegateId: null, delegateActive: false },
     { id: 'u-ibrahim', name: 'Ibrahim Musa', email: 'ibrahim.musa@hydroferric.example', role: 'reviewer', title: 'Operations reviewer', department: 'Operations', active: true, delegateId: null, delegateActive: false },
-    { id: 'u-funmi', name: 'Funmilayo Adeyemi', email: 'funmilayo.adeyemi@hydroferric.example', role: 'approver', title: 'General manager', department: 'Executive', active: true, delegateId: 'u-yusuf', delegateActive: true },
+    { id: 'u-funmi', name: 'Funmilayo Adeyemi', email: 'funmilayo.adeyemi@hydroferric.example', role: 'approver', title: 'General manager', department: 'Executive', active: true, delegateId: null, delegateActive: false },
     { id: 'u-chinedu', name: 'Chinedu Okafor', email: 'chinedu.okafor@hydroferric.example', role: 'procurement', title: 'Procurement lead', department: 'Procurement', active: true, delegateId: null, delegateActive: false },
     { id: 'u-ngozi', name: 'Ngozi Eze', email: 'ngozi.eze@hydroferric.example', role: 'verifier', title: 'Project verifier', department: 'Projects', active: true, delegateId: null, delegateActive: false },
     { id: 'u-tunde', name: 'Tunde Bakare', email: 'tunde.bakare@hydroferric.example', role: 'finance', title: 'Finance controller', department: 'Finance', active: true, delegateId: null, delegateActive: false },
@@ -400,8 +400,8 @@ export function createSeed() {
       approval: {
         levels: [
           level('reviewer', 'approved', 'u-ibrahim', 'Procedure and quantities check out.', '2026-11-18T08:40:00.000Z'),
-          level('approver', 'pending'),
-          level('finance', 'waiting'),
+          level('approver', 'pending', null, '', null, 'u-funmi'),
+          level('finance', 'waiting', null, '', null, 'u-tunde'),
         ],
       },
       quoteApproval: null,
@@ -426,7 +426,7 @@ export function createSeed() {
       updatedAt: '2026-11-18T14:20:00.000Z',
       attachments: [],
       approval: {
-        levels: [level('reviewer', 'pending'), level('approver', 'waiting')],
+        levels: [level('reviewer', 'pending', null, '', null, 'u-ibrahim'), level('approver', 'waiting', null, '', null, 'u-funmi')],
       },
       quoteApproval: null,
       history: [hist('h-n1', '2026-11-18T14:20:00.000Z', 'u-amaka', 'Request submitted')],
@@ -858,7 +858,7 @@ export function createSeed() {
     { id: 'n-1', userId: 'u-ibrahim', at: '2026-11-18T14:20:00.000Z', read: false, title: 'Request to review', body: 'PR-2026-0009 Safety signage is waiting for review.', href: '#/requests/req-review' },
     { id: 'n-2', userId: 'u-funmi', at: '2026-11-18T08:40:00.000Z', read: false, title: 'Approval waiting', body: 'PR-2026-0008 Welding consumables needs your approval.', href: '#/requests/req-approve' },
     { id: 'n-3', userId: 'u-funmi', at: '2026-11-18T09:45:00.000Z', read: false, title: 'Quotation recommendation', body: 'Sahel is recommended for the Kaduna clarifier spares.', href: '#/requests/req-recommend' },
-    { id: 'n-4', userId: 'u-yusuf', at: '2026-11-18T09:45:00.000Z', read: false, title: 'Acting for Funmilayo Adeyemi', body: 'A quotation approval is waiting, and you are her delegate.', href: '#/requests/req-recommend' },
+    { id: 'n-4', userId: 'u-funmi', at: '2026-11-18T09:45:00.000Z', read: false, title: 'PR-2026-0005 delegated to you', body: 'The HOD named you for the Approver stage on the quotation.', href: '#/requests/req-recommend' },
     { id: 'n-5', userId: 'u-chinedu', at: '2026-11-16T17:00:00.000Z', read: false, title: 'Ready to source', body: 'PR-2026-0007 Dosing skid is approved. Collect quotations.', href: '#/requests/req-source' },
     { id: 'n-6', userId: 'u-ngozi', at: '2026-11-16T14:42:00.000Z', read: false, title: 'Verification assigned', body: 'Confirm delivery of the Port Harcourt isolation valves.', href: '#/projects/p-ph' },
     { id: 'n-7', userId: 'u-tunde', at: '2026-11-11T16:05:00.000Z', read: false, title: 'Invoice overdue', body: 'NDE-1882 for Jos was due on 6 Nov and is clear to schedule.', href: '#/invoices/inv-pay' },

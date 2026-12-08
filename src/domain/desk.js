@@ -1,5 +1,19 @@
 const APPROVING = ['reviewer', 'approver', 'verifier']
 
+// Department heads and procurement assign who decides each approval stage.
+export function isHod(user) {
+  return Boolean(user && ['requester', 'procurement'].includes(user.role))
+}
+
+// An HOD names the officer for a stage on a request in their remit. Procurement is a department HOD.
+export function canDelegateStage(user, request) {
+  if (!user || !request || user.active === false) return false
+  if (user.role === 'admin') return true
+  if (user.role === 'procurement') return true
+  if (user.role === 'requester') return request.department === user.department || request.requesterId === user.id
+  return false
+}
+
 export function deskOf(user) {
   if (!user) return null
   if (APPROVING.includes(user.role)) return 'approving'

@@ -1,4 +1,6 @@
 import { monthKey, uid } from '../lib/format.js'
+import { roleLabel } from './constants.js'
+import { canDelegateStage } from './desk.js'
 import { approvalBlock, canApproveDocuments, canCommentOnRequest, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canResolveRequestComments, DOCUMENT_STEPS, mobilizationCloseBlock, stepLock } from './documents.js'
 import { createSeed } from './seed.js'
 import { PAYMENT_TERMS } from './filters.js'
@@ -1682,6 +1684,43 @@ function projectUpdate(state, { id, text }) {
   return flash({ ...state, projects: mapById(state.projects, id, () => next) }, 'good', 'Update posted.')
 }
 
+function designateStage(state, { requestId, chain, index, designatedUserId }) {
+  const user = actor(state)
+  if (!user) return deny(state, 'Sign in first.')
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canDelegateStage(user, request)) return deny(state, 'Only the HOD can delegate a stage on this request.')
+  if (!['approval', 'quoteApproval'].includes(chain)) return deny(state, 'That approval chain is not on the request.')
+  const block = request[chain]
+  const levels = block?.levels || []
+  const level = levels[index]
+  if (!level) return deny(state, 'That stage is not on the chain.')
+  if (!['pending', 'waiting'].includes(level.status)) return deny(state, 'A decided stage cannot be reassigned.')
+  const designated = designatedUserId ? state.users.find((item) => item.id === designatedUserId && item.active !== false) : null
+  if (designatedUserId && !designated) return deny(state, 'Choose an active officer.')
+  if (designated && designated.role !== level.role) return deny(state, `Choose someone with the ${level.role} role for this stage.`)
+  const nextLevels = levels.map((item, i) => (i === index ? { ...item, designatedUserId: designated?.id || null } : item))
+  const nextRequest = addHistory(
+    { ...request, [chain]: { ...block, levels: nextLevels } },
+    user.id,
+    designated ? `${roleLabel(level.role)} stage delegated` : `${roleLabel(level.role)} stage cleared`,
+    designated ? designated.name : 'No named officer',
+  )
+  let nextState = {
+    ...state,
+    requests: mapById(state.requests, request.id, () => nextRequest),
+  }
+  nextState = audit(nextState, designated ? 'Stage delegated' : 'Stage cleared', 'request', request.id, `${request.number}: ${roleLabel(level.role)}`)
+  if (designated) {
+    nextState = notify(nextState, [designated.id], {
+      title: `${request.number} delegated to you`,
+      body: `The HOD named you for the ${roleLabel(level.role)} stage.`,
+      href: `#/requests/${request.id}`,
+    })
+  }
+  return flash(nextState, 'good', designated ? `${designated.name} will decide the ${roleLabel(level.role)} stage.` : 'Delegation cleared.')
+}
+
 function saveUser(state, payload) {
   const user = actor(state)
   if (!user) return deny(state, 'Sign in first.')
@@ -1705,12 +1744,7 @@ function saveUser(state, payload) {
   }
   const existing = state.users.find((item) => item.id === payload.id)
   if (!existing) return deny(state, 'Person not found.')
-  if (payload.delegateId === existing.id) return deny(state, 'Choose a colleague as the delegate.')
-  if (user.role !== 'admin') {
-    if (payload.id !== user.id) return deny(state, 'You can only set your own delegation.')
-    const next = { ...existing, delegateId: payload.delegateId || null, delegateActive: Boolean(payload.delegateActive && payload.delegateId) }
-    return flash(audit({ ...state, users: mapById(state.users, existing.id, () => next) }, 'Delegation updated', 'user', existing.id, existing.name), 'good', 'Delegation updated.')
-  }
+  if (user.role !== 'admin') return deny(state, 'An administrator maintains people and roles.')
   const next = {
     ...existing,
     name: payload.name?.trim() || existing.name,
@@ -1719,8 +1753,8 @@ function saveUser(state, payload) {
     department: payload.department || existing.department,
     title: payload.title ?? existing.title,
     active: payload.active !== false,
-    delegateId: payload.delegateId || null,
-    delegateActive: Boolean(payload.delegateActive && payload.delegateId),
+    delegateId: null,
+    delegateActive: false,
   }
   const remainingAdmins = state.users.filter((item) => item.id !== existing.id && item.role === 'admin' && item.active)
   if (existing.role === 'admin' && existing.active && (next.role !== 'admin' || !next.active) && !remainingAdmins.length) {
@@ -1847,6 +1881,8 @@ export function reducer(state, action) {
       return archiveDocumentComment(state, action)
     case 'archive-comment-month':
       return archiveCommentMonth(state, action)
+    case 'designate-stage':
+      return designateStage(state, action)
     case 'save-user':
       return saveUser(state, action.user)
     case 'save-policy':

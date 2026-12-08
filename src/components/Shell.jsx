@@ -1,19 +1,18 @@
 import { useEffect, useState } from 'react'
 import logo from '../assets/logo.png'
 import { ROLE_TONE, roleLabel } from '../domain/constants.js'
-import { deskOf, homeHash, navFor } from '../domain/desk.js'
+import { homeHash, navFor } from '../domain/desk.js'
 import { menuComments } from '../domain/documents.js'
 import { currentUser, pendingItems } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { Icon } from './Icons.jsx'
-import { Badge, Modal, Field } from './ui.jsx'
+import { Badge } from './ui.jsx'
 
 export function Shell({ hash, children }) {
-  const { state, logout, saveUser } = useStore()
+  const { state, logout } = useStore()
   const user = currentUser(state)
   const [open, setOpen] = useState(false)
   const [menu, setMenu] = useState(false)
-  const [delegateOpen, setDelegateOpen] = useState(false)
   const [seenHash, setSeenHash] = useState(hash)
   if (hash !== seenHash) {
     setSeenHash(hash)
@@ -25,8 +24,6 @@ export function Shell({ hash, children }) {
   const openComments = user ? menuComments(state, user).filter((comment) => !comment.resolved).length : 0
   const path = hash.split('?')[0]
   const home = homeHash(user)
-  const canDelegate = deskOf(user) === 'approving'
-
   useEffect(() => {
     if (state.flash?.focus && window.location.hash !== state.flash.focus) {
       window.location.hash = state.flash.focus
@@ -82,7 +79,6 @@ export function Shell({ hash, children }) {
           {menu ? (
             <div className="menu">
               <p className="hint">{user.title} · {user.department}</p>
-              {canDelegate ? <button type="button" className="menu-item" onClick={() => { setDelegateOpen(true); setMenu(false) }}>Delegation</button> : null}
               <button type="button" className="menu-item" onClick={logout}>Sign out</button>
             </div>
           ) : null}
@@ -91,17 +87,6 @@ export function Shell({ hash, children }) {
         <PhoneTabs hash={path} user={user} onMore={() => setOpen(true)} />
       </div>
       {state.flash ? <div className={`toast tone-${state.flash.tone === 'bad' ? 'bad' : 'good'}`} role="status">{state.flash.text}</div> : null}
-      {delegateOpen ? (
-        <DelegateModal
-          user={user}
-          users={state.users}
-          onClose={() => setDelegateOpen(false)}
-          onSave={(payload) => {
-            saveUser(payload)
-            setDelegateOpen(false)
-          }}
-        />
-      ) : null}
     </div>
   )
 }
@@ -129,27 +114,3 @@ function PhoneTabs({ hash, user, onMore }) {
   )
 }
 
-function DelegateModal({ user, users, onClose, onSave }) {
-  const [delegateId, setDelegateId] = useState(user.delegateId || '')
-  const [active, setActive] = useState(Boolean(user.delegateActive))
-  return (
-    <Modal title="Delegation" onClose={onClose}>
-      <p className="hint">While this is on, your delegate can decide the steps that are waiting for you. Their name is stored on the record.</p>
-      <Field label="Delegate">
-        <select value={delegateId} onChange={(event) => setDelegateId(event.target.value)}>
-          <option value="">No delegate</option>
-          {users.filter((item) => item.id !== user.id && item.active).map((item) => (
-            <option key={item.id} value={item.id}>{item.name} · {roleLabel(item.role)}</option>
-          ))}
-        </select>
-      </Field>
-      <label className="check">
-        <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />
-        Delegation is active
-      </label>
-      <div className="btn-row">
-        <button className="btn btn-primary" type="button" onClick={() => onSave({ id: user.id, delegateId, delegateActive: active })}>Save delegation</button>
-      </div>
-    </Modal>
-  )
-}

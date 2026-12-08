@@ -64,15 +64,9 @@ export function pendingLevel(levels = []) {
 export function userMayDecide(state, user, level) {
   if (!user || !level || level.status !== 'pending' || user.active === false) return false
   if (user.role === 'admin') return true
-  if (level.designatedUserId) {
-    if (user.id === level.designatedUserId) return true
-    const designated = state.users.find((item) => item.id === level.designatedUserId)
-    return Boolean(designated?.active !== false && designated?.delegateActive && designated.delegateId === user.id)
-  }
-  if (user.role === level.role) return true
-  return state.users.some(
-    (item) => item.active && item.role === level.role && item.delegateActive && item.delegateId === user.id,
-  )
+  // An HOD may have named the officer for this stage. Only that person decides.
+  if (level.designatedUserId) return user.id === level.designatedUserId
+  return user.role === level.role
 }
 
 export function alreadyActed(levels, user) {
@@ -80,13 +74,11 @@ export function alreadyActed(levels, user) {
   return levels.some((level) => level.actorId === user.id && level.status !== 'pending' && level.status !== 'waiting')
 }
 
-export function actingFor(state, user, level) {
-  if (!user || !level) return []
-  return state.users.filter((item) => {
-    if (!item.delegateActive || item.delegateId !== user.id || item.active === false) return false
-    if (level.designatedUserId) return item.id === level.designatedUserId
-    return item.role === level.role
-  })
+export function candidatesForLevel(state, level) {
+  if (!level) return []
+  return state.users
+    .filter((item) => item.active !== false && item.role === level.role)
+    .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 export function applyDecision(levels, user, decision, comment) {
@@ -116,17 +108,8 @@ export function applyDecision(levels, user, decision, comment) {
 
 export function usersForLevel(state, level) {
   if (!level) return []
-  if (level.designatedUserId) {
-    const ids = [level.designatedUserId]
-    const designated = state.users.find((item) => item.id === level.designatedUserId)
-    if (designated?.delegateActive && designated.delegateId) ids.push(designated.delegateId)
-    return ids
-  }
-  const ids = state.users.filter((item) => item.active && item.role === level.role).map((item) => item.id)
-  for (const item of state.users) {
-    if (item.active && item.role === level.role && item.delegateActive && item.delegateId) ids.push(item.delegateId)
-  }
-  return ids
+  if (level.designatedUserId) return [level.designatedUserId]
+  return state.users.filter((item) => item.active !== false && item.role === level.role).map((item) => item.id)
 }
 
 export function poInvoiced(state, poId, exceptId) {
