@@ -8,12 +8,15 @@ export const DOCUMENT_STEPS = [
   { id: 'mobilization', label: 'Mobilisation invoice', before: 'payment can be authorised' },
 ]
 
-const UPLOAD_ROLES = ['requester', 'finance', 'management', 'admin']
+// Approval officers review and approve. They never upload into the document flow.
+const APPROVAL_ROLES = new Set(['reviewer', 'approver', 'verifier'])
+// Non-approval roles file documents: HOD (requester), procurement, accounts, MD and site admin.
+const UPLOAD_ROLES = ['requester', 'procurement', 'finance', 'management', 'admin']
 const APPROVE_ROLES = ['reviewer', 'approver', 'verifier', 'management', 'admin']
 const APPROVED_REQUEST = new Set(['approved', 'sourcing', 'recommended', 'po_issued', 'closed'])
 
 export function canFileDocuments(user) {
-  return UPLOAD_ROLES.includes(user?.role)
+  return Boolean(user && UPLOAD_ROLES.includes(user.role) && !APPROVAL_ROLES.has(user.role))
 }
 
 export function canApproveDocuments(user) {
@@ -26,11 +29,11 @@ export function canFileOnProject(user, project) {
   return true
 }
 
+// Anyone who can open the request can read the flow and leave a stage comment.
 export function canCommentOnRequest(user, state, request) {
-  if (!user || !request) return false
-  if (['management', 'finance', 'admin'].includes(user.role)) return true
+  if (!user || !request || user.active === false) return false
+  if (['management', 'finance', 'admin', 'procurement', 'approver', 'reviewer', 'verifier'].includes(user.role)) return true
   if (user.role === 'requester' && (request.requesterId === user.id || request.department === user.department)) return true
-  if (user.role === 'approver') return true
   const levels = [...(request.approval?.levels || []), ...(request.quoteApproval?.levels || [])]
   if (levels.some((level) => usersForLevel(state, level).includes(user.id))) return true
   return state.verifications.some((item) => item.requestId === request.id && item.assigneeId === user.id)

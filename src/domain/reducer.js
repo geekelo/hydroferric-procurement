@@ -58,7 +58,7 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
   const user = actor(state)
   const project = state.projects.find((item) => item.id === projectId)
   if (!project) return deny(state, 'Project not found.')
-  if (!canFileOnProject(user, project)) return deny(state, 'Only the HOD, accounts, the MD and the site admin can upload documents.')
+  if (!canFileOnProject(user, project)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can upload documents.')
   const step = DOCUMENT_STEPS.find((item) => item.id === category)
   if (!step) return deny(state, 'Choose a document category.')
   const fileName = String(name || '').trim()
@@ -152,7 +152,7 @@ function deleteDocument(state, { projectId, documentId }) {
   const user = actor(state)
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!project || !document) return deny(state, 'Document not found.')
-  if (!canFileOnProject(user, project)) return deny(state, 'Only the HOD, accounts, the MD and the site admin can delete a rejected document.')
+  if (!canFileOnProject(user, project)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can delete a rejected document.')
   if (document.status === 'approved') return deny(state, 'An approved document cannot be deleted.')
   if (document.status !== 'rejected') return deny(state, 'Only a rejected document can be deleted.')
   const next = { ...project, documents: project.documents.filter((item) => item.id !== documentId) }
@@ -186,7 +186,7 @@ function addDocumentComment(state, { projectId, documentId, text }) {
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!document) return deny(state, 'Document not found.')
   const request = state.requests.find((item) => item.id === document.requestId)
-  if (!canCommentOnRequest(user, state, request)) return deny(state, 'Only the HOD, the assigned approver, accounts, the MD and the site admin can comment.')
+  if (!canCommentOnRequest(user, state, request)) return deny(state, 'Anyone on this request can comment on a document stage.')
   const body = String(text || '').trim()
   if (!body) return deny(state, 'Write a comment.')
   const comment = { id: uid('cmt'), text: body, authorId: user.id, at: nowIso(), resolved: false, hidden: false, resolutionNote: '' }
@@ -308,7 +308,7 @@ function addMobilizationReceipt(state, { projectId, documentId, name, size, desc
   const user = actor(state)
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!project) return deny(state, 'Project not found.')
-  if (!canFileOnProject(user, project)) return deny(state, 'Only the HOD, accounts, the MD and the site admin can upload documents.')
+  if (!canFileOnProject(user, project)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can upload documents.')
   if (!document) return deny(state, 'Mobilisation invoice not found.')
   if (document.paymentStatus !== 'paid') return deny(state, 'Mark the mobilisation invoice paid before uploading its receipt.')
   const fileName = String(name || '').trim()
@@ -655,7 +655,7 @@ function addQuotation(state, payload) {
     nextState,
     'good',
     dropped
-      ? `${created.number} recorded from ${supplier.name}. The file was not added. Only the HOD, accounts, the MD and the site admin can upload documents.`
+      ? `${created.number} recorded from ${supplier.name}. The file was not added. Only the HOD, procurement, accounts, the MD and the site admin can upload documents.`
       : `${created.number} recorded from ${supplier.name}.`,
   )
 }
@@ -1087,7 +1087,7 @@ function saveInvoice(state, payload) {
   return flash(
     nextState,
     tone,
-    droppedFile ? `${message} The file was not added. Only the HOD, accounts, the MD and the site admin can upload documents.` : message,
+    droppedFile ? `${message} The file was not added. Only the HOD, procurement, accounts, the MD and the site admin can upload documents.` : message,
     `#/invoices/${created.id}`,
   )
 }

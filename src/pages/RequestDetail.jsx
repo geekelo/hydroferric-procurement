@@ -20,8 +20,8 @@ import {
 } from '../domain/workflow.js'
 import { canDelegateStage } from '../domain/desk.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
-import { CostFigures, RequestComments, StepDocuments } from '../components/Documents.jsx'
-import { approvalBlock, canFileDocuments } from '../domain/documents.js'
+import { CostFigures, DocumentWorkflow, RequestComments, StepDocuments } from '../components/Documents.jsx'
+import { approvalBlock, canFileDocuments, canFileOnProject } from '../domain/documents.js'
 import { Icon } from '../components/Icons.jsx'
 import { Chain, DecisionForm, Empty, Field, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
@@ -137,6 +137,10 @@ export function RequestDetail({ id }) {
               <button className="btn btn-primary" type="button" onClick={() => store.closeRequest(request.id)}>Close request</button>
             </article>
           ) : null}
+          <article className="card rq-card">
+            <h2 className="rq-h2"><Icon name="file" size={20} /> Document workflow</h2>
+            <DocumentWorkflow request={request} allowed={canFileOnProject(user, project)} />
+          </article>
           <RequestComments request={request} />
         </div>
         <div className="stack">
@@ -328,7 +332,7 @@ function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel
               <Field label="Quotation file" className="span-2">
                 <input type="file" onChange={(event) => setForm({ ...form, attachmentName: event.target.files?.[0]?.name || '' })} />
               </Field>
-            ) : <p className="hint span-2">The quotation file is added on the request by the HOD, accounts, the MD or the site admin.</p>}
+            ) : <p className="hint span-2">The quotation file is added on the request by the HOD, procurement, accounts, the MD or the site admin.</p>}
           </div>
           <button className="btn btn-teal" type="submit">Add quotation</button>
         </form>

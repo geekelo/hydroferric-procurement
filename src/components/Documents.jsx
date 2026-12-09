@@ -59,8 +59,8 @@ export function RequestList({ project, openRequestId = '' }) {
         <h2>Requests</h2>
         <p className="hint">
           {allowed
-            ? 'Select a requisition to open its documents. Every upload needs a description, and each one must be approved before the next can be uploaded. The HOD, the assigned approver, accounts, the MD and the site admin can comment on an upload.'
-            : 'Select a requisition to read the documents filed on it. Approve a document to unlock the next one. Comments sit beside each upload.'}
+            ? 'Select a requisition to open its document flow. The HOD, procurement, accounts, the MD and the site admin can upload. Approving officers can view every stage and comment, but cannot upload.'
+            : 'Select a requisition to view every document stage. Approving officers can read and comment; only the HOD, procurement, accounts, the MD or the site admin can upload.'}
         </p>
       </div>
       <div className={`req-tools ${filters ? 'open' : ''}`}>
@@ -236,39 +236,7 @@ function Fact({ icon, label, children }) {
 }
 
 function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
-  const { approveDocument, rejectDocument, deleteDocument, setMobilizationPayment, addMobilizationReceipt } = useStore()
-  const user = currentUser(state)
   const project = state.projects.find((item) => item.id === request.projectId)
-  const files = documentsForRequest(state, request)
-  const firstOpen = DOCUMENT_STEPS.find((step) => !categorySettled(files.filter((file) => file.category === step.id)))
-  const [selected, setSelected] = useState(firstOpen?.id || DOCUMENT_STEPS[0].id)
-  const canApprove = canApproveDocuments(user)
-  const canMarkPaid = canMarkMobilizationPaid(user, project)
-  const step = DOCUMENT_STEPS.find((item) => item.id === selected) || DOCUMENT_STEPS[0]
-  const panel = (item) => (
-    <CategoryPanel
-      state={state}
-      request={request}
-      step={item}
-      rows={files.filter((file) => file.category === item.id)}
-      waiting={stepLock(state, request, item.id)}
-      allowed={allowed}
-      canApprove={canApprove}
-      canMarkPaid={canMarkPaid}
-      onFile={onFile}
-      onApprove={(id) => approveDocument(project.id, id)}
-      onReject={(id, reason) => rejectDocument(project.id, id, reason)}
-      onDelete={(id) => deleteDocument(project.id, id)}
-      onPayment={(id, paymentStatus) => setMobilizationPayment(project.id, id, paymentStatus)}
-      onReceipt={(id, receipt, description) => addMobilizationReceipt({
-        projectId: project.id,
-        documentId: id,
-        name: receipt.name,
-        size: receipt.size,
-        description,
-      })}
-    />
-  )
   return (
     <div className="stack">
       <RequisitionFacts state={state} request={request} project={project} />
@@ -283,13 +251,64 @@ function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
           <StatusBadge map={REQUEST_STATUS} status={request.status} />
         </div>
         <RequestProgress status={request.status} />
-        <p className="doc-note">Upload and get each document category approved in sequence. The next category opens only after the previous one is fully approved.</p>
+        <p className="doc-note">Everyone can view the flow. Only the HOD, procurement, accounts, the MD or the site admin can upload. Approving officers review and comment.</p>
       </div>
+      <DocumentWorkflow request={request} allowed={allowed} onFile={onFile} />
+    </div>
+  )
+}
+
+// Full document flow: visible to everyone who can open the request. Uploads stay with non-approval roles.
+export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
+  const { state, addProjectDocument, approveDocument, rejectDocument, deleteDocument, setMobilizationPayment, addMobilizationReceipt } = useStore()
+  const user = currentUser(state)
+  const project = state.projects.find((item) => item.id === request.projectId)
+  const canUpload = allowed || canFileOnProject(user, project)
+  const fileHandler = onFile || ((category, file, description) => addProjectDocument({
+    projectId: project.id,
+    category,
+    requestId: request.id,
+    name: file.name,
+    size: file.size,
+    description,
+  }))
+  const files = documentsForRequest(state, request)
+  const firstOpen = DOCUMENT_STEPS.find((step) => !categorySettled(files.filter((file) => file.category === step.id)))
+  const [selected, setSelected] = useState(firstOpen?.id || DOCUMENT_STEPS[0].id)
+  const canApprove = canApproveDocuments(user)
+  const canMarkPaid = canMarkMobilizationPaid(user, project)
+  const step = DOCUMENT_STEPS.find((item) => item.id === selected) || DOCUMENT_STEPS[0]
+  const panel = (item) => (
+    <CategoryPanel
+      state={state}
+      request={request}
+      step={item}
+      rows={files.filter((file) => file.category === item.id)}
+      waiting={stepLock(state, request, item.id)}
+      allowed={canUpload}
+      canApprove={canApprove}
+      canMarkPaid={canMarkPaid}
+      onFile={fileHandler}
+      onApprove={(id) => approveDocument(project.id, id)}
+      onReject={(id, reason) => rejectDocument(project.id, id, reason)}
+      onDelete={(id) => deleteDocument(project.id, id)}
+      onPayment={(id, paymentStatus) => setMobilizationPayment(project.id, id, paymentStatus)}
+      onReceipt={(id, receipt, description) => addMobilizationReceipt({
+        projectId: project.id,
+        documentId: id,
+        name: receipt.name,
+        size: receipt.size,
+        description,
+      })}
+    />
+  )
+  return (
+    <>
       <div className="doc-work">
         <aside className="stack">
           <div>
             <h3>Document workflow</h3>
-            <p className="hint">Upload, review and get approvals in sequence. Comments stay with each upload.</p>
+            <p className="hint">Everyone can view the stages. Uploads are limited to the HOD, procurement, accounts, the MD and the site admin. Comments stay with each stage.</p>
           </div>
           {DOCUMENT_STEPS.map((item, index) => {
             const locked = stepLock(state, request, item.id)
@@ -332,7 +351,7 @@ function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
           )
         })}
       </div>
-    </div>
+    </>
   )
 }
 
@@ -389,7 +408,7 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
       )) : <p className="hint">{waiting ? 'Nothing to show until the previous category is approved.' : 'Nothing filed yet.'}</p>}
       <div className="stack">
         <h3>Comments ({commentCount})</h3>
-        <p className="hint">Comments can be read here. They cannot be deleted.</p>
+        <p className="hint">Stage comments can be read here. They cannot be deleted.</p>
         {rows.some((file) => file.stored) ? rows.filter((file) => file.stored).map((file) => (
           <article key={file.id} className="stack">
             <strong>{file.name}</strong>
@@ -402,6 +421,8 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           label={`Upload ${step.label} for ${request.number}`}
           onUpload={({ file, description }) => onFile(step.id, file, description)}
         />
+      ) : !waiting ? (
+        <p className="hint">View only. The HOD, procurement, accounts, the MD or the site admin uploads documents for this stage.</p>
       ) : null}
     </>
   )

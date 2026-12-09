@@ -33,7 +33,7 @@ export function VerificationCard({ verification, user, assignee, saveVerificatio
         ))}
       </div>
       <label className="check"><input type="checkbox" checked={deliveryConfirmed} disabled={!allowed} onChange={(event) => setDeliveryConfirmed(event.target.checked)} /> Delivery confirmed</label>
-      <p className="hint">Photographs and the waybill are filed on the request by the HOD, accounts, the MD or the site admin. A project verifier cannot upload them.</p>
+      <p className="hint">Photographs and the waybill are filed on the request by the HOD, procurement, accounts, the MD or the site admin. A project verifier cannot upload them.</p>
       <div className="chips">{(verification.evidence || []).map((file) => <span key={file.id} className="chip">{file.name}</span>)}</div>
       <Field label="Remarks"><textarea rows={3} value={remarks} disabled={!allowed} onChange={(event) => setRemarks(event.target.value)} /></Field>
       {documentBlock ? <p className="hint">{documentBlock}</p> : null}
