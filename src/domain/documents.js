@@ -1,12 +1,56 @@
 import { usersForLevel } from './workflow.js'
 
-export const DOCUMENT_STEPS = [
+export const DEFAULT_DOCUMENT_STEPS = [
   { id: 'request', label: 'Request initiating documents', before: 'the request can be approved' },
   { id: 'quotation', label: 'Approved quotation', before: 'the quotation can be approved' },
   { id: 'vendor_invoice', label: "Vendor's invoice", before: 'the invoice can be accepted' },
   { id: 'po_waybill', label: 'Purchase order or waybill', before: 'delivery can be approved' },
   { id: 'mobilization', label: 'Mobilisation invoice', before: 'payment can be authorised' },
 ]
+
+// Kept for older call sites; prefer documentStepsFor(request).
+export const DOCUMENT_STEPS = DEFAULT_DOCUMENT_STEPS
+
+export function defaultDocumentFlow() {
+  return DEFAULT_DOCUMENT_STEPS.map((step) => ({ ...step }))
+}
+
+export function documentStepsFor(request) {
+  const steps = request?.documentFlow
+  if (Array.isArray(steps) && steps.length) {
+    return steps
+      .map((step) => ({
+        id: String(step.id || '').trim(),
+        label: String(step.label || '').trim(),
+        before: String(step.before || 'the next action can proceed').trim(),
+      }))
+      .filter((step) => step.id && step.label)
+  }
+  return defaultDocumentFlow()
+}
+
+export function flowStepSlug(label) {
+  const base = String(label || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 40)
+  return base || 'stage'
+}
+
+// A stage has been reviewed once any document on it (filed or linked) is approved or rejected.
+export function flowStepReviewed(state, request, stepId) {
+  if (!request || !stepId) return false
+  return documentsForRequest(state, request).some(
+    (file) => file.category === stepId && ['approved', 'rejected'].includes(file.status),
+  )
+}
+
+export function canEditDocumentFlow(user, request, state) {
+  if (!user || !request) return false
+  const project = state?.projects?.find((item) => item.id === request.projectId)
+  return canFileOnProject(user, project)
+}
 
 // Approval officers review and approve. They never upload into the document flow.
 const APPROVAL_ROLES = new Set(['reviewer', 'approver', 'verifier'])
@@ -161,7 +205,7 @@ export function documentsForRequest(state, request) {
   for (const file of project?.documents || []) {
     if (file.requestId !== request.id) continue
     const category = filedCategory(file.category)
-    if (!DOCUMENT_STEPS.some((step) => step.id === category)) continue
+    if (!documentStepsFor(request).some((step) => step.id === category)) continue
     push(rows, {
       ...file,
       projectId: project.id,
@@ -204,19 +248,21 @@ export function categorySettled(files) {
 }
 
 export function stepLock(state, request, stepId) {
-  const index = DOCUMENT_STEPS.findIndex((step) => step.id === stepId)
+  const steps = documentStepsFor(request)
+  const index = steps.findIndex((step) => step.id === stepId)
   if (index <= 0 || !request) return ''
-  const previous = DOCUMENT_STEPS[index - 1]
+  const previous = steps[index - 1]
   const files = documentsForRequest(state, request).filter((file) => file.category === previous.id)
   if (categorySettled(files)) return ''
   return previous.label
 }
 
 export function missingSteps(state, request, throughStepId) {
-  const end = DOCUMENT_STEPS.findIndex((step) => step.id === throughStepId)
+  const steps = documentStepsFor(request)
+  const end = steps.findIndex((step) => step.id === throughStepId)
   if (end < 0 || !request) return []
   const files = documentsForRequest(state, request)
-  return DOCUMENT_STEPS.slice(0, end + 1).filter((step) => !files.some((file) => file.category === step.id && file.status === 'approved'))
+  return steps.slice(0, end + 1).filter((step) => !files.some((file) => file.category === step.id && file.status === 'approved'))
 }
 
 export function approvalBlock(state, request, throughStepId) {

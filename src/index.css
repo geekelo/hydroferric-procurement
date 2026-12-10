@@ -142,6 +142,10 @@ p { margin: 0; }
 .flow-step p, .flow-step em { color: var(--muted); font-size: 0.86rem; font-style: normal; }
 .split { display: grid; grid-template-columns: 1.3fr 0.9fr; gap: 16px; }
 .tabs.pay-tabs { display: none; }
+.doc-flow-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding-top: 4px; }
+.doc-flow-add .field { flex: 1 1 160px; margin: 0; }
+.doc-flow-remove { display: none; }
+.doc-flow-remove .hint { margin: 0; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .doc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .req-board { background: white; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
@@ -684,6 +688,7 @@ p { margin: 0; }
   .doc-grid { grid-template-columns: 1fr; }
   .doc-work, .desk-only { display: none; }
   .doc-mobile, .doc-accordion { display: flex; flex-direction: column; gap: 10px; }
+  .doc-flow-remove { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
   .popup-id { grid-template-columns: auto minmax(0, 1fr); }
   .popup-id .badge { grid-column: 2; justify-self: start; }
   .popup-copy strong { font-size: 1rem; }

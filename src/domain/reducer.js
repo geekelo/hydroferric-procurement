@@ -1,7 +1,7 @@
 import { monthKey, uid } from '../lib/format.js'
 import { roleLabel } from './constants.js'
 import { canDelegateStage } from './desk.js'
-import { approvalBlock, canApproveDocuments, canCommentOnRequest, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canResolveRequestComments, DOCUMENT_STEPS, mobilizationCloseBlock, stepLock } from './documents.js'
+import { approvalBlock, canApproveDocuments, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stepLock } from './documents.js'
 import { createSeed } from './seed.js'
 import { PAYMENT_TERMS } from './filters.js'
 import {
@@ -59,14 +59,14 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
   const project = state.projects.find((item) => item.id === projectId)
   if (!project) return deny(state, 'Project not found.')
   if (!canFileOnProject(user, project)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can upload documents.')
-  const step = DOCUMENT_STEPS.find((item) => item.id === category)
-  if (!step) return deny(state, 'Choose a document category.')
+  const request = state.requests.find((item) => item.id === requestId && item.projectId === projectId)
+  if (!request) return deny(state, 'Choose the request this document belongs to.')
+  const step = documentStepsFor(request).find((item) => item.id === category)
+  if (!step) return deny(state, "Choose a document category on this request's flow.")
   const fileName = String(name || '').trim()
   const about = String(description || '').trim()
   if (!fileName) return deny(state, 'Choose a document to upload.')
   if (!about) return deny(state, 'Describe what this document is about.')
-  const request = state.requests.find((item) => item.id === requestId && item.projectId === projectId)
-  if (!request) return deny(state, 'Choose the request this document belongs to.')
   const waiting = stepLock(state, request, category)
   if (waiting) return deny(state, `LOCKED (Waiting for approval of ${waiting}).`)
   const document = {
@@ -95,6 +95,70 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
     ),
     'good',
     `${fileName} filed under ${step.label}.`,
+  )
+}
+
+function addRequestFlowStep(state, { requestId, label }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canEditDocumentFlow(user, request, state)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can change this flow.')
+  const name = String(label || '').trim()
+  if (name.length < 3) return deny(state, 'Name the new stage.')
+  const flow = documentStepsFor(request)
+  if (flow.some((step) => step.label.toLowerCase() === name.toLowerCase())) return deny(state, 'That stage is already on this flow.')
+  let id = flowStepSlug(name)
+  let n = 2
+  while (flow.some((step) => step.id === id)) {
+    id = `${flowStepSlug(name)}_${n}`
+    n += 1
+  }
+  const step = { id, label: name, before: 'the next action can proceed' }
+  const next = addHistory(
+    { ...request, documentFlow: [...flow, step] },
+    user.id,
+    'Document stage added',
+    name,
+  )
+  return flash(
+    audit({ ...state, requests: mapById(state.requests, request.id, () => next) }, 'Document stage added', 'request', request.id, `${request.number}: ${name}`),
+    'good',
+    `${name} added to the document flow.`,
+  )
+}
+
+function removeRequestFlowStep(state, { requestId, stepId }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canEditDocumentFlow(user, request, state)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can change this flow.')
+  const flow = documentStepsFor(request)
+  const step = flow.find((item) => item.id === stepId)
+  if (!step) return deny(state, 'That stage is not on this flow.')
+  if (flow.length <= 1) return deny(state, 'Keep at least one stage on the flow.')
+  if (flowStepReviewed(state, request, stepId)) return deny(state, 'A stage with an approval or rejection cannot be removed.')
+  const project = state.projects.find((item) => item.id === request.projectId)
+  const documents = (project?.documents || []).filter((doc) => !(doc.requestId === request.id && (doc.category === stepId || (stepId === 'mobilization' && doc.category === 'invoice'))))
+  const nextRequest = addHistory(
+    { ...request, documentFlow: flow.filter((item) => item.id !== stepId) },
+    user.id,
+    'Document stage removed',
+    step.label,
+  )
+  let nextState = {
+    ...state,
+    requests: mapById(state.requests, request.id, () => nextRequest),
+  }
+  if (project) {
+    nextState = {
+      ...nextState,
+      projects: mapById(nextState.projects, project.id, () => ({ ...project, documents })),
+    }
+  }
+  return flash(
+    audit(nextState, 'Document stage removed', 'request', request.id, `${request.number}: ${step.label}`),
+    'good',
+    `${step.label} removed from the document flow.`,
   )
 }
 
@@ -435,6 +499,7 @@ function saveRequest(state, payload) {
         createdAt: existing.createdAt,
         approval: existing.approval,
         quoteApproval: existing.quoteApproval,
+        documentFlow: existing.documentFlow?.length ? existing.documentFlow : defaultDocumentFlow(),
         history: existing.history,
       },
       user.id,
@@ -458,6 +523,7 @@ function saveRequest(state, payload) {
       createdAt: nowIso(),
       approval: null,
       quoteApproval: null,
+      documentFlow: defaultDocumentFlow(),
       history: [],
     },
     user.id,
@@ -1861,6 +1927,10 @@ export function reducer(state, action) {
       return projectUpdate(state, action)
     case 'add-project-document':
       return addProjectDocument(state, action)
+    case 'add-request-flow-step':
+      return addRequestFlowStep(state, action)
+    case 'remove-request-flow-step':
+      return removeRequestFlowStep(state, action)
     case 'approve-document':
       return approveDocument(state, action)
     case 'reject-document':

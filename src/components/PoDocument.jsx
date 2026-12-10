@@ -5,7 +5,7 @@ export function PoDocument({ view }) {
   return (
     <article className="po-sheet">
       <header>
-        <img src={logo} alt="Hydroferric Nigeria Limited" />
+        <img src={logo} alt="Hydroferric Limited" />
         <div>
           <p className="kicker">Controlled document</p>
           <h2>Purchase order</h2>

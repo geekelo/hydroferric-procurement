@@ -23,8 +23,7 @@ export function Login() {
   return (
     <div className="login">
       <section className="login-hero">
-        <img src={logo} alt="Hydroferric Nigeria Limited" />
-        <p className="kicker light">Nigeria Limited</p>
+        <img src={logo} alt="Hydroferric Limited" />
         <h1>Requisition processing</h1>
         <p>Raise a request, send it for approval, and follow it through to a recorded payment. Sign in to the desk for your role.</p>
       </section>

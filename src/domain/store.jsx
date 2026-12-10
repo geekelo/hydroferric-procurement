@@ -70,6 +70,8 @@ export function StoreProvider({ children }) {
       saveProject: (project) => dispatch({ type: 'save-project', project }),
       projectUpdate: (id, text) => dispatch({ type: 'project-update', id, text }),
       addProjectDocument: (payload) => dispatch({ type: 'add-project-document', ...payload }),
+      addRequestFlowStep: (requestId, label) => dispatch({ type: 'add-request-flow-step', requestId, label }),
+      removeRequestFlowStep: (requestId, stepId) => dispatch({ type: 'remove-request-flow-step', requestId, stepId }),
       approveDocument: (projectId, documentId) => dispatch({ type: 'approve-document', projectId, documentId }),
       rejectDocument: (projectId, documentId, reason) => dispatch({ type: 'reject-document', projectId, documentId, reason }),
       deleteDocument: (projectId, documentId) => dispatch({ type: 'delete-document', projectId, documentId }),

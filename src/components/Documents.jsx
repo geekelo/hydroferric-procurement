@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { REQUEST_STATUS, URGENCIES, statusMeta } from '../domain/constants.js'
-import { canApproveDocuments, canCommentOnRequest, canFileOnProject, canMarkMobilizationPaid, canResolveRequestComments, categorySettled, commentsForRequest, documentsForRequest, DOCUMENT_STEPS, missingSteps, stepLock } from '../domain/documents.js'
+import { canApproveDocuments, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canResolveRequestComments, categorySettled, commentsForRequest, documentStepsFor, documentsForRequest, flowStepReviewed, missingSteps, stepLock } from '../domain/documents.js'
 import { currentUser, personName, requestFigures } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { requestTotal } from '../domain/workflow.js'
@@ -260,10 +260,12 @@ function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
 
 // Full document flow: visible to everyone who can open the request. Uploads stay with non-approval roles.
 export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
-  const { state, addProjectDocument, approveDocument, rejectDocument, deleteDocument, setMobilizationPayment, addMobilizationReceipt } = useStore()
+  const { state, addProjectDocument, addRequestFlowStep, removeRequestFlowStep, approveDocument, rejectDocument, deleteDocument, setMobilizationPayment, addMobilizationReceipt } = useStore()
   const user = currentUser(state)
   const project = state.projects.find((item) => item.id === request.projectId)
   const canUpload = allowed || canFileOnProject(user, project)
+  const canEditFlow = canEditDocumentFlow(user, request, state)
+  const [stageName, setStageName] = useState('')
   const fileHandler = onFile || ((category, file, description) => addProjectDocument({
     projectId: project.id,
     category,
@@ -272,12 +274,14 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
     size: file.size,
     description,
   }))
+  const steps = documentStepsFor(request)
   const files = documentsForRequest(state, request)
-  const firstOpen = DOCUMENT_STEPS.find((step) => !categorySettled(files.filter((file) => file.category === step.id)))
-  const [selected, setSelected] = useState(firstOpen?.id || DOCUMENT_STEPS[0].id)
+  const firstOpen = steps.find((step) => !categorySettled(files.filter((file) => file.category === step.id)))
+  const [selected, setSelected] = useState(firstOpen?.id || steps[0]?.id || '')
   const canApprove = canApproveDocuments(user)
   const canMarkPaid = canMarkMobilizationPaid(user, project)
-  const step = DOCUMENT_STEPS.find((item) => item.id === selected) || DOCUMENT_STEPS[0]
+  const activeId = steps.some((item) => item.id === selected) ? selected : (firstOpen?.id || steps[0]?.id || '')
+  const step = steps.find((item) => item.id === activeId) || steps[0]
   const panel = (item) => (
     <CategoryPanel
       state={state}
@@ -288,6 +292,11 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
       allowed={canUpload}
       canApprove={canApprove}
       canMarkPaid={canMarkPaid}
+      canRemove={canEditFlow && !flowStepReviewed(state, request, item.id) && steps.length > 1}
+      onRemove={() => {
+        removeRequestFlowStep(request.id, item.id)
+        if (activeId === item.id) setSelected(steps.find((entry) => entry.id !== item.id)?.id || '')
+      }}
       onFile={fileHandler}
       onApprove={(id) => approveDocument(project.id, id)}
       onReject={(id, reason) => rejectDocument(project.id, id, reason)}
@@ -302,15 +311,16 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
       })}
     />
   )
+  if (!step) return <p className="hint">No document stages on this request yet.</p>
   return (
     <>
       <div className="doc-work">
         <aside className="stack">
           <div>
             <h3>Document workflow</h3>
-            <p className="hint">Everyone can view the stages. Uploads are limited to the HOD, procurement, accounts, the MD and the site admin. Comments stay with each stage.</p>
+            <p className="hint">This request has its own flow. Stages can be added or removed until a document on that stage is approved or rejected.</p>
           </div>
-          {DOCUMENT_STEPS.map((item, index) => {
+          {steps.map((item, index) => {
             const locked = stepLock(state, request, item.id)
             const itemRows = files.filter((file) => file.category === item.id)
             const ready = categorySettled(itemRows)
@@ -324,17 +334,33 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
               </button>
             )
           })}
+          {canEditFlow ? (
+            <form
+              className="doc-flow-add"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (!stageName.trim()) return
+                addRequestFlowStep(request.id, stageName.trim())
+                setStageName('')
+              }}
+            >
+              <Field label="Add a stage">
+                <input value={stageName} onChange={(event) => setStageName(event.target.value)} placeholder="Name this stage" aria-label="New stage name" />
+              </Field>
+              <button className="btn btn-small btn-ghost" type="submit">Add stage</button>
+            </form>
+          ) : null}
         </aside>
         <section className="stack doc-panel">
           {panel(step)}
         </section>
       </div>
       <div className="doc-accordion">
-        {DOCUMENT_STEPS.map((item, index) => {
+        {steps.map((item, index) => {
           const locked = stepLock(state, request, item.id)
           const itemRows = files.filter((file) => file.category === item.id)
           const ready = categorySettled(itemRows)
-          const open = item.id === selected
+          const open = item.id === step.id
           return (
             <section key={item.id} className={`doc-acc ${open ? 'on' : ''} ${ready ? 'ready' : ''} ${locked ? 'locked' : ''}`}>
               <button className="doc-acc-head" type="button" aria-expanded={open} onClick={() => setSelected(item.id)}>
@@ -350,6 +376,22 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
             </section>
           )
         })}
+        {canEditFlow ? (
+          <form
+            className="doc-flow-add"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!stageName.trim()) return
+              addRequestFlowStep(request.id, stageName.trim())
+              setStageName('')
+            }}
+          >
+            <Field label="Add a stage">
+              <input value={stageName} onChange={(event) => setStageName(event.target.value)} placeholder="Name this stage" aria-label="New stage name mobile" />
+            </Field>
+            <button className="btn btn-small btn-ghost" type="submit">Add stage</button>
+          </form>
+        ) : null}
       </div>
     </>
   )
@@ -378,7 +420,7 @@ function RequestProgress({ status }) {
   )
 }
 
-function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprove, canMarkPaid, onFile, onApprove, onReject, onDelete, onPayment, onReceipt }) {
+function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprove, canMarkPaid, canRemove = false, onRemove, onFile, onApprove, onReject, onDelete, onPayment, onReceipt }) {
   const settled = categorySettled(rows)
   const commentCount = rows.reduce((sum, file) => sum + (file.comments || []).length, 0)
   return (
@@ -388,8 +430,17 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           <h3>{step.label}</h3>
           <p className="hint">{waiting ? `Uploads unlock after ${waiting} is fully approved.` : `Required before ${step.before}.`}</p>
         </div>
-        <span className={`pill ${settled ? 'pill-good' : waiting ? 'pill-locked' : 'pill-wait'}`}>{settled ? 'Fully approved' : waiting ? 'Locked' : 'Awaiting approvals'}</span>
+        <div className="btn-row">
+          <span className={`pill ${settled ? 'pill-good' : waiting ? 'pill-locked' : 'pill-wait'}`}>{settled ? 'Fully approved' : waiting ? 'Locked' : 'Awaiting approvals'}</span>
+          {canRemove ? <button className="btn btn-small btn-ghost" type="button" onClick={onRemove}>Remove stage</button> : null}
+        </div>
       </div>
+      {canRemove ? (
+        <div className="doc-flow-remove">
+          <p className="hint">No approval or rejection on this stage yet.</p>
+          <button className="btn btn-small btn-ghost" type="button" onClick={onRemove}>Remove stage</button>
+        </div>
+      ) : null}
       {waiting ? <p className="doc-lock">LOCKED (Waiting for approval of {waiting})</p> : null}
       {rows.length ? rows.map((file) => (
         <DocumentRow
@@ -431,8 +482,9 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
 export function StepDocuments({ request, through }) {
   const { state } = useStore()
   if (!request) return null
-  const end = DOCUMENT_STEPS.findIndex((step) => step.id === through)
-  const steps = DOCUMENT_STEPS.slice(0, end + 1)
+  const flow = documentStepsFor(request)
+  const end = flow.findIndex((step) => step.id === through)
+  const steps = end < 0 ? flow : flow.slice(0, end + 1)
   const files = documentsForRequest(state, request)
   const missing = missingSteps(state, request, through)
   return (
