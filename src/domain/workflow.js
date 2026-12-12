@@ -1,4 +1,5 @@
 import { uid } from '../lib/format.js'
+import { hasPrivilege } from './privileges.js'
 
 export const OPEN_INVOICE = new Set(['rejected', 'duplicate'])
 
@@ -63,6 +64,8 @@ export function pendingLevel(levels = []) {
 
 export function userMayDecide(state, user, level, request = null) {
   if (!user || !level || level.status !== 'pending' || user.active === false) return false
+  // Privilege toggle can remove decision rights even when the role would allow them.
+  if (!hasPrivilege(user, 'act_decide_approvals')) return false
   // The person who raised a request cannot decide it at any approval stage.
   if (request?.requesterId && user.id === request.requesterId) return false
   if (user.role === 'admin') return true

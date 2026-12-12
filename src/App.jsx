@@ -3,6 +3,7 @@ import { Shell } from './components/Shell.jsx'
 import { StoreProvider, useStore } from './domain/store.jsx'
 import { currentUser } from './domain/selectors.js'
 import { deskOf, homeHash } from './domain/desk.js'
+import { canSeeSection, hasPrivilege } from './domain/privileges.js'
 import { Admin } from './pages/Admin.jsx'
 import { Comments } from './pages/Comments.jsx'
 import { Activity, Done, Notifications, Pending } from './pages/Dashboard.jsx'
@@ -98,7 +99,7 @@ function Workspace() {
     const [part, key, verb] = route.parts
     const query = route.search
     if (!part || part === 'overview' || part === 'dashboard' || part === 'approvals') return build(home)
-    if (!pageAllowed(desk, part, key)) return <Empty title="That page is not on your desk" action={homeLink} />
+    if (!pageAllowed(desk, part, key, user)) return <Empty title="That page is not on your desk" action={homeLink} />
     if (part === 'pending') return <Pending />
     if (part === 'done') return <Done />
     if (part === 'notifications') return <Notifications />
@@ -154,8 +155,9 @@ function Workspace() {
   )
 }
 
-function pageAllowed(desk, section, id) {
+function pageAllowed(desk, section, id, user) {
   if (!section || section === 'overview' || section === 'dashboard' || section === 'approvals') return true
+  if (!canSeeSection(user, section)) return false
   const lists = {
     approving: ['pending', 'done', 'requests', 'notifications', 'comments'],
     department: ['projects', 'requests', 'notifications', 'comments', 'reports'],
@@ -163,13 +165,16 @@ function pageAllowed(desk, section, id) {
     executive: ['activity', 'projects', 'notifications', 'comments', 'requests', 'payments', 'reports'],
     admin: ['activity', 'projects', 'notifications', 'comments', 'requests', 'payments', 'reports', 'admin'],
   }
-  if ((lists[desk] || []).includes(section)) return true
-  if (section === 'requests' && id === 'new') return true
-  if (section === 'invoices' && id === 'new') return desk !== 'approving'
+  if ((lists[desk] || []).includes(section)) {
+    if (section === 'requests' && id === 'new') return hasPrivilege(user, 'act_create_request')
+    return true
+  }
+  if (section === 'requests' && id === 'new') return hasPrivilege(user, 'act_create_request')
+  if (section === 'invoices' && id === 'new') return desk !== 'approving' && hasPrivilege(user, 'act_record_invoice')
   if (section === 'projects' && id === 'new') return desk === 'admin'
-  if (section === 'suppliers' && id === 'new') return desk !== 'approving'
+  if (section === 'suppliers' && id === 'new') return desk !== 'approving' && hasPrivilege(user, 'act_manage_suppliers')
   const records = ['requests', 'projects', 'payments', 'orders', 'invoices', 'suppliers']
-  return Boolean(id) && records.includes(section)
+  return Boolean(id) && records.includes(section) && canSeeSection(user, section)
 }
 
 export default function App() {

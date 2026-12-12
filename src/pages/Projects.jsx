@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { DEPARTMENTS } from '../domain/constants.js'
 import { navFor } from '../domain/desk.js'
+import { hasPrivilege } from '../domain/privileges.js'
 import { Icon } from '../components/Icons.jsx'
 import { currentUser, personName, projectFigures, visibleProjects } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
@@ -109,7 +110,7 @@ export function ProjectDetail({ id, verificationId, requestId = '' }) {
         ))}
       </nav>
       <RequestList key={requestId || namedVerification?.requestId || 'list'} project={project} openRequestId={requestId || namedVerification?.requestId || ''} />
-      {user ? <a className="fab" href={`#/requests/new?project=${project.id}`} aria-label="New request"><Icon name="plus" size={22} /></a> : null}
+      {hasPrivilege(user, 'act_create_request') ? <a className="fab" href={`#/requests/new?project=${project.id}`} aria-label="New request"><Icon name="plus" size={22} /></a> : null}
       {focus?.status === 'assigned' ? <VerificationCard verification={focus} user={user} assignee={personName(state, focus.assigneeId)} saveVerification={saveVerification} /> : null}
     </>
   )

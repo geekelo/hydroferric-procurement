@@ -1,3 +1,4 @@
+import { hasPrivilege } from './privileges.js'
 import { usersForLevel } from './workflow.js'
 
 export const DEFAULT_DOCUMENT_STEPS = [
@@ -46,12 +47,6 @@ export function flowStepReviewed(state, request, stepId) {
   )
 }
 
-export function canEditDocumentFlow(user, request, state) {
-  if (!user || !request) return false
-  const project = state?.projects?.find((item) => item.id === request.projectId)
-  return canFileOnProject(user, project)
-}
-
 // Approval officers review and approve. They never upload into the document flow.
 const APPROVAL_ROLES = new Set(['reviewer', 'approver', 'verifier'])
 // Non-approval roles file documents: HOD (requester), procurement, accounts, MD and site admin.
@@ -60,17 +55,23 @@ const APPROVE_ROLES = ['reviewer', 'approver', 'verifier', 'management', 'admin'
 const APPROVED_REQUEST = new Set(['approved', 'sourcing', 'recommended', 'po_issued', 'closed'])
 
 export function canFileDocuments(user) {
-  return Boolean(user && UPLOAD_ROLES.includes(user.role) && !APPROVAL_ROLES.has(user.role))
+  return Boolean(user && hasPrivilege(user, 'act_file_documents') && UPLOAD_ROLES.includes(user.role) && !APPROVAL_ROLES.has(user.role))
 }
 
 export function canApproveDocuments(user) {
-  return APPROVE_ROLES.includes(user?.role)
+  return Boolean(user && hasPrivilege(user, 'act_approve_documents') && APPROVE_ROLES.includes(user.role))
 }
 
 export function canFileOnProject(user, project) {
   if (!canFileDocuments(user) || !project) return false
   if (user.role === 'requester') return project.department === user.department || project.ownerId === user.id
   return true
+}
+
+export function canEditDocumentFlow(user, request, state) {
+  if (!user || !request || !hasPrivilege(user, 'act_edit_document_flow')) return false
+  const project = state?.projects?.find((item) => item.id === request.projectId)
+  return canFileOnProject(user, project)
 }
 
 // Anyone who can open the request can read the flow and leave a stage comment.

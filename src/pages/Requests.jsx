@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { DEPARTMENTS, REQUEST_STATUS, URGENCIES } from '../domain/constants.js'
+import { hasPrivilege } from '../domain/privileges.js'
 import { currentUser, projectById, visibleRequests } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { requestDates, requestMatches, vesselsOf } from '../domain/filters.js'
@@ -18,7 +19,7 @@ export function Requests({ department: initialDepartment = '' }) {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const wide = user.role === 'management' || user.role === 'admin'
-  const canCreate = Boolean(user)
+  const canCreate = hasPrivilege(user, 'act_create_request')
   const visible = useMemo(() => visibleRequests(state, user), [state, user])
   const vessels = useMemo(() => vesselsOf(visible), [visible])
   const rows = useMemo(() => visible

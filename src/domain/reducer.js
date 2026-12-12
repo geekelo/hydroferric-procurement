@@ -1,5 +1,6 @@
 import { monthKey, uid } from '../lib/format.js'
 import { roleLabel } from './constants.js'
+import { hasPrivilege, privilegeOverrides } from './privileges.js'
 import { canDelegateStage } from './desk.js'
 import { approvalBlock, canApproveDocuments, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stepLock } from './documents.js'
 import { createSeed } from './seed.js'
@@ -590,6 +591,7 @@ function saveRequest(state, payload) {
     )
   }
   if (!user || user.active === false) return deny(state, 'Sign in to raise a request.')
+  if (!hasPrivilege(user, 'act_create_request')) return deny(state, 'You do not have privilege to raise requests.')
   const numbered = nextNumber(state.counters, 'requests', 'PR')
   const created = addHistory(
     {
@@ -736,7 +738,7 @@ function commentOnRequest(state, { id, comment }) {
 
 function addQuotation(state, payload) {
   const user = actor(state)
-  if (!can(user, ['procurement'])) return deny(state, 'Procurement records supplier quotations.')
+  if (!hasPrivilege(user, 'act_source') || !can(user, ['procurement'])) return deny(state, 'You do not have privilege to record quotations.')
   const request = state.requests.find((item) => item.id === payload.requestId)
   if (!request || !['approved', 'sourcing'].includes(request.status)) {
     return deny(state, 'Quotations open after approval, and close once a recommendation is sent.')
@@ -807,7 +809,7 @@ function addQuotation(state, payload) {
 
 function recommendQuotation(state, { requestId, quotationId, justification }) {
   const user = actor(state)
-  if (!can(user, ['procurement'])) return deny(state, 'Procurement sends the recommendation.')
+  if (!hasPrivilege(user, 'act_source') || !can(user, ['procurement'])) return deny(state, 'You do not have privilege to recommend a quotation.')
   const text = String(justification || '').trim()
   if (text.length < 8) return deny(state, 'Explain why this quotation should be approved.')
   const request = state.requests.find((item) => item.id === requestId)
@@ -1099,7 +1101,7 @@ function cancelPo(state, { id, reason }) {
 
 function saveSupplier(state, payload) {
   const user = actor(state)
-  if (!can(user, ['procurement', 'finance'])) return deny(state, 'Procurement maintains supplier profiles.')
+  if (!hasPrivilege(user, 'act_manage_suppliers') || !can(user, ['procurement', 'finance'])) return deny(state, 'You do not have privilege to manage suppliers.')
   const name = String(payload.name || '').trim()
   if (name.length < 2) return deny(state, 'Enter the supplier name.')
   const record = {
@@ -1145,7 +1147,7 @@ function saveSupplier(state, payload) {
 
 function saveInvoice(state, payload) {
   const user = actor(state)
-  if (!can(user, ['finance', 'procurement'])) return deny(state, 'Finance or procurement records supplier invoices.')
+  if (!hasPrivilege(user, 'act_record_invoice') || !can(user, ['finance', 'procurement'])) return deny(state, 'You do not have privilege to record invoices.')
   const order = state.orders.find((item) => item.id === payload.poId)
   if (!order || order.status === 'cancelled' || order.status === 'closed') return deny(state, 'Choose a live purchase order.')
   if (order.increasePending) return deny(state, 'Resolve the pending order increase before invoicing.')
@@ -1369,6 +1371,7 @@ function resolveInvoice(state, { id, decision, comment }) {
 
 function saveVerification(state, { id, checklist, deliveryConfirmed, remarks, evidence, decision }) {
   const user = actor(state)
+  if (!hasPrivilege(user, 'act_verify_delivery')) return deny(state, 'You do not have privilege to verify delivery.')
   const verification = state.verifications.find((item) => item.id === id)
   if (!verification || verification.status !== 'assigned') return deny(state, 'This verification is already decided.')
   if (!(user?.role === 'admin' || user?.id === verification.assigneeId)) return deny(state, 'This checklist is assigned to another verifier.')
@@ -1647,7 +1650,7 @@ function decideSchedule(state, { id, decision, comment }) {
 
 function confirmPayment(state, { id, date, reference, amount, receiptName }) {
   const user = actor(state)
-  if (!can(user, ['finance'])) return deny(state, 'Finance records payment confirmation.')
+  if (!hasPrivilege(user, 'act_confirm_payment') || !can(user, ['finance'])) return deny(state, 'You do not have privilege to record payment confirmation.')
   const payment = state.payments.find((item) => item.id === id)
   if (!payment) return deny(state, 'Payment not found.')
   const invoice = state.invoices.find((item) => item.id === payment.invoiceId)
@@ -1712,7 +1715,7 @@ function confirmPayment(state, { id, date, reference, amount, receiptName }) {
 
 function notifySupplier(state, paymentId) {
   const user = actor(state)
-  if (!can(user, ['finance'])) return deny(state, 'Finance sends supplier payment notices.')
+  if (!hasPrivilege(user, 'act_notify_supplier') || !can(user, ['finance'])) return deny(state, 'You do not have privilege to notify suppliers.')
   const payment = state.payments.find((item) => item.id === paymentId)
   if (!payment) return deny(state, 'Payment not found.')
   if (!payment.disbursements.length) return deny(state, 'Record a payment confirmation before notifying the supplier.')
@@ -1872,22 +1875,29 @@ function designateStage(state, { requestId, chain, index, designatedUserId }) {
   return flash(nextState, 'good', designated ? `${designated.name} will decide the ${roleLabel(level.role)} stage.` : 'Delegation cleared.')
 }
 
+function normalisePrivileges(role, privileges) {
+  if (!privileges || typeof privileges !== 'object') return {}
+  return privilegeOverrides(role, privileges)
+}
+
 function saveUser(state, payload) {
   const user = actor(state)
   if (!user) return deny(state, 'Sign in first.')
+  if (!hasPrivilege(user, 'act_manage_users')) return deny(state, 'You do not have privilege to manage people and roles.')
   if (!payload.id) {
-    if (user.role !== 'admin') return deny(state, 'An administrator adds people.')
     const name = String(payload.name || '').trim()
     const email = String(payload.email || '').trim()
     if (name.length < 3 || !email.includes('@')) return deny(state, 'Name and a valid email are required.')
+    const role = payload.role || 'requester'
     const created = {
       id: uid('u'),
       name,
       email,
-      role: payload.role || 'requester',
+      role,
       title: payload.title || '',
       department: payload.department || 'Projects',
       active: true,
+      privileges: normalisePrivileges(role, payload.privileges),
       delegateId: null,
       delegateActive: false,
     }
@@ -1895,21 +1905,22 @@ function saveUser(state, payload) {
   }
   const existing = state.users.find((item) => item.id === payload.id)
   if (!existing) return deny(state, 'Person not found.')
-  if (user.role !== 'admin') return deny(state, 'An administrator maintains people and roles.')
+  const role = payload.role || existing.role
   const next = {
     ...existing,
     name: payload.name?.trim() || existing.name,
     email: payload.email?.trim() || existing.email,
-    role: payload.role || existing.role,
+    role,
     department: payload.department || existing.department,
     title: payload.title ?? existing.title,
     active: payload.active !== false,
+    privileges: payload.privileges !== undefined ? normalisePrivileges(role, payload.privileges) : (existing.privileges || {}),
     delegateId: null,
     delegateActive: false,
   }
-  const remainingAdmins = state.users.filter((item) => item.id !== existing.id && item.role === 'admin' && item.active)
-  if (existing.role === 'admin' && existing.active && (next.role !== 'admin' || !next.active) && !remainingAdmins.length) {
-    return deny(state, 'Keep at least one active administrator.')
+  const remainingAdmins = state.users.filter((item) => item.id !== existing.id && item.role === 'admin' && item.active && hasPrivilege(item, 'act_manage_users'))
+  if (existing.role === 'admin' && existing.active && (next.role !== 'admin' || !next.active || !hasPrivilege(next, 'act_manage_users')) && !remainingAdmins.length) {
+    return deny(state, 'Keep at least one active administrator who can manage people.')
   }
   let nextState = { ...state, users: mapById(state.users, existing.id, () => next) }
   if (state.sessionUserId === existing.id && !next.active) nextState = { ...nextState, sessionUserId: null }
@@ -1918,7 +1929,7 @@ function saveUser(state, payload) {
 
 function savePolicy(state, policy) {
   const user = actor(state)
-  if (user?.role !== 'admin') return deny(state, 'An administrator sets the approval thresholds.')
+  if (!hasPrivilege(user, 'act_manage_users')) return deny(state, 'You do not have privilege to change approval policy.')
   const next = {
     singleLevelBelow: Number(policy.singleLevelBelow) || 0,
     bandStandard: Number(policy.bandStandard),
@@ -1939,7 +1950,7 @@ function savePolicy(state, policy) {
 
 function restore(state, data) {
   const user = actor(state)
-  if (user?.role !== 'admin') return deny(state, 'An administrator restores a backup.')
+  if (!hasPrivilege(user, 'act_manage_users')) return deny(state, 'You do not have privilege to restore a backup.')
   if (!data || data.version !== 1 || !Array.isArray(data.users) || !Array.isArray(data.requests) || !data.policy) {
     return deny(state, 'That file is not a Hydroferric backup.')
   }

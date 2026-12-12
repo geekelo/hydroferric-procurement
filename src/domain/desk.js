@@ -1,3 +1,5 @@
+import { hasPrivilege } from './privileges.js'
+
 const APPROVING = ['reviewer', 'approver', 'verifier']
 
 // Department heads and procurement assign who decides each approval stage.
@@ -8,6 +10,7 @@ export function isHod(user) {
 // An HOD names the officer for a stage on a request in their remit. Procurement is a department HOD.
 export function canDelegateStage(user, request) {
   if (!user || !request || user.active === false) return false
+  if (!hasPrivilege(user, 'act_designate_stage')) return false
   if (user.role === 'admin') return true
   if (user.role === 'procurement') return true
   if (user.role === 'requester') return request.department === user.department || request.requesterId === user.id
@@ -78,10 +81,25 @@ function withComments(items) {
   return [...items.slice(0, index + 1), comments, ...items.slice(index + 1)]
 }
 
+const NAV_PRIVILEGE = {
+  '#/pending': 'see_pending',
+  '#/done': 'see_done',
+  '#/projects': 'see_projects',
+  '#/requests': 'see_requests',
+  '#/payments': 'see_payments',
+  '#/reports': 'see_reports',
+  '#/activity': 'see_activity',
+  '#/admin': 'see_admin',
+}
+
 export function navFor(user) {
   const desk = deskOf(user)
   const items = desk === 'admin' ? [...NAV.executive, { href: '#/admin', label: 'Users and roles', icon: 'admin' }] : NAV[desk] || NAV.department
-  return withComments(items)
+  const allowed = withComments(items).filter((item) => {
+    const key = NAV_PRIVILEGE[item.href]
+    return !key || hasPrivilege(user, key)
+  })
+  return allowed.length ? allowed : withComments(items).filter((item) => item.href === '#/notifications' || item.href === '#/comments')
 }
 
 export function reportKinds(user) {
