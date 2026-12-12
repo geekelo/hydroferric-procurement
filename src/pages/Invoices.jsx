@@ -6,7 +6,7 @@ import { useStore } from '../domain/store.jsx'
 import { invoiceOutstanding } from '../domain/workflow.js'
 import { formatDate, formatWhen, money, todayISO } from '../lib/format.js'
 import { downloadCsv, downloadExcel } from '../lib/export.js'
-import { Empty, Field, Notice, PageHead, StatusBadge, Timeline } from '../components/ui.jsx'
+import { Empty, Field, Notice, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
 
 export function Invoices() {
   const { state } = useStore()
@@ -145,6 +145,8 @@ export function InvoiceDetail({ id }) {
           <div><dt>Outstanding</dt><dd>{money(invoiceOutstanding(invoice))}</dd></div>
           <div><dt>Document</dt><dd>{invoice.attachmentName || '—'}</dd></div>
         </dl>
+        <h2>Payment receiver</h2>
+        <ReceiverAccount supplier={supplierById(state, invoice.supplierId)} />
         <Notice tone={invoice.status === 'duplicate' || invoice.status === 'mismatch' ? 'warn' : 'teal'}>{invoice.matchNote}</Notice>
         {duplicate ? <p>Possible duplicate of <a href={`#/invoices/${duplicate.id}`}>{duplicate.reference}</a> recorded {formatDate(duplicate.createdAt)}.</p> : null}
       </article>

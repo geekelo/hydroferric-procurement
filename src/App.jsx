@@ -157,14 +157,14 @@ function Workspace() {
 function pageAllowed(desk, section, id) {
   if (!section || section === 'overview' || section === 'dashboard' || section === 'approvals') return true
   const lists = {
-    approving: ['pending', 'done', 'notifications', 'comments'],
+    approving: ['pending', 'done', 'requests', 'notifications', 'comments'],
     department: ['projects', 'requests', 'notifications', 'comments', 'reports'],
-    accounts: ['notifications', 'comments', 'payments', 'projects', 'reports'],
+    accounts: ['notifications', 'comments', 'payments', 'projects', 'requests', 'reports'],
     executive: ['activity', 'projects', 'notifications', 'comments', 'requests', 'payments', 'reports'],
     admin: ['activity', 'projects', 'notifications', 'comments', 'requests', 'payments', 'reports', 'admin'],
   }
   if ((lists[desk] || []).includes(section)) return true
-  if (section === 'requests' && id === 'new') return desk === 'department' || desk === 'admin'
+  if (section === 'requests' && id === 'new') return true
   if (section === 'invoices' && id === 'new') return desk !== 'approving'
   if (section === 'projects' && id === 'new') return desk === 'admin'
   if (section === 'suppliers' && id === 'new') return desk !== 'approving'

@@ -45,6 +45,7 @@ const NAV = {
   approving: [
     { href: '#/pending', label: 'Pending', icon: 'check', badge: 'pending' },
     { href: '#/done', label: 'Done', icon: 'audit' },
+    { href: '#/requests', label: 'Requests', icon: 'file' },
     { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
   ],
   department: [
@@ -57,6 +58,7 @@ const NAV = {
     { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
     { href: '#/payments', label: 'Payments', icon: 'pay' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
+    { href: '#/requests', label: 'Requests', icon: 'file' },
     { href: '#/reports', label: 'Reports', icon: 'chart' },
   ],
   executive: [

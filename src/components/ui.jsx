@@ -128,6 +128,23 @@ export function Notice({ children, tone = 'teal' }) {
   return <div className={`notice tone-${tone}`}>{children}</div>
 }
 
+export function ReceiverAccount({ supplier }) {
+  const account = {
+    bankName: String(supplier?.bankName || '').trim(),
+    accountName: String(supplier?.accountName || '').trim(),
+    accountNumber: String(supplier?.accountNumber || '').trim(),
+    bankCode: String(supplier?.bankCode || '').trim(),
+  }
+  return (
+    <dl className="meta receiver-account">
+      <div><dt>Account name</dt><dd>{account.accountName || '—'}</dd></div>
+      <div><dt>Bank</dt><dd>{account.bankName || '—'}</dd></div>
+      <div><dt>Account number</dt><dd>{account.accountNumber || '—'}</dd></div>
+      <div><dt>Bank code</dt><dd>{account.bankCode || '—'}</dd></div>
+    </dl>
+  )
+}
+
 export function Timeline({ items }) {
   if (!items?.length) return <p className="hint">No history yet.</p>
   return (

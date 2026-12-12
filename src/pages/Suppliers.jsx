@@ -6,7 +6,7 @@ import { disbursed, invoiceOutstanding } from '../domain/workflow.js'
 import { money } from '../lib/format.js'
 import { Badge, Empty, Field, Modal, PageHead } from '../components/ui.jsx'
 
-const EMPTY = { name: '', category: 'General', contactName: '', email: '', phone: '', address: '', taxId: '', status: 'active', paymentTerms: '', paymentDays: '', documentName: '' }
+const EMPTY = { name: '', category: 'General', contactName: '', email: '', phone: '', address: '', taxId: '', status: 'active', paymentTerms: '', paymentDays: '', bankName: '', accountName: '', accountNumber: '', bankCode: '', documentName: '' }
 
 export function Suppliers() {
   const { state } = useStore()
@@ -75,6 +75,10 @@ export function SupplierForm({ id }) {
           <Field label="Phone"><input value={form.phone} onChange={set('phone')} /></Field>
           <Field label="Tax ID"><input value={form.taxId} onChange={set('taxId')} /></Field>
           <Field label="Address" className="span-2"><input value={form.address} onChange={set('address')} /></Field>
+          <Field label="Account name"><input value={form.accountName} onChange={set('accountName')} /></Field>
+          <Field label="Bank"><input value={form.bankName} onChange={set('bankName')} /></Field>
+          <Field label="Account number"><input value={form.accountNumber} onChange={set('accountNumber')} /></Field>
+          <Field label="Bank code"><input value={form.bankCode} onChange={set('bankCode')} /></Field>
           <Field label="Add a document on file" className="span-2"><input value={form.documentName} onChange={set('documentName')} placeholder="Certificate name" /></Field>
         </div>
         <button className="btn btn-primary" type="submit">Save supplier</button>
@@ -103,6 +107,10 @@ export function SupplierDetail({ id }) {
           <div><dt>Address</dt><dd>{supplier.address || '—'}</dd></div>
           <div><dt>Tax ID</dt><dd>{supplier.taxId || '—'}</dd></div>
           <div><dt>Status</dt><dd>{supplier.status}</dd></div>
+          <div><dt>Account name</dt><dd>{supplier.accountName || '—'}</dd></div>
+          <div><dt>Bank</dt><dd>{supplier.bankName || '—'}</dd></div>
+          <div><dt>Account number</dt><dd>{supplier.accountNumber || '—'}</dd></div>
+          <div><dt>Bank code</dt><dd>{supplier.bankCode || '—'}</dd></div>
         </dl>
         <div className="chips">{supplier.documents.map((doc) => <span key={doc.id} className="chip">{doc.name}</span>)}</div>
       </article>
@@ -140,6 +148,10 @@ function SupplierFields({ supplier, onDone }) {
       <Field label="Email"><input value={form.email} onChange={set('email')} /></Field>
       <Field label="Phone"><input value={form.phone} onChange={set('phone')} /></Field>
       <Field label="Address"><input value={form.address} onChange={set('address')} /></Field>
+      <Field label="Account name"><input value={form.accountName || ''} onChange={set('accountName')} /></Field>
+      <Field label="Bank"><input value={form.bankName || ''} onChange={set('bankName')} /></Field>
+      <Field label="Account number"><input value={form.accountNumber || ''} onChange={set('accountNumber')} /></Field>
+      <Field label="Bank code"><input value={form.bankCode || ''} onChange={set('bankCode')} /></Field>
       <Field label="Add document"><input value={form.documentName} onChange={set('documentName')} /></Field>
       <button className="btn btn-primary" type="submit">Save</button>
     </form>

@@ -18,7 +18,7 @@ export function Requests({ department: initialDepartment = '' }) {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const wide = user.role === 'management' || user.role === 'admin'
-  const canCreate = user.role === 'requester' || user.role === 'admin'
+  const canCreate = Boolean(user)
   const visible = useMemo(() => visibleRequests(state, user), [state, user])
   const vessels = useMemo(() => vesselsOf(visible), [visible])
   const rows = useMemo(() => visible

@@ -61,8 +61,10 @@ export function pendingLevel(levels = []) {
   return levels.find((level) => level.status === 'pending') || null
 }
 
-export function userMayDecide(state, user, level) {
+export function userMayDecide(state, user, level, request = null) {
   if (!user || !level || level.status !== 'pending' || user.active === false) return false
+  // The person who raised a request cannot decide it at any approval stage.
+  if (request?.requesterId && user.id === request.requesterId) return false
   if (user.role === 'admin') return true
   // An HOD may have named the officer for this stage. Only that person decides.
   if (level.designatedUserId) return user.id === level.designatedUserId
@@ -74,10 +76,11 @@ export function alreadyActed(levels, user) {
   return levels.some((level) => level.actorId === user.id && level.status !== 'pending' && level.status !== 'waiting')
 }
 
-export function candidatesForLevel(state, level) {
+export function candidatesForLevel(state, level, request = null) {
   if (!level) return []
   return state.users
     .filter((item) => item.active !== false && item.role === level.role)
+    .filter((item) => !request?.requesterId || item.id !== request.requesterId)
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -106,10 +109,17 @@ export function applyDecision(levels, user, decision, comment) {
   return { error: 'Unknown decision.' }
 }
 
-export function usersForLevel(state, level) {
+export function usersForLevel(state, level, request = null) {
   if (!level) return []
-  if (level.designatedUserId) return [level.designatedUserId]
-  return state.users.filter((item) => item.active !== false && item.role === level.role).map((item) => item.id)
+  const creatorId = request?.requesterId || null
+  if (level.designatedUserId) {
+    if (creatorId && level.designatedUserId === creatorId) return []
+    return [level.designatedUserId]
+  }
+  return state.users
+    .filter((item) => item.active !== false && item.role === level.role)
+    .filter((item) => !creatorId || item.id !== creatorId)
+    .map((item) => item.id)
 }
 
 export function poInvoiced(state, poId, exceptId) {

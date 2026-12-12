@@ -174,7 +174,7 @@ function approveDocument(state, { projectId, documentId }) {
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!document) return deny(state, 'Document not found.')
   if (document.status === 'approved') return deny(state, 'An approved document cannot be changed.')
-  if (document.status === 'rejected') return deny(state, 'A rejected document cannot be approved. Delete it and upload a replacement.')
+  if (document.status === 'rejected') return deny(state, 'A rejected document cannot be approved. Upload a replacement instead.')
   const next = {
     ...project,
     documents: project.documents.map((item) => item.id === documentId ? { ...item, status: 'approved', approvedBy: user.id, approvedAt: nowIso() } : item),
@@ -212,16 +212,94 @@ function rejectDocument(state, { projectId, documentId, reason }) {
   )
 }
 
+function filedCategory(category) {
+  if (category === 'invoice') return 'mobilization'
+  if (category === 'uploaded_invoice') return 'vendor_invoice'
+  return category
+}
+
+function pendingDocsOnStep(project, requestId, stepId) {
+  return (project?.documents || []).filter((item) => (
+    item.requestId === requestId
+    && filedCategory(item.category) === stepId
+    && (item.status || 'pending') === 'pending'
+  ))
+}
+
+function approveFlowStep(state, { projectId, requestId, stepId }) {
+  const user = actor(state)
+  if (!canApproveDocuments(user)) return deny(state, 'An approving officer must approve this stage.')
+  const project = state.projects.find((item) => item.id === projectId)
+  const request = state.requests.find((item) => item.id === requestId && item.projectId === projectId)
+  if (!project || !request) return deny(state, 'Request not found.')
+  const step = documentStepsFor(request).find((item) => item.id === stepId)
+  if (!step) return deny(state, 'That stage is not on this flow.')
+  const waiting = stepLock(state, request, stepId)
+  if (waiting) return deny(state, `LOCKED (Waiting for approval of ${waiting}).`)
+  const pending = pendingDocsOnStep(project, requestId, stepId)
+  if (!pending.length) return deny(state, 'There is no pending document to approve on this stage.')
+  const decidedAt = nowIso()
+  const ids = new Set(pending.map((item) => item.id))
+  const next = {
+    ...project,
+    documents: project.documents.map((item) => (
+      ids.has(item.id) ? { ...item, status: 'approved', approvedBy: user.id, approvedAt: decidedAt } : item
+    )),
+  }
+  return flash(
+    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Document stage approved', 'request', requestId, `${request.number}: ${step.label}`),
+    'good',
+    `${step.label} approved (${pending.length} ${pending.length === 1 ? 'document' : 'documents'}).`,
+  )
+}
+
+function rejectFlowStep(state, { projectId, requestId, stepId, reason }) {
+  const user = actor(state)
+  if (!canApproveDocuments(user)) return deny(state, 'An approving officer must reject this stage.')
+  const project = state.projects.find((item) => item.id === projectId)
+  const request = state.requests.find((item) => item.id === requestId && item.projectId === projectId)
+  if (!project || !request) return deny(state, 'Request not found.')
+  const step = documentStepsFor(request).find((item) => item.id === stepId)
+  if (!step) return deny(state, 'That stage is not on this flow.')
+  const waiting = stepLock(state, request, stepId)
+  if (waiting) return deny(state, `LOCKED (Waiting for approval of ${waiting}).`)
+  const note = String(reason || '').trim()
+  if (note.length < 3) return deny(state, 'Say why this stage is rejected.')
+  const pending = pendingDocsOnStep(project, requestId, stepId)
+  if (!pending.length) return deny(state, 'There is no pending document to reject on this stage.')
+  const decidedAt = nowIso()
+  const ids = new Set(pending.map((item) => item.id))
+  const next = {
+    ...project,
+    documents: project.documents.map((item) => (
+      ids.has(item.id) ? {
+        ...item,
+        status: 'rejected',
+        rejectedBy: user.id,
+        rejectedAt: decidedAt,
+        rejectionNote: note,
+      } : item
+    )),
+  }
+  return flash(
+    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Document stage rejected', 'request', requestId, `${request.number}: ${step.label} · ${note}`),
+    'good',
+    `${step.label} rejected. Upload a replacement if needed.`,
+  )
+}
+
 function deleteDocument(state, { projectId, documentId }) {
   const user = actor(state)
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!project || !document) return deny(state, 'Document not found.')
-  if (!canFileOnProject(user, project)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can delete a rejected document.')
-  if (document.status === 'approved') return deny(state, 'An approved document cannot be deleted.')
-  if (document.status !== 'rejected') return deny(state, 'Only a rejected document can be deleted.')
+  if (!canFileOnProject(user, project)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can delete an unreviewed document.')
+  if (document.status === 'approved' || document.status === 'rejected') {
+    return deny(state, 'An approved or rejected document cannot be deleted.')
+  }
+  if ((document.status || 'pending') !== 'pending') return deny(state, 'Only an unreviewed document can be deleted.')
   const next = { ...project, documents: project.documents.filter((item) => item.id !== documentId) }
   return flash(
-    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Rejected document deleted', 'project', projectId, document.name),
+    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Unreviewed document deleted', 'project', projectId, document.name),
     'good',
     `${document.name} deleted.`,
   )
@@ -511,7 +589,7 @@ function saveRequest(state, payload) {
       'Request saved.',
     )
   }
-  if (!can(user, ['requester'])) return deny(state, 'Requesters raise new requests.')
+  if (!user || user.active === false) return deny(state, 'Sign in to raise a request.')
   const numbered = nextNumber(state.counters, 'requests', 'PR')
   const created = addHistory(
     {
@@ -565,7 +643,7 @@ function submitRequest(state, id) {
     id,
     `${next.number} entered approval.`,
   )
-  nextState = notify(nextState, usersForLevel(nextState, levels[0]), {
+  nextState = notify(nextState, usersForLevel(nextState, levels[0], next), {
     title: 'Request to review',
     body: `${next.number} ${next.title} is waiting for the ${levels[0].role}.`,
     href: `#/requests/${id}`,
@@ -579,7 +657,8 @@ function decideRequest(state, { id, decision, comment }) {
   if (!request || request.status !== 'in_approval') return deny(state, 'This request is not awaiting a decision.')
   const levels = request.approval?.levels || []
   const level = pendingLevel(levels)
-  if (!userMayDecide(state, user, level)) return deny(state, 'This decision sits with another officer.')
+  if (user?.id === request.requesterId) return deny(state, 'You cannot review a request you raised.')
+  if (!userMayDecide(state, user, level, request)) return deny(state, 'This decision sits with another officer.')
   if (alreadyActed(levels, user)) return deny(state, 'You already decided an earlier level. A different officer must take this one.')
   if ((decision === 'reject' || decision === 'return') && String(comment || '').trim().length < 3) {
     return deny(state, 'Add a comment so the requester knows what happened.')
@@ -613,7 +692,7 @@ function decideRequest(state, { id, decision, comment }) {
     `${request.number}: ${comment || action}`,
   )
   if (result.pending) {
-    nextState = notify(nextState, usersForLevel(nextState, result.pending), {
+    nextState = notify(nextState, usersForLevel(nextState, result.pending, request), {
       title: 'Approval waiting',
       body: `${request.number} ${request.title} needs the ${result.pending.role} level.`,
       href: `#/requests/${id}`,
@@ -754,7 +833,7 @@ function recommendQuotation(state, { requestId, quotationId, justification }) {
     chosen.id,
     `${chosen.number} sent for designated approval.`,
   )
-  nextState = notify(nextState, usersForLevel(nextState, levels[0]), {
+  nextState = notify(nextState, usersForLevel(nextState, levels[0], nextRequest), {
     title: 'Quotation recommendation',
     body: `${chosen.reference} is recommended on ${request.number}.`,
     href: `#/requests/${requestId}`,
@@ -820,7 +899,8 @@ function decideQuotation(state, { requestId, decision, comment }) {
   if (!request || request.status !== 'recommended') return deny(state, 'No quotation is waiting for approval.')
   const levels = request.quoteApproval?.levels || []
   const level = pendingLevel(levels)
-  if (!userMayDecide(state, user, level)) return deny(state, 'This quotation sits with the designated approver.')
+  if (user?.id === request.requesterId) return deny(state, 'You cannot review a request you raised.')
+  if (!userMayDecide(state, user, level, request)) return deny(state, 'This quotation sits with the designated approver.')
   if (alreadyActed(levels, user)) return deny(state, 'You already decided an earlier level. A different officer must take this one.')
   if (decision === 'reject' && String(comment || '').trim().length < 3) return deny(state, 'Say why the recommendation is rejected.')
   if (decision !== 'reject') {
@@ -864,7 +944,7 @@ function decideQuotation(state, { requestId, decision, comment }) {
       requestId,
       comment || request.number,
     )
-    nextState = notify(nextState, usersForLevel(nextState, result.pending), {
+    nextState = notify(nextState, usersForLevel(nextState, result.pending, request), {
       title: 'Quotation needs another approval',
       body: `${request.number} is above the executive threshold.`,
       href: `#/requests/${requestId}`,
@@ -1033,6 +1113,10 @@ function saveSupplier(state, payload) {
     status: payload.status === 'inactive' ? 'inactive' : 'active',
     paymentTerms: PAYMENT_TERMS.some((term) => term.id === payload.paymentTerms) ? payload.paymentTerms : '',
     paymentDays: payload.paymentTerms === 'days' && Number(payload.paymentDays) > 0 ? Math.round(Number(payload.paymentDays)) : null,
+    bankName: String(payload.bankName || '').trim(),
+    accountName: String(payload.accountName || '').trim(),
+    accountNumber: String(payload.accountNumber || '').trim(),
+    bankCode: String(payload.bankCode || '').trim(),
   }
   if (payload.id) {
     const existing = state.suppliers.find((item) => item.id === payload.id)
@@ -1764,6 +1848,7 @@ function designateStage(state, { requestId, chain, index, designatedUserId }) {
   if (!['pending', 'waiting'].includes(level.status)) return deny(state, 'A decided stage cannot be reassigned.')
   const designated = designatedUserId ? state.users.find((item) => item.id === designatedUserId && item.active !== false) : null
   if (designatedUserId && !designated) return deny(state, 'Choose an active officer.')
+  if (designated && designated.id === request.requesterId) return deny(state, 'The person who raised this request cannot be assigned to review it.')
   if (designated && designated.role !== level.role) return deny(state, `Choose someone with the ${level.role} role for this stage.`)
   const nextLevels = levels.map((item, i) => (i === index ? { ...item, designatedUserId: designated?.id || null } : item))
   const nextRequest = addHistory(
@@ -1935,6 +2020,10 @@ export function reducer(state, action) {
       return approveDocument(state, action)
     case 'reject-document':
       return rejectDocument(state, action)
+    case 'approve-flow-step':
+      return approveFlowStep(state, action)
+    case 'reject-flow-step':
+      return rejectFlowStep(state, action)
     case 'delete-document':
       return deleteDocument(state, action)
     case 'set-mobilization-payment':

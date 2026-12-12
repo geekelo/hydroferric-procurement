@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { PAYMENT_CONTROL, PAYMENT_STATUS, SCHEDULE_STATUS } from '../domain/constants.js'
-import { currentUser, personName, supplierById } from '../domain/selectors.js'
+import { accountSummary, currentUser, personName, supplierById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { disbursed, invoiceOutstanding, lockedAmount, pendingLevel, userMayDecide, alreadyActed } from '../domain/workflow.js'
 import { formatDate, formatWhen, money, todayISO } from '../lib/format.js'
 import { PAYMENT_TERMS, paymentTermLabel, supplierTermMatches } from '../domain/filters.js'
-import { DecisionForm, Empty, Field, Notice, PageHead, StatusBadge, Timeline } from '../components/ui.jsx'
+import { DecisionForm, Empty, Field, Notice, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
 
 function shift(days) {
   const date = new Date()
@@ -145,10 +145,15 @@ function ScheduleDetail({ schedule }) {
           <tbody>
             {schedule.lines.map((line) => {
               const invoice = state.invoices.find((item) => item.id === line.invoiceId)
+              const supplier = supplierById(state, invoice?.supplierId)
+              const account = accountSummary(supplier)
               return (
                 <tr key={line.invoiceId}>
                   <td data-label="Invoice"><a href={`#/invoices/${invoice?.id}`}>{invoice?.reference}</a></td>
-                  <td data-label="Supplier">{supplierById(state, invoice?.supplierId)?.name}</td>
+                  <td data-label="Supplier">
+                    <strong>{supplier?.name || '—'}</strong>
+                    {account ? <span className="hint block">{account}</span> : <span className="hint block">No account on file</span>}
+                  </td>
                   <td data-label="Due">{formatDate(invoice?.dueDate)}</td>
                   <td className="num" data-label="Scheduled">{money(line.amount)}</td>
                 </tr>
@@ -205,6 +210,9 @@ function PaymentDetail({ payment }) {
           <div><dt>Remaining</dt><dd>{money(remaining)}</dd></div>
           <div><dt>Department</dt><dd>{payment.department}</dd></div>
         </dl>
+        <h2>Payment receiver</h2>
+        <p className="hint">{supplier?.name || 'Supplier'} · account details on the supplier file.</p>
+        <ReceiverAccount supplier={supplier} />
         <h2>Confirmations</h2>
         {payment.disbursements.length ? (
           <table className="table">

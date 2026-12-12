@@ -216,7 +216,7 @@ function LevelList({ state, request, chain, levels }) {
       {levels.map((level, index) => {
         const who = level.actorId || level.designatedUserId
         const open = ['pending', 'waiting'].includes(level.status)
-        const candidates = candidatesForLevel(state, level)
+        const candidates = candidatesForLevel(state, level, request)
         return (
           <li key={`${level.role}-${index}`}>
             <i className={`trail-dot ${level.status}`} aria-hidden="true" />
@@ -251,7 +251,11 @@ function LevelList({ state, request, chain, levels }) {
 
 function RequestDecision({ request, level, user, state, store }) {
   const [comment, setComment] = useState('')
-  const allowed = userMayDecide(state, user, level) && !alreadyActed(request.approval.levels, user)
+  const ownRequest = user.id === request.requesterId
+  const allowed = !ownRequest && userMayDecide(state, user, level, request) && !alreadyActed(request.approval.levels, user)
+  if (ownRequest) {
+    return <Notice>You raised this request, so another officer must review it.</Notice>
+  }
   if (!allowed) {
     return <Notice>Waiting for the {roleLabel(level.role)}. You will be notified if it reaches your desk.</Notice>
   }
@@ -280,7 +284,7 @@ function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel
   const [justification, setJustification] = useState('')
   const [comment, setComment] = useState('')
   if (!quotes.length && !canSource) return null
-  const canDecide = quoteLevel && userMayDecide(state, user, quoteLevel) && !alreadyActed(request.quoteApproval.levels, user)
+  const canDecide = quoteLevel && user.id !== request.requesterId && userMayDecide(state, user, quoteLevel, request) && !alreadyActed(request.quoteApproval.levels, user)
   return (
     <article className="card card-pad stack">
       <div className="card-head"><h2>Quotations</h2></div>
@@ -359,7 +363,13 @@ function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel
           />
         </>
       ) : null}
-      {quoteLevel && !canDecide ? <Notice>The recommendation is with {quoteLevel.designatedUserId ? personName(state, quoteLevel.designatedUserId) : roleLabel(quoteLevel.role)}.</Notice> : null}
+      {quoteLevel && !canDecide ? (
+        <Notice>
+          {user.id === request.requesterId
+            ? 'You raised this request, so another officer must approve the quotation.'
+            : `The recommendation is with ${quoteLevel.designatedUserId ? personName(state, quoteLevel.designatedUserId) : roleLabel(quoteLevel.role)}.`}
+        </Notice>
+      ) : null}
     </article>
   )
 }

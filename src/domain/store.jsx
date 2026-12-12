@@ -5,13 +5,31 @@ import { reducer } from './reducer.js'
 const KEY = 'hydroferric.procurement.v1'
 const StoreContext = createContext(null)
 
+function withSupplierAccounts(state, seedSuppliers) {
+  const seeded = Object.fromEntries((seedSuppliers || []).map((supplier) => [supplier.id, supplier]))
+  return {
+    ...state,
+    suppliers: (state.suppliers || []).map((supplier) => {
+      const fallback = seeded[supplier.id] || {}
+      return {
+        ...supplier,
+        bankName: supplier.bankName || fallback.bankName || '',
+        accountName: supplier.accountName || fallback.accountName || '',
+        accountNumber: supplier.accountNumber || fallback.accountNumber || '',
+        bankCode: supplier.bankCode || fallback.bankCode || '',
+      }
+    }),
+  }
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
       if (parsed?.version === 1 && Array.isArray(parsed.users) && Array.isArray(parsed.requests) && parsed.policy) {
-        return { ...parsed, flash: null }
+        const seed = createSeed()
+        return { ...withSupplierAccounts(parsed, seed.suppliers), flash: null }
       }
     }
   } catch {
@@ -74,6 +92,8 @@ export function StoreProvider({ children }) {
       removeRequestFlowStep: (requestId, stepId) => dispatch({ type: 'remove-request-flow-step', requestId, stepId }),
       approveDocument: (projectId, documentId) => dispatch({ type: 'approve-document', projectId, documentId }),
       rejectDocument: (projectId, documentId, reason) => dispatch({ type: 'reject-document', projectId, documentId, reason }),
+      approveFlowStep: (projectId, requestId, stepId) => dispatch({ type: 'approve-flow-step', projectId, requestId, stepId }),
+      rejectFlowStep: (projectId, requestId, stepId, reason) => dispatch({ type: 'reject-flow-step', projectId, requestId, stepId, reason }),
       deleteDocument: (projectId, documentId) => dispatch({ type: 'delete-document', projectId, documentId }),
       setMobilizationPayment: (projectId, documentId, paymentStatus) => dispatch({ type: 'set-mobilization-payment', projectId, documentId, paymentStatus }),
       addMobilizationReceipt: (payload) => dispatch({ type: 'add-mobilization-receipt', ...payload }),

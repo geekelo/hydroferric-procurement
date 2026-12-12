@@ -30,6 +30,21 @@ export function supplierById(state, id) {
   return state.suppliers.find((supplier) => supplier.id === id) || null
 }
 
+export function supplierAccount(supplier) {
+  if (!supplier) return { bankName: '', accountName: '', accountNumber: '', bankCode: '' }
+  return {
+    bankName: String(supplier.bankName || '').trim(),
+    accountName: String(supplier.accountName || '').trim(),
+    accountNumber: String(supplier.accountNumber || '').trim(),
+    bankCode: String(supplier.bankCode || '').trim(),
+  }
+}
+
+export function accountSummary(supplier) {
+  const account = supplierAccount(supplier)
+  return [account.bankName, account.accountNumber].filter(Boolean).join(' · ')
+}
+
 export function requestById(state, id) {
   return state.requests.find((request) => request.id === id) || null
 }
@@ -166,20 +181,18 @@ export function myTasks(state, user) {
   const today = todayISO()
 
   for (const request of visibleRequests(state, user)) {
-    if (user.role === 'requester' || user.role === 'admin') {
-      if (request.requesterId === user.id && request.status === 'draft') {
-        tasks.push({ id: `draft-${request.id}`, kind: 'work', type: 'draft', recordId: request.id, title: `Finish ${request.number}`, detail: request.title, href: `#/requests/${request.id}/edit` })
-      }
-      if (request.requesterId === user.id && request.status === 'returned') {
-        tasks.push({ id: `return-${request.id}`, kind: 'work', type: 'returned', recordId: request.id, title: `Revise ${request.number}`, detail: 'Returned with comments. Update it and resubmit.', href: `#/requests/${request.id}/edit` })
-      }
+    if (request.requesterId === user.id && request.status === 'draft') {
+      tasks.push({ id: `draft-${request.id}`, kind: 'work', type: 'draft', recordId: request.id, title: `Finish ${request.number}`, detail: request.title, href: `#/requests/${request.id}/edit` })
+    }
+    if (request.requesterId === user.id && request.status === 'returned') {
+      tasks.push({ id: `return-${request.id}`, kind: 'work', type: 'returned', recordId: request.id, title: `Revise ${request.number}`, detail: 'Returned with comments. Update it and resubmit.', href: `#/requests/${request.id}/edit` })
     }
     const level = request.status === 'in_approval' ? pendingLevel(request.approval?.levels) : null
-    if (level && userMayDecide(state, user, level) && !alreadyActed(request.approval.levels, user)) {
+    if (level && userMayDecide(state, user, level, request) && !alreadyActed(request.approval.levels, user)) {
       tasks.push(decisionTask('request', request, `Decide ${request.number}`, `${request.title} · ${roleLabel(level.role)} level · ${moneySafe(requestTotal(request))}`, `#/requests/${request.id}`))
     }
     const quoteLevel = request.status === 'recommended' ? pendingLevel(request.quoteApproval?.levels) : null
-    if (quoteLevel && userMayDecide(state, user, quoteLevel) && !alreadyActed(request.quoteApproval.levels, user)) {
+    if (quoteLevel && userMayDecide(state, user, quoteLevel, request) && !alreadyActed(request.quoteApproval.levels, user)) {
       tasks.push(decisionTask('quotation', request, `Quotation on ${request.number}`, request.title, `#/requests/${request.id}`))
     }
     if (['procurement', 'admin'].includes(user.role) && request.status === 'approved') {
