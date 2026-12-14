@@ -1,6 +1,6 @@
 # Hydroferric Procurement
 
-Front-end requisition demo (Vite + React) with an optional Rails API backend.
+Front-end requisition app (Vite + React).
 
 ## Front end
 
@@ -9,17 +9,23 @@ npm install
 npm run dev
 ```
 
-Without `VITE_API_URL`, the app keeps the previous localStorage workspace.
+Without `VITE_API_URL`, the app uses a localStorage workspace.
 
-## Rails API
+## Backend
+
+The Rails API is a **separate project**:
+
+`/Users/apple/Projects/geekelo/hydroferric-procurement-api`
 
 ```bash
-npm run api:setup   # bundle-local gems already installed under api/vendor/bundle after first setup
-npm run api         # http://127.0.0.1:3001
+cd ../hydroferric-procurement-api
+bundle install
+bin/rails db:prepare db:seed
+bin/rails server -p 3001 -b 127.0.0.1
 ```
 
-`.env.development` sets `VITE_API_URL=http://127.0.0.1:3001`, so `npm run dev` talks to Rails.
+Point the front end at it with `.env.development`:
 
-Domain actions are executed by the shared JS reducer via `scripts/apply-action.mjs`, so privilege and workflow rules stay in one place.
-
-See [api/README.md](api/README.md) for endpoints.
+```
+VITE_API_URL=http://127.0.0.1:3001
+```

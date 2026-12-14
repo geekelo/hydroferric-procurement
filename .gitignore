@@ -14,17 +14,6 @@ dist-ssr
 .env
 .env.*.local
 
-# Rails API
-api/vendor/bundle
-api/.bundle-home
-api/.bundle-cache
-api/tmp
-api/log
-api/storage
-api/db/*.sqlite3
-api/db/*.sqlite3-*
-api/.bundle
-
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
