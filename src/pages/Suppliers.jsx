@@ -48,7 +48,7 @@ export function SupplierForm({ id }) {
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
   return (
     <>
-      <PageHead kicker="02 / Procurement" title={existing ? existing.name : 'New supplier'} />
+      <PageHead kicker="02 / Procurement" title={existing ? existing.name : 'New Supplier'} />
       <form className="card card-pad stack" onSubmit={(event) => { event.preventDefault(); saveSupplier(form) }}>
         <div className="form-grid">
           <Field label="Name" className="span-2"><input value={form.name} onChange={set('name')} required /></Field>
@@ -75,10 +75,10 @@ export function SupplierForm({ id }) {
           <Field label="Phone"><input value={form.phone} onChange={set('phone')} /></Field>
           <Field label="Tax ID"><input value={form.taxId} onChange={set('taxId')} /></Field>
           <Field label="Address" className="span-2"><input value={form.address} onChange={set('address')} /></Field>
-          <Field label="Account name"><input value={form.accountName} onChange={set('accountName')} /></Field>
+          <Field label="Account Name"><input value={form.accountName} onChange={set('accountName')} /></Field>
           <Field label="Bank"><input value={form.bankName} onChange={set('bankName')} /></Field>
-          <Field label="Account number"><input value={form.accountNumber} onChange={set('accountNumber')} /></Field>
-          <Field label="Bank code"><input value={form.bankCode} onChange={set('bankCode')} /></Field>
+          <Field label="Account Number"><input value={form.accountNumber} onChange={set('accountNumber')} /></Field>
+          <Field label="Bank Code"><input value={form.bankCode} onChange={set('bankCode')} /></Field>
           <Field label="Add a document on file" className="span-2"><input value={form.documentName} onChange={set('documentName')} placeholder="Certificate name" /></Field>
         </div>
         <button className="btn btn-primary" type="submit">Save supplier</button>
@@ -107,10 +107,10 @@ export function SupplierDetail({ id }) {
           <div><dt>Address</dt><dd>{supplier.address || '—'}</dd></div>
           <div><dt>Tax ID</dt><dd>{supplier.taxId || '—'}</dd></div>
           <div><dt>Status</dt><dd>{supplier.status}</dd></div>
-          <div><dt>Account name</dt><dd>{supplier.accountName || '—'}</dd></div>
+          <div><dt>Account Name</dt><dd>{supplier.accountName || '—'}</dd></div>
           <div><dt>Bank</dt><dd>{supplier.bankName || '—'}</dd></div>
-          <div><dt>Account number</dt><dd>{supplier.accountNumber || '—'}</dd></div>
-          <div><dt>Bank code</dt><dd>{supplier.bankCode || '—'}</dd></div>
+          <div><dt>Account Number</dt><dd>{supplier.accountNumber || '—'}</dd></div>
+          <div><dt>Bank Code</dt><dd>{supplier.bankCode || '—'}</dd></div>
         </dl>
         <div className="chips">{supplier.documents.map((doc) => <span key={doc.id} className="chip">{doc.name}</span>)}</div>
       </article>
@@ -120,7 +120,7 @@ export function SupplierDetail({ id }) {
           {quotes.length ? quotes.map((quote) => <p key={quote.id}><a href={`#/requests/${quote.requestId}`}>{quote.number}</a> · {money(quote.amount)} · {quote.status}</p>) : <p className="hint">No quotations.</p>}
         </article>
         <article className="card card-pad">
-          <h2>Invoices and payments</h2>
+          <h2>Invoices and Payments</h2>
           {invoices.map((invoice) => <p key={invoice.id}><a href={`#/invoices/${invoice.id}`}>{invoice.reference}</a> · {invoice.status} · {money(invoiceOutstanding(invoice))} open</p>)}
           {payments.map((payment) => <p key={payment.id}><a href={`#/payments/${payment.id}`}>{payment.number}</a> · {money(disbursed(payment))} recorded</p>)}
           {!invoices.length && !payments.length ? <p className="hint">No invoices yet.</p> : null}
@@ -133,7 +133,7 @@ export function SupplierDetail({ id }) {
 
 function EditSupplier({ supplier, onClose }) {
   return (
-    <Modal title="Edit supplier" onClose={onClose} wide>
+    <Modal title="Edit Supplier" onClose={onClose} wide>
       <SupplierFields supplier={supplier} onDone={onClose} />
     </Modal>
   )
@@ -148,10 +148,10 @@ function SupplierFields({ supplier, onDone }) {
       <Field label="Email"><input value={form.email} onChange={set('email')} /></Field>
       <Field label="Phone"><input value={form.phone} onChange={set('phone')} /></Field>
       <Field label="Address"><input value={form.address} onChange={set('address')} /></Field>
-      <Field label="Account name"><input value={form.accountName || ''} onChange={set('accountName')} /></Field>
+      <Field label="Account Name"><input value={form.accountName || ''} onChange={set('accountName')} /></Field>
       <Field label="Bank"><input value={form.bankName || ''} onChange={set('bankName')} /></Field>
-      <Field label="Account number"><input value={form.accountNumber || ''} onChange={set('accountNumber')} /></Field>
-      <Field label="Bank code"><input value={form.bankCode || ''} onChange={set('bankCode')} /></Field>
+      <Field label="Account Number"><input value={form.accountNumber || ''} onChange={set('accountNumber')} /></Field>
+      <Field label="Bank Code"><input value={form.bankCode || ''} onChange={set('bankCode')} /></Field>
       <Field label="Add document"><input value={form.documentName} onChange={set('documentName')} /></Field>
       <button className="btn btn-primary" type="submit">Save</button>
     </form>

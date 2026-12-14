@@ -18,7 +18,7 @@ export function VerificationCard({ verification, user, assignee, saveVerificatio
   return (
     <article className="card card-pad stack">
       <div className="card-head">
-        <h2>{verification.number} · delivery checklist</h2>
+        <h2>{verification.number} · Delivery Checklist</h2>
         {!compact ? <a href={`#/projects/${verification.projectId}?verification=${verification.id}`}>Open project</a> : null}
       </div>
       {request ? <p className="hint">{request.number} · {request.title}</p> : null}

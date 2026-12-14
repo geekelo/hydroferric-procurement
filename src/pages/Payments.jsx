@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { PAYMENT_CONTROL, PAYMENT_STATUS, SCHEDULE_STATUS } from '../domain/constants.js'
+import { hasPrivilege } from '../domain/privileges.js'
 import { accountSummary, currentUser, personName, supplierById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { disbursed, invoiceOutstanding, lockedAmount, pendingLevel, userMayDecide, alreadyActed } from '../domain/workflow.js'
@@ -16,13 +17,15 @@ function shift(days) {
 export function Payments() {
   const { state, createSchedule } = useStore()
   const user = currentUser(state)
+  const canSchedules = hasPrivilege(user, 'see_schedules')
+  const canDisbursements = hasPrivilege(user, 'see_disbursements')
+  const canCreate = hasPrivilege(user, 'act_create_schedule')
   const [from, setFrom] = useState(shift(-45))
   const [to, setTo] = useState(shift(30))
   const [picked, setPicked] = useState({})
   const [terms, setTerms] = useState('')
   const [days, setDays] = useState('')
-  const [panel, setPanel] = useState('schedules')
-  const finance = ['finance', 'admin'].includes(user.role)
+  const [panel, setPanel] = useState(() => (canSchedules ? 'schedules' : 'disbursements'))
   const own = new Set(state.requests.filter((request) => request.requesterId === user.id).map((request) => request.id))
   const eligible = useMemo(() => state.invoices.filter((invoice) => {
     if (!['approved', 'partially_paid'].includes(invoice.status)) return false
@@ -30,6 +33,11 @@ export function Payments() {
     if (!supplierTermMatches(supplierById(state, invoice.supplierId), terms, days)) return false
     return invoiceOutstanding(invoice) - lockedAmount(state, invoice.id) > 0
   }), [state, from, to, terms, days])
+
+  useEffect(() => {
+    if (panel === 'schedules' && !canSchedules && canDisbursements) setPanel('disbursements')
+    if (panel === 'disbursements' && !canDisbursements && canSchedules) setPanel('schedules')
+  }, [panel, canSchedules, canDisbursements])
 
   function toggle(invoice) {
     setPicked((current) => {
@@ -45,6 +53,10 @@ export function Payments() {
     .filter((payment) => user.role !== 'requester' || own.has(state.invoices.find((invoice) => invoice.id === payment.invoiceId)?.requestId))
     .filter((payment) => supplierTermMatches(supplierById(state, payment.supplierId), terms, days))
 
+  if (!canSchedules && !canDisbursements) {
+    return <Empty title="Payments are not on your desk" text="Ask an administrator to grant schedule or disbursement access." />
+  }
+
   return (
     <>
       <PageHead kicker="03 / Payments" title="Payments" lead="Collate invoices that fall due in a window, obtain authorisation, then record the bank confirmation and receipt." />
@@ -58,13 +70,13 @@ export function Payments() {
           <input type="number" min="1" value={days} onChange={(event) => setDays(event.target.value)} placeholder="Number of days" aria-label="Number of days" />
         ) : null}
       </div>
-      {finance ? (
+      {canCreate && canSchedules ? (
         <form className="card card-pad stack" onSubmit={(event) => {
           event.preventDefault()
           const lines = Object.entries(picked).map(([invoiceId, amount]) => ({ invoiceId, amount: Number(amount) }))
           createSchedule({ from, to, lines })
         }}>
-          <div className="card-head"><h2>Payment window</h2></div>
+          <div className="card-head"><h2>Payment Window</h2></div>
           <div className="form-grid">
             <Field label="From"><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
             <Field label="To"><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
@@ -92,26 +104,32 @@ export function Payments() {
               </table>
             </div>
           ) : <p className="hint">No approved invoice is due inside this window.</p>}
-          <button className="btn btn-primary" type="submit">Create schedule</button>
+          <button className="btn btn-primary" type="submit">Create Schedule</button>
         </form>
       ) : null}
-      <div className="tabs pay-tabs" role="tablist" aria-label="Payment lists">
-        <button type="button" role="tab" className={`tab ${panel === 'schedules' ? 'on' : ''}`} aria-selected={panel === 'schedules'} onClick={() => setPanel('schedules')}>Schedules</button>
-        <button type="button" role="tab" className={`tab ${panel === 'disbursements' ? 'on' : ''}`} aria-selected={panel === 'disbursements'} onClick={() => setPanel('disbursements')}>Disbursements</button>
-      </div>
+      {canSchedules && canDisbursements ? (
+        <div className="tabs pay-tabs" role="tablist" aria-label="Payment lists">
+          <button type="button" role="tab" className={`tab ${panel === 'schedules' ? 'on' : ''}`} aria-selected={panel === 'schedules'} onClick={() => setPanel('schedules')}>Schedules</button>
+          <button type="button" role="tab" className={`tab ${panel === 'disbursements' ? 'on' : ''}`} aria-selected={panel === 'disbursements'} onClick={() => setPanel('disbursements')}>Disbursements</button>
+        </div>
+      ) : null}
       <section className={`split pay-split show-${panel}`}>
-        <article className="card card-pad" data-panel="schedules">
-          <h2>Schedules</h2>
-          {visibleSchedules.length ? visibleSchedules.map((schedule) => (
-            <p key={schedule.id}><a href={`#/payments/${schedule.id}`}>{schedule.number}</a> · {formatDate(schedule.from)} – {formatDate(schedule.to)} · <StatusBadge map={SCHEDULE_STATUS} status={schedule.status} /></p>
-          )) : <p className="hint">No schedules yet.</p>}
-        </article>
-        <article className="card card-pad" data-panel="disbursements">
-          <h2>Disbursements</h2>
-          {visiblePayments.length ? visiblePayments.map((payment) => (
-            <p key={payment.id}><a href={`#/payments/${payment.id}`}>{payment.number}</a> · {supplierById(state, payment.supplierId)?.name} · {money(disbursed(payment))} of {money(payment.approvedAmount)}</p>
-          )) : <p className="hint">No disbursements recorded yet.</p>}
-        </article>
+        {canSchedules ? (
+          <article className="card card-pad" data-panel="schedules">
+            <h2>Schedules</h2>
+            {visibleSchedules.length ? visibleSchedules.map((schedule) => (
+              <p key={schedule.id}><a href={`#/payments/${schedule.id}`}>{schedule.number}</a> · {formatDate(schedule.from)} – {formatDate(schedule.to)} · <StatusBadge map={SCHEDULE_STATUS} status={schedule.status} /></p>
+            )) : <p className="hint">No schedules yet.</p>}
+          </article>
+        ) : null}
+        {canDisbursements ? (
+          <article className="card card-pad" data-panel="disbursements">
+            <h2>Disbursements</h2>
+            {visiblePayments.length ? visiblePayments.map((payment) => (
+              <p key={payment.id}><a href={`#/payments/${payment.id}`}>{payment.number}</a> · {supplierById(state, payment.supplierId)?.name} · {money(disbursed(payment))} of {money(payment.approvedAmount)}</p>
+            )) : <p className="hint">No disbursements recorded yet.</p>}
+          </article>
+        ) : null}
       </section>
     </>
   )
@@ -119,10 +137,17 @@ export function Payments() {
 
 export function PaymentRecord({ id }) {
   const { state } = useStore()
+  const user = currentUser(state)
   const schedule = state.schedules.find((item) => item.id === id)
-  if (schedule) return <ScheduleDetail schedule={schedule} />
+  if (schedule) {
+    if (!hasPrivilege(user, 'see_schedules')) return <Empty title="Schedules are not on your desk" />
+    return <ScheduleDetail schedule={schedule} />
+  }
   const payment = state.payments.find((item) => item.id === id)
-  if (payment) return <PaymentDetail payment={payment} />
+  if (payment) {
+    if (!hasPrivilege(user, 'see_disbursements')) return <Empty title="Disbursements are not on your desk" />
+    return <PaymentDetail payment={payment} />
+  }
   return <Empty title="Payment record not found" />
 }
 
@@ -163,8 +188,8 @@ function ScheduleDetail({ schedule }) {
         </table>
         <p className="po-total">Schedule total <strong>{money(total)}</strong></p>
       </article>
-      {schedule.status === 'draft' && ['finance', 'admin'].includes(user.role) ? (
-        <button className="btn btn-primary" type="button" onClick={() => submitSchedule(schedule.id)}>Submit for authorisation</button>
+      {schedule.status === 'draft' && hasPrivilege(user, 'act_create_schedule') ? (
+        <button className="btn btn-primary" type="button" onClick={() => submitSchedule(schedule.id)}>Submit for Authorisation</button>
       ) : null}
       {canDecide ? (
         <article className="card card-pad">
@@ -179,7 +204,7 @@ function ScheduleDetail({ schedule }) {
         </article>
       ) : null}
       <article className="card card-pad">
-        <h2>Payments on this schedule</h2>
+        <h2>Payments on This Schedule</h2>
         {state.payments.filter((payment) => payment.scheduleId === schedule.id).map((payment) => (
           <p key={payment.id}><a href={`#/payments/${payment.id}`}>{payment.number}</a> · {payment.status} · {money(disbursed(payment))}</p>
         ))}
@@ -195,7 +220,8 @@ function PaymentDetail({ payment }) {
   const supplier = supplierById(state, payment.supplierId)
   const remaining = Number(payment.approvedAmount) - disbursed(payment)
   const [form, setForm] = useState({ date: todayISO(), reference: '', amount: remaining > 0 ? remaining : '', receiptName: '' })
-  const finance = ['finance', 'admin'].includes(user.role)
+  const canConfirm = hasPrivilege(user, 'act_confirm_payment')
+  const canNotify = hasPrivilege(user, 'act_notify_supplier')
   const failed = [...payment.notifications].reverse().find((item) => item.status === 'failed')
   return (
     <>
@@ -210,7 +236,7 @@ function PaymentDetail({ payment }) {
           <div><dt>Remaining</dt><dd>{money(remaining)}</dd></div>
           <div><dt>Department</dt><dd>{payment.department}</dd></div>
         </dl>
-        <h2>Payment receiver</h2>
+        <h2>Payment Receiver</h2>
         <p className="hint">{supplier?.name || 'Supplier'} · account details on the supplier file.</p>
         <ReceiverAccount supplier={supplier} />
         <h2>Confirmations</h2>
@@ -231,29 +257,29 @@ function PaymentDetail({ payment }) {
           </table>
         ) : <p className="hint">No bank confirmation has been recorded yet.</p>}
       </article>
-      {finance && remaining > 0 ? (
+      {canConfirm && remaining > 0 ? (
         <form className="card card-pad stack" onSubmit={(event) => {
           event.preventDefault()
           confirmPayment({ id: payment.id, ...form, amount: Number(form.amount) })
         }}>
-          <h2>Record payment confirmation</h2>
+          <h2>Record Payment Confirmation</h2>
           <div className="form-grid">
-            <Field label="Payment date"><input type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} required /></Field>
-            <Field label="Bank reference"><input value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} required /></Field>
+            <Field label="Payment Date"><input type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} required /></Field>
+            <Field label="Bank Reference"><input value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} required /></Field>
             <Field label="Amount"><input type="number" min="1" max={remaining} value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} required /></Field>
-            <Field label="Transaction receipt">
+            <Field label="Transaction Receipt">
               <input type="file" onChange={(event) => setForm({ ...form, receiptName: event.target.files?.[0]?.name || '' })} />
             </Field>
           </div>
           {form.receiptName ? <p className="hint">Receipt on file: {form.receiptName}</p> : <p className="hint">Upload the receipt before saving. A full or partial amount is allowed.</p>}
-          <button className="btn btn-primary" type="submit">Record confirmation</button>
+          <button className="btn btn-primary" type="submit">Record Confirmation</button>
         </form>
       ) : null}
       <article className="card card-pad stack">
         <div className="card-head">
-          <h2>Supplier notification</h2>
-          {finance && payment.disbursements.length ? (
-            <button className="btn btn-teal" type="button" onClick={() => notifySupplier(payment.id)}>{failed ? 'Retry notice' : 'Notify supplier'}</button>
+          <h2>Supplier Notification</h2>
+          {canNotify && payment.disbursements.length ? (
+            <button className="btn btn-teal" type="button" onClick={() => notifySupplier(payment.id)}>{failed ? 'Retry Notice' : 'Notify Supplier'}</button>
           ) : null}
         </div>
         <p className="hint">Notices go out only after a confirmation is on file. To {supplier?.email || 'no email'}.</p>

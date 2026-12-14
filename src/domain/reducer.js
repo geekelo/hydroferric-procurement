@@ -1454,7 +1454,9 @@ function payableLine(state, schedule, invoice, amount) {
 
 function createSchedule(state, { from, to, lines }) {
   const user = actor(state)
-  if (!can(user, ['finance'])) return deny(state, 'Finance prepares the payment schedule.')
+  if (!hasPrivilege(user, 'act_create_schedule') || !can(user, ['finance', 'admin'])) {
+    return deny(state, 'You do not have privilege to prepare a payment schedule.')
+  }
   if (!from || !to || from > to) return deny(state, 'Choose a valid payment window.')
   const holder = { from, to }
   const clean = []
@@ -1498,7 +1500,9 @@ function createSchedule(state, { from, to, lines }) {
 
 function updateSchedule(state, { id, lines }) {
   const user = actor(state)
-  if (!can(user, ['finance'])) return deny(state, 'Finance edits the draft schedule.')
+  if (!hasPrivilege(user, 'act_create_schedule') || !can(user, ['finance', 'admin'])) {
+    return deny(state, 'You do not have privilege to edit a payment schedule.')
+  }
   const schedule = state.schedules.find((item) => item.id === id)
   if (!schedule || schedule.status !== 'draft') return deny(state, 'Only a draft schedule can be edited.')
   const restored = state.invoices.map((invoice) => {
@@ -1536,7 +1540,9 @@ function updateSchedule(state, { id, lines }) {
 
 function submitSchedule(state, id) {
   const user = actor(state)
-  if (!can(user, ['finance'])) return deny(state, 'Finance submits the schedule for authorisation.')
+  if (!hasPrivilege(user, 'act_create_schedule') || !can(user, ['finance', 'admin'])) {
+    return deny(state, 'You do not have privilege to submit a payment schedule.')
+  }
   const schedule = state.schedules.find((item) => item.id === id)
   if (!schedule || schedule.status !== 'draft') return deny(state, 'Only a draft schedule can be submitted.')
   if (!schedule.lines.length) return deny(state, 'The schedule has no invoices.')

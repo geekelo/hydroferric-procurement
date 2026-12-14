@@ -1,17 +1,25 @@
-# React + Vite
+# Hydroferric Procurement
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Front-end requisition demo (Vite + React) with an optional Rails API backend.
 
-Currently, two official plugins are available:
+## Front end
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install
+npm run dev
+```
 
-## React Compiler
+Without `VITE_API_URL`, the app keeps the previous localStorage workspace.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Rails API
 
-## Expanding the ESLint configuration
+```bash
+npm run api:setup   # bundle-local gems already installed under api/vendor/bundle after first setup
+npm run api         # http://127.0.0.1:3001
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
-# hydroferric-procurement
+`.env.development` sets `VITE_API_URL=http://127.0.0.1:3001`, so `npm run dev` talks to Rails.
+
+Domain actions are executed by the shared JS reducer via `scripts/apply-action.mjs`, so privilege and workflow rules stay in one place.
+
+See [api/README.md](api/README.md) for endpoints.

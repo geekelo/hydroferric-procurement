@@ -62,7 +62,7 @@ export function RequestForm({ id, projectId: preferredProject = '' }) {
     <>
       <PageHead
         kicker="02 / Procurement"
-        title={existing ? `Edit ${existing.number}` : 'New request'}
+        title={existing ? `Edit ${existing.number}` : 'New Request'}
         lead={existing?.status === 'returned' ? 'Update the request from the comments, then resubmit. The approval chain starts again.' : 'Save a draft until the scope and estimate are ready to review.'}
       />
       <form className="card card-pad stack" onSubmit={(event) => { event.preventDefault(); save(false) }}>

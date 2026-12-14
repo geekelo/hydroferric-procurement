@@ -1,0 +1,68 @@
+const TOKEN_KEY = 'hydroferric.api.token'
+
+export function apiBase() {
+  const value = import.meta.env.VITE_API_URL
+  return typeof value === 'string' ? value.replace(/\/$/, '') : ''
+}
+
+export function apiEnabled() {
+  return Boolean(apiBase())
+}
+
+export function getToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function setToken(token) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token)
+    else localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    /* Browser storage may be blocked. */
+  }
+}
+
+async function request(path, { method = 'GET', body, token = getToken() } = {}) {
+  const headers = { Accept: 'application/json' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  let response
+  try {
+    response = await fetch(`${apiBase()}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new Error('The Rails API is not reachable. Start it with npm run api.')
+  }
+
+  const text = await response.text()
+  let data = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = null
+  }
+
+  if (!response.ok) {
+    if (response.status === 401) setToken('')
+    throw new Error(data?.error || `API request failed (${response.status})`)
+  }
+  return data
+}
+
+export const api = {
+  desks: () => request('/api/v1/desks', { token: '' }),
+  login: (userId) => request('/api/v1/session', { method: 'POST', body: { userId }, token: '' }),
+  logout: () => request('/api/v1/session', { method: 'DELETE' }),
+  workspace: () => request('/api/v1/workspace'),
+  command: (command) => request('/api/v1/commands', { method: 'POST', body: { command } }),
+  restore: (workspace) => request('/api/v1/workspace', { method: 'PUT', body: { workspace } }),
+  resetDemo: () => request('/api/v1/workspace/reset', { method: 'POST' }),
+}

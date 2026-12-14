@@ -33,6 +33,7 @@ const paths = {
   external: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5',
   restore: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5',
   clip: 'M8 12.5l5.5-5.5a3 3 0 0 1 4.2 4.2l-7 7a5 5 0 0 1-7-7l6.5-6.5',
+  copy: 'M8 8h10v12H8zM6 16H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
 }
 
 export function Icon({ name, size = 18 }) {

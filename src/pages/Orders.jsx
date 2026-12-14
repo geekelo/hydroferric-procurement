@@ -33,7 +33,7 @@ export function Orders() {
 
   return (
     <>
-      <PageHead kicker="02 / Procurement" title="Purchase orders" lead={PO_CONTROL}>
+      <PageHead kicker="02 / Procurement" title="Purchase Orders" lead={PO_CONTROL}>
         <button className="btn btn-ghost btn-small" type="button" onClick={() => exportRows('csv')}>CSV</button>
         <button className="btn btn-ghost btn-small" type="button" onClick={() => exportRows('xls')}>Excel</button>
       </PageHead>
@@ -131,7 +131,7 @@ export function OrderDetail({ id }) {
       ) : null}
       {canIncrease ? (
         <article className="card card-pad stack no-print">
-          <h2>Increase waiting</h2>
+          <h2>Increase Waiting</h2>
           <p>{order.increasePending.reason} Requested total {money(order.increasePending.total)}.</p>
           <Field label="Comment"><textarea rows={2} value={comment} onChange={(event) => setComment(event.target.value)} /></Field>
           <div className="btn-row">
@@ -142,7 +142,7 @@ export function OrderDetail({ id }) {
       ) : null}
       {canRevise ? (
         <form className="card card-pad stack no-print" onSubmit={(event) => { event.preventDefault(); revisePo({ id: order.id, reason, deliveryTerms, total: Number(total) }) }}>
-          <h2>Log a revision</h2>
+          <h2>Log a Revision</h2>
           <p className="hint">A lower total or a delivery change is logged immediately. A higher total waits for the designated approver.</p>
           <Field label="Revised total"><input type="number" min="1" value={total} onChange={(event) => setTotal(event.target.value)} /></Field>
           <Field label="Delivery terms"><input value={deliveryTerms} onChange={(event) => setDeliveryTerms(event.target.value)} /></Field>
@@ -152,7 +152,7 @@ export function OrderDetail({ id }) {
       ) : null}
       {canCancel ? (
         <form className="card card-pad stack no-print" onSubmit={(event) => { event.preventDefault(); cancelPo(order.id, cancelReason) }}>
-          <h2>Cancel order</h2>
+          <h2>Cancel Order</h2>
           <Field label="Reason"><textarea rows={2} value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} required /></Field>
           <button className="btn btn-danger" type="submit">Cancel purchase order</button>
         </form>

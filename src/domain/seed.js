@@ -57,8 +57,21 @@ export function createSeed() {
     { id: 'u-funmi', name: 'Funmilayo Adeyemi', email: 'funmilayo.adeyemi@hydroferric.example', role: 'approver', title: 'General manager', department: 'Executive', active: true, delegateId: null, delegateActive: false },
     { id: 'u-chinedu', name: 'Chinedu Okafor', email: 'chinedu.okafor@hydroferric.example', role: 'procurement', title: 'Procurement lead', department: 'Procurement', active: true, delegateId: null, delegateActive: false },
     { id: 'u-ngozi', name: 'Ngozi Eze', email: 'ngozi.eze@hydroferric.example', role: 'verifier', title: 'Project verifier', department: 'Projects', active: true, delegateId: null, delegateActive: false },
-    { id: 'u-tunde', name: 'Tunde Bakare', email: 'tunde.bakare@hydroferric.example', role: 'finance', title: 'Finance controller', department: 'Finance', active: true, delegateId: null, delegateActive: false },
-    { id: 'u-amaka', name: 'Amaka Nwosu', email: 'amaka.nwosu@hydroferric.example', role: 'admin', title: 'Systems administrator', department: 'Administration', active: true, delegateId: null, delegateActive: false },
+    { id: 'u-tunde', name: 'Tunde Bakare', email: 'tunde.bakare@hydroferric.example', role: 'finance', title: 'Finance controller', department: 'Finance', active: true, privileges: {}, delegateId: null, delegateActive: false },
+    {
+      id: 'u-kemi',
+      name: 'Kemi Lawal',
+      email: 'kemi.lawal@hydroferric.example',
+      role: 'finance',
+      title: 'Accounts officer',
+      department: 'Finance',
+      active: true,
+      // Sees disbursements and can confirm payments, but not schedules.
+      privileges: { see_schedules: false, act_create_schedule: false },
+      delegateId: null,
+      delegateActive: false,
+    },
+    { id: 'u-amaka', name: 'Amaka Nwosu', email: 'amaka.nwosu@hydroferric.example', role: 'admin', title: 'Systems administrator', department: 'Administration', active: true, privileges: {}, delegateId: null, delegateActive: false },
     { id: 'u-yusuf', name: 'Yusuf Danladi', email: 'yusuf.danladi@hydroferric.example', role: 'management', title: 'Managing director', department: 'Executive', active: true, delegateId: null, delegateActive: false },
   ]
 

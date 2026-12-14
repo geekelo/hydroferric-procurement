@@ -6,6 +6,7 @@ import { useStore } from '../domain/store.jsx'
 import { invoiceOutstanding } from '../domain/workflow.js'
 import { formatDate, formatWhen, money, todayISO } from '../lib/format.js'
 import { downloadCsv, downloadExcel } from '../lib/export.js'
+import { Icon } from '../components/Icons.jsx'
 import { Empty, Field, Notice, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
 
 export function Invoices() {
@@ -89,7 +90,7 @@ export function InvoiceForm({ poId }) {
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
   return (
     <>
-      <PageHead kicker="03 / Payments" title="Record an invoice" lead="Use the supplier’s own invoice reference. A repeated reference is kept and flagged, not silently dropped." />
+      <PageHead kicker="03 / Payments" title="Record an Invoice" lead="Use the supplier’s own invoice reference. A repeated reference is kept and flagged, not silently dropped." />
       <form className="card card-pad stack" onSubmit={(event) => { event.preventDefault(); saveInvoice({ ...form, amount: Number(form.amount) }) }}>
         <div className="form-grid">
           <Field label="Purchase order" className="span-2">
@@ -124,35 +125,83 @@ export function InvoiceDetail({ id }) {
   const request = state.requests.find((item) => item.id === invoice.requestId)
   if (user.role === 'requester' && request?.requesterId !== user.id) return <Empty title="This invoice is not on your desk" />
   const order = state.orders.find((item) => item.id === invoice.poId)
+  const project = projectById(state, invoice.projectId)
+  const supplier = supplierById(state, invoice.supplierId)
   const duplicate = state.invoices.find((item) => item.id === invoice.duplicateOf)
   const tone = effectiveInvoiceStatus(invoice)
   const finance = ['finance', 'admin'].includes(user.role)
+  const outstanding = invoiceOutstanding(invoice)
+  const matchTone = invoice.status === 'duplicate' || invoice.status === 'mismatch' ? 'warn' : 'good'
+  const paid = invoice.status === 'paid' || (Number(invoice.paidAmount) > 0 && outstanding <= 0)
   return (
-    <>
-      <PageHead kicker="03 / Payments" title={invoice.reference} lead={invoice.description || invoice.matchNote}>
-        {tone === 'overdue' ? <StatusBadge map={{ overdue: { label: 'Overdue', tone: 'bad' } }} status="overdue" /> : <StatusBadge map={INVOICE_STATUS} status={invoice.status} />}
-      </PageHead>
-      <article className="card card-pad">
-        <dl className="meta">
-          <div><dt>Supplier</dt><dd><a href={`#/suppliers/${invoice.supplierId}`}>{supplierById(state, invoice.supplierId)?.name}</a></dd></div>
-          <div><dt>Purchase order</dt><dd><a href={`#/orders/${order?.id}`}>{order?.number}</a></dd></div>
-          <div><dt>Project</dt><dd><a href={`#/projects/${invoice.projectId}`}>{projectById(state, invoice.projectId)?.name}</a></dd></div>
-          <div><dt>Request</dt><dd><a href={`#/requests/${invoice.requestId}`}>{request?.number}</a></dd></div>
-          <div><dt>Invoice date</dt><dd>{formatDate(invoice.invoiceDate)}</dd></div>
-          <div><dt>Due</dt><dd>{formatDate(invoice.dueDate)}</dd></div>
-          <div><dt>Amount</dt><dd>{money(invoice.amount)}</dd></div>
-          <div><dt>Paid</dt><dd>{money(invoice.paidAmount)}</dd></div>
-          <div><dt>Outstanding</dt><dd>{money(invoiceOutstanding(invoice))}</dd></div>
-          <div><dt>Document</dt><dd>{invoice.attachmentName || '—'}</dd></div>
-        </dl>
-        <h2>Payment receiver</h2>
-        <ReceiverAccount supplier={supplierById(state, invoice.supplierId)} />
-        <Notice tone={invoice.status === 'duplicate' || invoice.status === 'mismatch' ? 'warn' : 'teal'}>{invoice.matchNote}</Notice>
-        {duplicate ? <p>Possible duplicate of <a href={`#/invoices/${duplicate.id}`}>{duplicate.reference}</a> recorded {formatDate(duplicate.createdAt)}.</p> : null}
-      </article>
+    <div className="invoice-page">
+      <nav className="crumbs" aria-label="Breadcrumb">
+        <a href="#/payments">Payments</a>
+        <span aria-hidden="true">/</span>
+        <strong>{invoice.reference}</strong>
+      </nav>
+      <header className="invoice-head">
+        <div>
+          <h1>{invoice.reference}</h1>
+          <p className="lead">{invoice.description || invoice.matchNote || 'Supplier invoice'}</p>
+        </div>
+        <div className={`invoice-status tone-${tone === 'overdue' ? 'bad' : paid ? 'good' : 'info'}`}>
+          {paid ? <Icon name="check" size={16} /> : null}
+          {tone === 'overdue' ? 'Overdue' : (INVOICE_STATUS[invoice.status]?.label || invoice.status)}
+        </div>
+      </header>
+      <section className="invoice-summary" aria-label="Invoice amounts">
+        <div>
+          <span>Invoice Amount</span>
+          <strong>{money(invoice.amount)}</strong>
+        </div>
+        <div>
+          <span>Amount Paid</span>
+          <strong>{money(invoice.paidAmount)}</strong>
+        </div>
+        <div>
+          <span>Outstanding</span>
+          <strong>{money(outstanding)}</strong>
+        </div>
+      </section>
+      <section className="invoice-grid">
+        <article className="card card-pad invoice-panel">
+          <h2>Invoice and Procurement Details</h2>
+          <dl className="invoice-facts">
+            <div><dt>Supplier</dt><dd><a href={`#/suppliers/${invoice.supplierId}`}>{supplier?.name || '—'}</a></dd></div>
+            <div><dt>Project</dt><dd><a href={`#/projects/${invoice.projectId}`}>{project?.name || '—'}</a></dd></div>
+            <div><dt>Purchase Order</dt><dd>{order ? <a href={`#/orders/${order.id}`}>{order.number}</a> : '—'}</dd></div>
+            <div><dt>Request</dt><dd>{request ? <a href={`#/requests/${request.id}`}>{request.number}</a> : '—'}</dd></div>
+            <div><dt>Invoice Date</dt><dd>{formatDate(invoice.invoiceDate)}</dd></div>
+            <div><dt>Due Date</dt><dd>{formatDate(invoice.dueDate)}</dd></div>
+            <div>
+              <dt>Document</dt>
+              <dd>
+                {invoice.attachmentName ? (
+                  <span className="invoice-doc">
+                    <Icon name="file" size={16} />
+                    <span>{invoice.attachmentName}</span>
+                  </span>
+                ) : '—'}
+              </dd>
+            </div>
+          </dl>
+        </article>
+        <article className="card card-pad invoice-panel">
+          <h2>Payment Receiver</h2>
+          <ReceiverAccount supplier={supplier} copyable stacked />
+        </article>
+      </section>
+      {invoice.matchNote ? (
+        <div className={`invoice-match tone-${matchTone}`}>
+          <Icon name="check" size={18} />
+          <span>{invoice.matchNote}</span>
+        </div>
+      ) : null}
+      {duplicate ? <p className="hint">Possible duplicate of <a href={`#/invoices/${duplicate.id}`}>{duplicate.reference}</a> recorded {formatDate(duplicate.createdAt)}.</p> : null}
       {finance && ['submitted', 'mismatch', 'duplicate'].includes(invoice.status) ? (
         <form className="card card-pad stack" onSubmit={(event) => event.preventDefault()}>
-          <h2>Match review</h2>
+          <h2>Match Review</h2>
           <Field label="Comment"><textarea rows={2} value={comment} onChange={(event) => setComment(event.target.value)} /></Field>
           <div className="btn-row">
             {invoice.status === 'submitted' ? <button className="btn btn-primary" type="button" onClick={() => resolveInvoice(invoice.id, 'accept', comment)}>Accept match</button> : null}
@@ -172,6 +221,6 @@ export function InvoiceDetail({ id }) {
           comment: item.comment,
         }))} />
       </article>
-    </>
+    </div>
   )
 }

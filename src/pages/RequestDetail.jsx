@@ -86,7 +86,7 @@ export function RequestDetail({ id }) {
       <section className="rq-grid">
         <div className="stack">
           <article className="card rq-card">
-            <h2 className="rq-h2"><Icon name="file" size={20} /> Requisition details</h2>
+            <h2 className="rq-h2"><Icon name="file" size={20} /> Requisition Details</h2>
             <Progress steps={steps} />
             <div className="rq-facts">
               <div>
@@ -121,7 +121,7 @@ export function RequestDetail({ id }) {
             ) : null}
             {related.length ? (
               <div className="rq-related">
-                <small>Related records</small>
+                <small>Related Records</small>
                 <Chain links={related} />
               </div>
             ) : null}
@@ -138,18 +138,18 @@ export function RequestDetail({ id }) {
             </article>
           ) : null}
           <article className="card rq-card">
-            <h2 className="rq-h2"><Icon name="file" size={20} /> Document workflow</h2>
+            <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow</h2>
             <DocumentWorkflow request={request} allowed={canFileOnProject(user, project)} />
           </article>
           <RequestComments request={request} />
         </div>
         <div className="stack">
           <article className="card rq-card">
-            <h2 className="rq-h2"><Icon name="admin" size={20} /> Approval trail</h2>
+            <h2 className="rq-h2"><Icon name="admin" size={20} /> Approval Trail</h2>
             <LevelList state={state} request={request} chain="approval" levels={request.approval?.levels} />
             {request.quoteApproval ? (
               <>
-                <h3>Quotation approval</h3>
+                <h3>Quotation Approval</h3>
                 <LevelList state={state} request={request} chain="quoteApproval" levels={request.quoteApproval.levels} />
               </>
             ) : null}
@@ -262,7 +262,7 @@ function RequestDecision({ request, level, user, state, store }) {
   const block = approvalBlock(state, request, 'request')
   return (
     <article className="card card-pad stack">
-      <h2>Your decision</h2>
+      <h2>Your Decision</h2>
       <StepDocuments request={request} through="request" />
       <DecisionForm
         comment={comment}
@@ -315,7 +315,7 @@ function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel
           event.preventDefault()
           store.addQuotation({ ...form, requestId: request.id, amount: Number(form.amount), leadDays: Number(form.leadDays) })
         }}>
-          <h3>Record a quotation</h3>
+          <h3>Record a Quotation</h3>
           <div className="form-grid">
             <Field label="Supplier">
               <select value={form.supplierId} onChange={(event) => setForm({ ...form, supplierId: event.target.value })}>

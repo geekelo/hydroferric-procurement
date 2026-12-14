@@ -34,7 +34,7 @@ function isDetailPanel(hash) {
 }
 
 function Workspace() {
-  const { state } = useStore()
+  const { state, ready } = useStore()
   const [nav, setNav] = useState(() => {
     const first = window.location.hash || '#/'
     return { hash: first, base: isDetailPanel(first) ? '' : first, fromPanel: false }
@@ -59,6 +59,9 @@ function Workspace() {
   }, [hash, keepScroll])
 
   const user = currentUser(state)
+  if (ready === false) {
+    return <Empty title="Connecting to the API" text="Waiting for the Rails backend on the configured VITE_API_URL." />
+  }
   const [section, id] = parseRoute(hash).parts
   const title = {
     requests: 'Requests',
@@ -68,13 +71,13 @@ function Workspace() {
     comments: 'Comments',
     activity: 'Activity',
     quotations: 'Quotations',
-    orders: 'Purchase orders',
+    orders: 'Purchase Orders',
     suppliers: 'Suppliers',
     invoices: 'Invoices',
     projects: 'Projects',
     payments: 'Payments',
     reports: 'Reports',
-    admin: 'Users and roles',
+    admin: 'Users and Roles',
   }[section] || 'Requisitions'
   useEffect(() => {
     document.title = `${user ? title : 'Sign in'} · Hydroferric Requisitions`

@@ -1,4 +1,4 @@
-import { hasPrivilege } from './privileges.js'
+import { canSeePayments, hasPrivilege } from './privileges.js'
 
 const APPROVING = ['reviewer', 'approver', 'verifier']
 
@@ -29,7 +29,7 @@ export function deskOf(user) {
 export function homeHash(user) {
   const desk = deskOf(user)
   if (desk === 'approving') return '#/pending'
-  if (desk === 'accounts') return '#/payments'
+  if (desk === 'accounts') return canSeePayments(user) ? '#/payments' : '#/reports'
   if (desk === 'executive' || desk === 'admin') return '#/reports'
   return '#/projects'
 }
@@ -86,7 +86,6 @@ const NAV_PRIVILEGE = {
   '#/done': 'see_done',
   '#/projects': 'see_projects',
   '#/requests': 'see_requests',
-  '#/payments': 'see_payments',
   '#/reports': 'see_reports',
   '#/activity': 'see_activity',
   '#/admin': 'see_admin',
@@ -94,8 +93,9 @@ const NAV_PRIVILEGE = {
 
 export function navFor(user) {
   const desk = deskOf(user)
-  const items = desk === 'admin' ? [...NAV.executive, { href: '#/admin', label: 'Users and roles', icon: 'admin' }] : NAV[desk] || NAV.department
+  const items = desk === 'admin' ? [...NAV.executive, { href: '#/admin', label: 'Users and Roles', icon: 'admin' }] : NAV[desk] || NAV.department
   const allowed = withComments(items).filter((item) => {
+    if (item.href === '#/payments') return canSeePayments(user)
     const key = NAV_PRIVILEGE[item.href]
     return !key || hasPrivilege(user, key)
   })

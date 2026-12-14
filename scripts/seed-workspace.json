@@ -1,0 +1,2439 @@
+{
+  "version": 1,
+  "sessionUserId": null,
+  "policy": {
+    "singleLevelBelow": 0,
+    "bandStandard": 500000,
+    "bandElevated": 5000000,
+    "quotationApproverId": "u-funmi",
+    "quotationManagementAbove": 5000000,
+    "paymentManagementAbove": 5000000,
+    "varianceTolerance": 0
+  },
+  "counters": {
+    "requests": 12,
+    "quotations": 9,
+    "orders": 4,
+    "invoices": 5,
+    "verifications": 3,
+    "schedules": 2,
+    "payments": 2
+  },
+  "users": [
+    {
+      "id": "u-ada",
+      "name": "Adaeze Okonkwo",
+      "email": "adaeze.okonkwo@hydroferric.example",
+      "role": "requester",
+      "title": "Project engineer",
+      "department": "Projects",
+      "active": true,
+      "delegateId": null,
+      "delegateActive": false
+    },
+    {
+      "id": "u-ibrahim",
+      "name": "Ibrahim Musa",
+      "email": "ibrahim.musa@hydroferric.example",
+      "role": "reviewer",
+      "title": "Operations reviewer",
+      "department": "Operations",
+      "active": true,
+      "delegateId": null,
+      "delegateActive": false
+    },
+    {
+      "id": "u-funmi",
+      "name": "Funmilayo Adeyemi",
+      "email": "funmilayo.adeyemi@hydroferric.example",
+      "role": "approver",
+      "title": "General manager",
+      "department": "Executive",
+      "active": true,
+      "delegateId": null,
+      "delegateActive": false
+    },
+    {
+      "id": "u-chinedu",
+      "name": "Chinedu Okafor",
+      "email": "chinedu.okafor@hydroferric.example",
+      "role": "procurement",
+      "title": "Procurement lead",
+      "department": "Procurement",
+      "active": true,
+      "delegateId": null,
+      "delegateActive": false
+    },
+    {
+      "id": "u-ngozi",
+      "name": "Ngozi Eze",
+      "email": "ngozi.eze@hydroferric.example",
+      "role": "verifier",
+      "title": "Project verifier",
+      "department": "Projects",
+      "active": true,
+      "delegateId": null,
+      "delegateActive": false
+    },
+    {
+      "id": "u-tunde",
+      "name": "Tunde Bakare",
+      "email": "tunde.bakare@hydroferric.example",
+      "role": "finance",
+      "title": "Finance controller",
+      "department": "Finance",
+      "active": true,
+      "privileges": {},
+      "delegateId": null,
+      "delegateActive": false
+    },
+    {
+      "id": "u-kemi",
+      "name": "Kemi Lawal",
+      "email": "kemi.lawal@hydroferric.example",
+      "role": "finance",
+      "title": "Accounts officer",
+      "department": "Finance",
+      "active": true,
+      "privileges": {
+        "see_schedules": false,
+        "act_create_schedule": false
+      },
+      "delegateId": null,
+      "delegateActive": false
+    },
+    {
+      "id": "u-amaka",
+      "name": "Amaka Nwosu",
+      "email": "amaka.nwosu@hydroferric.example",
+      "role": "admin",
+      "title": "Systems administrator",
+      "department": "Administration",
+      "active": true,
+      "privileges": {},
+      "delegateId": null,
+      "delegateActive": false
+    },
+    {
+      "id": "u-yusuf",
+      "name": "Yusuf Danladi",
+      "email": "yusuf.danladi@hydroferric.example",
+      "role": "management",
+      "title": "Managing director",
+      "department": "Executive",
+      "active": true,
+      "delegateId": null,
+      "delegateActive": false
+    }
+  ],
+  "projects": [
+    {
+      "id": "p-kaduna",
+      "code": "KDW-24",
+      "name": "Kaduna Water Treatment Upgrade",
+      "department": "Projects",
+      "ownerId": "u-ada",
+      "budget": 85000000,
+      "site": "Kaduna treatment works",
+      "paymentHold": true,
+      "status": "active",
+      "description": "Clarifier, dosing and chemical systems for the Kaduna works.",
+      "startDate": "2026-03-01",
+      "endDate": "2027-02-28",
+      "milestones": [
+        {
+          "id": "m-kad-1",
+          "name": "Design package accepted",
+          "dueDate": "2026-06-30",
+          "status": "verified",
+          "verificationRequired": true
+        },
+        {
+          "id": "m-kad-2",
+          "name": "Equipment delivery",
+          "dueDate": "2026-12-15",
+          "status": "in_progress",
+          "verificationRequired": true
+        },
+        {
+          "id": "m-kad-3",
+          "name": "Commissioning",
+          "dueDate": "2027-02-15",
+          "status": "pending",
+          "verificationRequired": true
+        }
+      ],
+      "updates": [
+        {
+          "id": "pu-1",
+          "at": "2026-11-14T10:00:00.000Z",
+          "actorId": "u-ada",
+          "text": "Chemical delivery is complete and the dosing skid request is with procurement."
+        }
+      ],
+      "documents": [
+        {
+          "id": "doc-inv-inv-closed",
+          "category": "mobilization",
+          "requestId": "req-closed",
+          "name": "atl-4418.pdf",
+          "description": "Treatment chemicals delivered against PO-2026-0001.",
+          "size": 0,
+          "uploadedBy": "u-tunde",
+          "uploadedAt": "2026-10-04T09:00:00.000Z",
+          "status": "approved",
+          "approvedBy": "u-funmi",
+          "approvedAt": "2026-10-04T09:00:00.000Z",
+          "comments": [
+            {
+              "id": "cmt-closed",
+              "text": "Confirm the drums match the delivery note before this is treated as fully paid.",
+              "authorId": "u-yusuf",
+              "at": "2026-10-21T09:00:00.000Z",
+              "resolved": true,
+              "resolvedBy": "u-ada",
+              "resolvedAt": "2026-10-21T15:00:00.000Z",
+              "resolutionNote": "Bay count agrees with the delivery note.",
+              "hidden": false
+            }
+          ],
+          "paymentStatus": "paid",
+          "receiptName": "hfn-trf-20441.pdf",
+          "receiptDescription": "Bank transfer receipt for this mobilisation invoice.",
+          "receiptSize": 0,
+          "receiptUploadedBy": "u-tunde",
+          "receiptUploadedAt": "2026-10-22T14:10:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "p-ph",
+      "code": "PHR-11",
+      "name": "Port Harcourt Pipeline Rehabilitation",
+      "department": "Engineering",
+      "ownerId": "u-ngozi",
+      "budget": 120000000,
+      "site": "Rumukwurushi yard and pipeline",
+      "paymentHold": true,
+      "status": "active",
+      "description": "Isolation valves, welding and reinstatement on the Port Harcourt line.",
+      "startDate": "2026-01-15",
+      "endDate": "2026-12-20",
+      "milestones": [
+        {
+          "id": "m-ph-1",
+          "name": "Valve delivery and inspection",
+          "dueDate": "2026-11-30",
+          "status": "in_progress",
+          "verificationRequired": true
+        },
+        {
+          "id": "m-ph-2",
+          "name": "Tie-in complete",
+          "dueDate": "2026-12-18",
+          "status": "pending",
+          "verificationRequired": true
+        }
+      ],
+      "updates": [
+        {
+          "id": "pu-2",
+          "at": "2026-11-17T08:30:00.000Z",
+          "actorId": "u-ngozi",
+          "text": "Valves are on site. Inspection checklist is still open."
+        }
+      ],
+      "documents": [
+        {
+          "id": "doc-inv-inv-held",
+          "category": "mobilization",
+          "requestId": "req-verify",
+          "name": "sv-902.pdf",
+          "description": "Twelve isolation valves delivered to Rumukwurushi.",
+          "size": 0,
+          "uploadedBy": "u-tunde",
+          "uploadedAt": "2026-11-16T14:40:00.000Z",
+          "status": "approved",
+          "approvedBy": "u-funmi",
+          "approvedAt": "2026-11-16T14:40:00.000Z",
+          "comments": [],
+          "paymentStatus": "pending",
+          "receiptName": "",
+          "receiptDescription": "",
+          "receiptSize": 0,
+          "receiptUploadedBy": "",
+          "receiptUploadedAt": ""
+        }
+      ]
+    },
+    {
+      "id": "p-ho",
+      "code": "HOF-02",
+      "name": "Head Office Facilities",
+      "department": "Administration",
+      "ownerId": "u-amaka",
+      "budget": 18000000,
+      "site": "Abuja head office",
+      "paymentHold": false,
+      "status": "active",
+      "description": "Safety, power and workplace supplies for the head office.",
+      "startDate": "2026-02-01",
+      "endDate": "2026-12-31",
+      "milestones": [
+        {
+          "id": "m-ho-1",
+          "name": "Safety compliance refresh",
+          "dueDate": "2026-11-30",
+          "status": "in_progress",
+          "verificationRequired": false
+        }
+      ],
+      "updates": [],
+      "documents": [
+        {
+          "id": "doc-inv-inv-partial",
+          "category": "mobilization",
+          "requestId": "req-partial",
+          "name": "sum-2091.pdf",
+          "description": "PPE kits delivered to the head office.",
+          "size": 0,
+          "uploadedBy": "u-tunde",
+          "uploadedAt": "2026-11-08T10:30:00.000Z",
+          "status": "approved",
+          "approvedBy": "u-funmi",
+          "approvedAt": "2026-11-08T10:30:00.000Z",
+          "comments": [],
+          "paymentStatus": "paid",
+          "receiptName": "hfn-trf-20880.pdf",
+          "receiptDescription": "Bank transfer receipt for this mobilisation invoice.",
+          "receiptSize": 0,
+          "receiptUploadedBy": "u-tunde",
+          "receiptUploadedAt": "2026-11-16T11:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "p-jos",
+      "code": "JOS-07",
+      "name": "Jos Metering Programme",
+      "department": "Projects",
+      "ownerId": "u-ada",
+      "budget": 42000000,
+      "site": "Jos distribution zone",
+      "paymentHold": true,
+      "status": "active",
+      "description": "Customer meters, enclosures and installation across the Jos zone.",
+      "startDate": "2026-04-01",
+      "endDate": "2027-01-31",
+      "milestones": [
+        {
+          "id": "m-jos-1",
+          "name": "Cable and meter delivery",
+          "dueDate": "2026-11-12",
+          "status": "verified",
+          "verificationRequired": true
+        },
+        {
+          "id": "m-jos-2",
+          "name": "Enclosure installation",
+          "dueDate": "2026-12-20",
+          "status": "pending",
+          "verificationRequired": true
+        }
+      ],
+      "updates": [
+        {
+          "id": "pu-3",
+          "at": "2026-11-11T16:00:00.000Z",
+          "actorId": "u-ngozi",
+          "text": "Cable and meters checked against the delivery note. Payment may proceed."
+        }
+      ],
+      "documents": [
+        {
+          "id": "doc-inv-inv-pay",
+          "category": "mobilization",
+          "requestId": "req-pay",
+          "name": "nde-1882.pdf",
+          "description": "Meters, cable and installation for Jos wave one.",
+          "size": 0,
+          "uploadedBy": "u-tunde",
+          "uploadedAt": "2026-10-29T09:40:00.000Z",
+          "status": "approved",
+          "approvedBy": "u-funmi",
+          "approvedAt": "2026-10-29T09:40:00.000Z",
+          "comments": [
+            {
+              "id": "cmt-pay",
+              "text": "This invoice is overdue. Confirm the site can still accept the cable.",
+              "authorId": "u-tunde",
+              "at": "2026-11-18T10:00:00.000Z",
+              "resolved": false,
+              "hidden": false,
+              "resolutionNote": ""
+            }
+          ],
+          "paymentStatus": "pending",
+          "receiptName": "",
+          "receiptDescription": "",
+          "receiptSize": 0,
+          "receiptUploadedBy": "",
+          "receiptUploadedAt": ""
+        }
+      ]
+    }
+  ],
+  "suppliers": [
+    {
+      "id": "s-sahel",
+      "paymentTerms": "monthly",
+      "paymentDays": null,
+      "name": "Sahel Pumps & Valves Ltd",
+      "category": "Pumps and valves",
+      "contactName": "Halima Bello",
+      "email": "sales@sahelpumps.example",
+      "phone": "+234 809 441 2201",
+      "address": "14 Industrial Crescent, Kaduna",
+      "taxId": "TIN-2281901",
+      "status": "active",
+      "bankName": "Access Bank",
+      "accountName": "Sahel Pumps & Valves Ltd",
+      "accountNumber": "0123456789",
+      "bankCode": "044",
+      "documents": [
+        "Certificate of incorporation",
+        "Tax clearance 2026"
+      ]
+    },
+    {
+      "id": "s-nde",
+      "paymentTerms": "every2weeks",
+      "paymentDays": null,
+      "name": "Niger Delta Electrical Co.",
+      "category": "Electrical",
+      "contactName": "Emeka Briggs",
+      "email": "tenders@nde-electrical.example",
+      "phone": "+234 803 552 1190",
+      "address": "8 Trans-Amadi Road, Port Harcourt",
+      "taxId": "TIN-1102844",
+      "status": "active",
+      "bankName": "First Bank of Nigeria",
+      "accountName": "Niger Delta Electrical Co.",
+      "accountNumber": "2019988776",
+      "bankCode": "011",
+      "documents": [
+        "Certificate of incorporation"
+      ]
+    },
+    {
+      "id": "s-atlantic",
+      "paymentTerms": "days",
+      "paymentDays": 30,
+      "name": "Atlantic Chemicals Ltd",
+      "category": "Chemicals",
+      "contactName": "Rita Okon",
+      "email": "accounts@atlanticchem.example",
+      "phone": "+234 701 883 0042",
+      "address": "Plot 9, Chemical Lane, Lagos",
+      "taxId": "TIN-7741200",
+      "status": "active",
+      "bankName": "Zenith Bank",
+      "accountName": "Atlantic Chemicals Ltd",
+      "accountNumber": "1012345678",
+      "bankCode": "057",
+      "documents": [
+        "Product safety sheets",
+        "Tax clearance 2026"
+      ]
+    },
+    {
+      "id": "s-summit",
+      "paymentTerms": "eom",
+      "paymentDays": null,
+      "name": "Summit Safety Supplies",
+      "category": "Safety",
+      "contactName": "Bola Adewale",
+      "email": "accounts@summitsafety.example",
+      "phone": "+234 802 330 7781",
+      "address": "22 Garki Commercial, Abuja",
+      "taxId": "TIN-3301988",
+      "status": "active",
+      "bankName": "GTBank",
+      "accountName": "Summit Safety Supplies",
+      "accountNumber": "0145566778",
+      "bankCode": "058",
+      "documents": [
+        "Certificate of incorporation"
+      ]
+    },
+    {
+      "id": "s-blue",
+      "paymentTerms": "yearly",
+      "paymentDays": null,
+      "name": "BluePeak Instrumentation",
+      "category": "Instrumentation",
+      "contactName": "Samuel Lar",
+      "email": "",
+      "phone": "+234 809 100 4420",
+      "address": "3 Rayfield Close, Jos",
+      "taxId": "TIN-9088123",
+      "status": "active",
+      "bankName": "UBA",
+      "accountName": "BluePeak Instrumentation",
+      "accountNumber": "1022334455",
+      "bankCode": "033",
+      "documents": [
+        "Calibration certificate"
+      ]
+    },
+    {
+      "id": "s-metro",
+      "paymentTerms": "days",
+      "paymentDays": 45,
+      "name": "Metro Civil Works Ltd",
+      "category": "Civil works",
+      "contactName": "Grace Danjuma",
+      "email": "projects@metrocivil.example",
+      "phone": "+234 803 221 9090",
+      "address": "18 Ahmadu Bello Way, Kaduna",
+      "taxId": "TIN-5510021",
+      "status": "active",
+      "bankName": "Stanbic IBTC",
+      "accountName": "Metro Civil Works Ltd",
+      "accountNumber": "0033445566",
+      "bankCode": "221",
+      "documents": [
+        "Certificate of incorporation",
+        "PENCOM certificate"
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "id": "req-closed",
+      "vessel": "Kaduna clarifier and dosing",
+      "number": "PR-2026-0001",
+      "title": "Treatment chemicals for Kaduna dosing",
+      "department": "Projects",
+      "projectId": "p-kaduna",
+      "urgency": "normal",
+      "justification": "Replenish coagulant and disinfectant ahead of the dry-season production plan.",
+      "items": [
+        {
+          "id": "closed-i0",
+          "description": "Aluminium sulphate and chlorine drums",
+          "qty": 4000,
+          "unit": "kg",
+          "unitCost": 1050
+        }
+      ],
+      "status": "closed",
+      "requesterId": "u-ada",
+      "createdAt": "2026-09-02T09:00:00.000Z",
+      "updatedAt": "2026-10-28T11:20:00.000Z",
+      "attachments": [
+        {
+          "id": "att-c1",
+          "name": "chemical-schedule.pdf",
+          "size": 240112,
+          "type": "application/pdf"
+        }
+      ],
+      "approval": {
+        "levels": [
+          {
+            "role": "reviewer",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-ibrahim",
+            "comment": "Usage agrees with the plant log.",
+            "at": "2026-09-03T10:00:00.000Z"
+          },
+          {
+            "role": "approver",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-funmi",
+            "comment": "Approved for the Kaduna campaign.",
+            "at": "2026-09-03T15:00:00.000Z"
+          }
+        ]
+      },
+      "quoteApproval": {
+        "levels": [
+          {
+            "role": "approver",
+            "designatedUserId": "u-funmi",
+            "status": "approved",
+            "actorId": "u-funmi",
+            "comment": "Single compliant chemical offer accepted.",
+            "at": "2026-09-08T11:00:00.000Z"
+          }
+        ]
+      },
+      "history": [
+        {
+          "id": "h-c1",
+          "at": "2026-09-02T09:00:00.000Z",
+          "actorId": "u-ada",
+          "action": "Request submitted",
+          "comment": ""
+        },
+        {
+          "id": "h-c2",
+          "at": "2026-09-03T15:00:00.000Z",
+          "actorId": "u-funmi",
+          "action": "Initial approval completed",
+          "comment": ""
+        },
+        {
+          "id": "h-c3",
+          "at": "2026-09-08T11:05:00.000Z",
+          "actorId": "u-chinedu",
+          "action": "Purchase order PO-2026-0001 issued to Atlantic Chemicals Ltd",
+          "comment": ""
+        },
+        {
+          "id": "h-c4",
+          "at": "2026-10-18T09:00:00.000Z",
+          "actorId": "u-ngozi",
+          "action": "Delivery verified",
+          "comment": ""
+        },
+        {
+          "id": "h-c5",
+          "at": "2026-10-22T14:12:00.000Z",
+          "actorId": "u-tunde",
+          "action": "Payment confirmed and supplier notified",
+          "comment": ""
+        },
+        {
+          "id": "h-c6",
+          "at": "2026-10-28T11:20:00.000Z",
+          "actorId": "u-chinedu",
+          "action": "Request closed out",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "req-partial",
+      "vessel": "Head office plant room",
+      "number": "PR-2026-0002",
+      "title": "Head office safety kit refresh",
+      "department": "Administration",
+      "projectId": "p-ho",
+      "urgency": "high",
+      "justification": "Replace expired helmets, gloves and extinguishers before the November audit.",
+      "items": [
+        {
+          "id": "ppe-i0",
+          "description": "Personal protective equipment kits",
+          "qty": 80,
+          "unit": "sets",
+          "unitCost": 12000
+        }
+      ],
+      "status": "po_issued",
+      "requesterId": "u-amaka",
+      "createdAt": "2026-10-20T08:40:00.000Z",
+      "updatedAt": "2026-11-18T15:10:00.000Z",
+      "attachments": [
+        {
+          "id": "att-p1",
+          "name": "ppe-audit-list.xlsx",
+          "size": 88012,
+          "type": "application/vnd.ms-excel"
+        }
+      ],
+      "approval": {
+        "levels": [
+          {
+            "role": "reviewer",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-ibrahim",
+            "comment": "List matches the expired-stock count.",
+            "at": "2026-10-21T09:10:00.000Z"
+          },
+          {
+            "role": "approver",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-funmi",
+            "comment": "Approved.",
+            "at": "2026-10-21T13:40:00.000Z"
+          },
+          {
+            "role": "finance",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-tunde",
+            "comment": "Within the facilities budget.",
+            "at": "2026-10-21T16:05:00.000Z"
+          }
+        ]
+      },
+      "quoteApproval": {
+        "levels": [
+          {
+            "role": "approver",
+            "designatedUserId": "u-funmi",
+            "status": "approved",
+            "actorId": "u-funmi",
+            "comment": "Summit is the compliant safety vendor.",
+            "at": "2026-10-24T10:00:00.000Z"
+          }
+        ]
+      },
+      "history": [
+        {
+          "id": "h-p1",
+          "at": "2026-10-20T08:40:00.000Z",
+          "actorId": "u-amaka",
+          "action": "Request submitted",
+          "comment": ""
+        },
+        {
+          "id": "h-p2",
+          "at": "2026-10-24T10:05:00.000Z",
+          "actorId": "u-chinedu",
+          "action": "Purchase order PO-2026-0002 issued to Summit Safety Supplies",
+          "comment": ""
+        },
+        {
+          "id": "h-p3",
+          "at": "2026-11-16T11:00:00.000Z",
+          "actorId": "u-tunde",
+          "action": "Partial payment of ₦400,000 recorded",
+          "comment": ""
+        },
+        {
+          "id": "h-p4",
+          "at": "2026-11-18T15:10:00.000Z",
+          "actorId": "u-tunde",
+          "action": "Supplier notification failed",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "req-pay",
+      "vessel": "Jos wave one",
+      "number": "PR-2026-0003",
+      "title": "Jos zone cable and customer meters",
+      "department": "Projects",
+      "projectId": "p-jos",
+      "urgency": "high",
+      "justification": "Meters and cable for the first Jos installation wave.",
+      "items": [
+        {
+          "id": "jos-i0",
+          "description": "Single-phase customer meters",
+          "qty": 50,
+          "unit": "pcs",
+          "unitCost": 45000
+        },
+        {
+          "id": "jos-i1",
+          "description": "Installation and jointing",
+          "qty": 1,
+          "unit": "lots",
+          "unitCost": 1000000
+        }
+      ],
+      "status": "po_issued",
+      "requesterId": "u-ada",
+      "createdAt": "2026-10-06T09:20:00.000Z",
+      "updatedAt": "2026-11-11T16:05:00.000Z",
+      "attachments": [
+        {
+          "id": "att-j1",
+          "name": "jos-meter-schedule.pdf",
+          "size": 410220,
+          "type": "application/pdf"
+        }
+      ],
+      "approval": {
+        "levels": [
+          {
+            "role": "reviewer",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-ibrahim",
+            "comment": "Schedule is complete.",
+            "at": "2026-10-07T11:00:00.000Z"
+          },
+          {
+            "role": "approver",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-funmi",
+            "comment": "Approved for wave one.",
+            "at": "2026-10-08T09:30:00.000Z"
+          },
+          {
+            "role": "finance",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-tunde",
+            "comment": "Budget available on Jos.",
+            "at": "2026-10-08T14:00:00.000Z"
+          }
+        ]
+      },
+      "quoteApproval": {
+        "levels": [
+          {
+            "role": "approver",
+            "designatedUserId": "u-funmi",
+            "status": "approved",
+            "actorId": "u-funmi",
+            "comment": "Niger Delta Electrical recommended.",
+            "at": "2026-10-13T10:15:00.000Z"
+          }
+        ]
+      },
+      "history": [
+        {
+          "id": "h-j1",
+          "at": "2026-10-06T09:20:00.000Z",
+          "actorId": "u-ada",
+          "action": "Request submitted",
+          "comment": ""
+        },
+        {
+          "id": "h-j2",
+          "at": "2026-10-13T10:20:00.000Z",
+          "actorId": "u-chinedu",
+          "action": "Purchase order PO-2026-0003 issued",
+          "comment": ""
+        },
+        {
+          "id": "h-j3",
+          "at": "2026-11-11T16:05:00.000Z",
+          "actorId": "u-ngozi",
+          "action": "Delivery verified. Invoice is clear to schedule.",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "req-verify",
+      "vessel": "Rumukwurushi tie-in",
+      "number": "PR-2026-0004",
+      "title": "Isolation valves for the Port Harcourt line",
+      "department": "Engineering",
+      "projectId": "p-ph",
+      "urgency": "critical",
+      "justification": "Replace passing valves before the December tie-in window.",
+      "items": [
+        {
+          "id": "ph-i0",
+          "description": "DN300 isolation valves",
+          "qty": 12,
+          "unit": "pcs",
+          "unitCost": 650000
+        }
+      ],
+      "status": "po_issued",
+      "requesterId": "u-ngozi",
+      "createdAt": "2026-10-28T08:00:00.000Z",
+      "updatedAt": "2026-11-17T08:30:00.000Z",
+      "attachments": [
+        {
+          "id": "att-v1",
+          "name": "valve-datasheet.pdf",
+          "size": 520440,
+          "type": "application/pdf"
+        }
+      ],
+      "approval": {
+        "levels": [
+          {
+            "role": "reviewer",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-ibrahim",
+            "comment": "Datasheet matches the line class.",
+            "at": "2026-10-28T15:00:00.000Z"
+          },
+          {
+            "role": "approver",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-funmi",
+            "comment": "Needed for the outage window.",
+            "at": "2026-10-29T09:40:00.000Z"
+          },
+          {
+            "role": "finance",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-tunde",
+            "comment": "Commitment is inside the pipeline budget.",
+            "at": "2026-10-29T13:10:00.000Z"
+          },
+          {
+            "role": "management",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-yusuf",
+            "comment": "Approved given the outage date.",
+            "at": "2026-10-30T08:50:00.000Z"
+          }
+        ]
+      },
+      "quoteApproval": {
+        "levels": [
+          {
+            "role": "approver",
+            "designatedUserId": "u-funmi",
+            "status": "approved",
+            "actorId": "u-funmi",
+            "comment": "Sahel meets the pressure class.",
+            "at": "2026-11-04T11:00:00.000Z"
+          },
+          {
+            "role": "management",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-yusuf",
+            "comment": "Executive approval recorded.",
+            "at": "2026-11-04T16:20:00.000Z"
+          }
+        ]
+      },
+      "history": [
+        {
+          "id": "h-v1",
+          "at": "2026-10-28T08:00:00.000Z",
+          "actorId": "u-ngozi",
+          "action": "Request submitted",
+          "comment": ""
+        },
+        {
+          "id": "h-v2",
+          "at": "2026-10-30T08:50:00.000Z",
+          "actorId": "u-yusuf",
+          "action": "Initial approval completed",
+          "comment": ""
+        },
+        {
+          "id": "h-v3",
+          "at": "2026-11-04T16:30:00.000Z",
+          "actorId": "u-chinedu",
+          "action": "Purchase order PO-2026-0004 issued to Sahel Pumps & Valves Ltd",
+          "comment": ""
+        },
+        {
+          "id": "h-v4",
+          "at": "2026-11-12T09:00:00.000Z",
+          "actorId": "u-chinedu",
+          "action": "Revised delivery point to the Rumukwurushi yard",
+          "comment": ""
+        },
+        {
+          "id": "h-v5",
+          "at": "2026-11-16T14:40:00.000Z",
+          "actorId": "u-tunde",
+          "action": "Invoice accepted and held for delivery verification",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "req-recommend",
+      "vessel": "Kaduna clarifier 2",
+      "number": "PR-2026-0005",
+      "title": "Clarifier spares for Kaduna",
+      "department": "Projects",
+      "projectId": "p-kaduna",
+      "urgency": "high",
+      "justification": "Bridge scraper spares are required before the December shutdown.",
+      "items": [
+        {
+          "id": "clar-i0",
+          "description": "Clarifier bridge scraper assembly",
+          "qty": 1,
+          "unit": "sets",
+          "unitCost": 5000000
+        }
+      ],
+      "status": "recommended",
+      "requesterId": "u-ada",
+      "createdAt": "2026-11-06T10:15:00.000Z",
+      "updatedAt": "2026-11-18T09:45:00.000Z",
+      "attachments": [
+        {
+          "id": "att-r1",
+          "name": "scraper-oem-spec.pdf",
+          "size": 188220,
+          "type": "application/pdf"
+        }
+      ],
+      "approval": {
+        "levels": [
+          {
+            "role": "reviewer",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-ibrahim",
+            "comment": "OEM specification is attached.",
+            "at": "2026-11-07T09:00:00.000Z"
+          },
+          {
+            "role": "approver",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-funmi",
+            "comment": "Proceed to quotation.",
+            "at": "2026-11-07T14:20:00.000Z"
+          },
+          {
+            "role": "finance",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-tunde",
+            "comment": "Covered by the Kaduna equipment line.",
+            "at": "2026-11-08T11:05:00.000Z"
+          }
+        ]
+      },
+      "quoteApproval": {
+        "levels": [
+          {
+            "role": "approver",
+            "designatedUserId": "u-funmi",
+            "status": "pending",
+            "actorId": null,
+            "comment": "",
+            "at": null
+          }
+        ]
+      },
+      "history": [
+        {
+          "id": "h-r1",
+          "at": "2026-11-06T10:15:00.000Z",
+          "actorId": "u-ada",
+          "action": "Request submitted",
+          "comment": ""
+        },
+        {
+          "id": "h-r2",
+          "at": "2026-11-08T11:05:00.000Z",
+          "actorId": "u-tunde",
+          "action": "Initial approval completed",
+          "comment": ""
+        },
+        {
+          "id": "h-r3",
+          "at": "2026-11-18T09:45:00.000Z",
+          "actorId": "u-chinedu",
+          "action": "Sahel Pumps & Valves Ltd recommended",
+          "comment": "Shorter lead time and the assembly matches the installed bridge."
+        }
+      ]
+    },
+    {
+      "id": "req-sourcing",
+      "vessel": "Kaduna generator house",
+      "number": "PR-2026-0006",
+      "title": "Head office generator overhaul",
+      "department": "Administration",
+      "projectId": "p-ho",
+      "urgency": "normal",
+      "justification": "The standby set failed the October load test.",
+      "items": [
+        {
+          "id": "gen-i0",
+          "description": "Generator overhaul and load-bank test",
+          "qty": 1,
+          "unit": "lots",
+          "unitCost": 1200000
+        }
+      ],
+      "status": "sourcing",
+      "requesterId": "u-amaka",
+      "createdAt": "2026-11-10T09:00:00.000Z",
+      "updatedAt": "2026-11-17T12:30:00.000Z",
+      "attachments": [],
+      "approval": {
+        "levels": [
+          {
+            "role": "reviewer",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-ibrahim",
+            "comment": "Failure report is on file.",
+            "at": "2026-11-10T15:00:00.000Z"
+          },
+          {
+            "role": "approver",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-funmi",
+            "comment": "Approved.",
+            "at": "2026-11-11T09:20:00.000Z"
+          },
+          {
+            "role": "finance",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-tunde",
+            "comment": "Facilities maintenance budget.",
+            "at": "2026-11-11T11:45:00.000Z"
+          }
+        ]
+      },
+      "quoteApproval": null,
+      "history": [
+        {
+          "id": "h-g1",
+          "at": "2026-11-10T09:00:00.000Z",
+          "actorId": "u-amaka",
+          "action": "Request submitted",
+          "comment": ""
+        },
+        {
+          "id": "h-g2",
+          "at": "2026-11-11T11:45:00.000Z",
+          "actorId": "u-tunde",
+          "action": "Initial approval completed",
+          "comment": ""
+        },
+        {
+          "id": "h-g3",
+          "at": "2026-11-17T12:30:00.000Z",
+          "actorId": "u-chinedu",
+          "action": "Two quotations received",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "req-source",
+      "vessel": "Kaduna dosing skid",
+      "number": "PR-2026-0007",
+      "title": "Kaduna chemical dosing skid",
+      "department": "Projects",
+      "projectId": "p-kaduna",
+      "urgency": "high",
+      "justification": "Replace the corroded dosing skid before commissioning.",
+      "items": [
+        {
+          "id": "skid-i0",
+          "description": "Packaged chemical dosing skid",
+          "qty": 2,
+          "unit": "sets",
+          "unitCost": 3400000
+        }
+      ],
+      "status": "approved",
+      "requesterId": "u-ada",
+      "createdAt": "2026-11-12T08:10:00.000Z",
+      "updatedAt": "2026-11-16T17:00:00.000Z",
+      "attachments": [
+        {
+          "id": "att-s1",
+          "name": "skid-duty-sheet.pdf",
+          "size": 302110,
+          "type": "application/pdf"
+        }
+      ],
+      "approval": {
+        "levels": [
+          {
+            "role": "reviewer",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-ibrahim",
+            "comment": "Duty sheet matches the process design.",
+            "at": "2026-11-13T09:30:00.000Z"
+          },
+          {
+            "role": "approver",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-funmi",
+            "comment": "Supported.",
+            "at": "2026-11-13T16:00:00.000Z"
+          },
+          {
+            "role": "finance",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-tunde",
+            "comment": "Commitment noted against Kaduna.",
+            "at": "2026-11-14T10:15:00.000Z"
+          },
+          {
+            "role": "management",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-yusuf",
+            "comment": "Approved above the executive threshold.",
+            "at": "2026-11-16T17:00:00.000Z"
+          }
+        ]
+      },
+      "quoteApproval": null,
+      "history": [
+        {
+          "id": "h-s1",
+          "at": "2026-11-12T08:10:00.000Z",
+          "actorId": "u-ada",
+          "action": "Request submitted",
+          "comment": ""
+        },
+        {
+          "id": "h-s2",
+          "at": "2026-11-16T17:00:00.000Z",
+          "actorId": "u-yusuf",
+          "action": "Initial approval completed. Ready for sourcing.",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "req-approve",
+      "number": "PR-2026-0008",
+      "title": "Welding consumables for the pipeline tie-in",
+      "department": "Engineering",
+      "projectId": "p-ph",
+      "urgency": "high",
+      "justification": "Electrodes and shielding gas for the qualified weld procedure.",
+      "items": [
+        {
+          "id": "weld-i0",
+          "description": "Low-hydrogen electrodes",
+          "qty": 200,
+          "unit": "kg",
+          "unitCost": 8500
+        },
+        {
+          "id": "weld-i1",
+          "description": "Shielding gas packs",
+          "qty": 14,
+          "unit": "sets",
+          "unitCost": 50000
+        }
+      ],
+      "status": "in_approval",
+      "requesterId": "u-ngozi",
+      "createdAt": "2026-11-17T09:05:00.000Z",
+      "updatedAt": "2026-11-18T08:40:00.000Z",
+      "attachments": [
+        {
+          "id": "att-w1",
+          "name": "wps-summary.pdf",
+          "size": 144200,
+          "type": "application/pdf"
+        }
+      ],
+      "approval": {
+        "levels": [
+          {
+            "role": "reviewer",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-ibrahim",
+            "comment": "Procedure and quantities check out.",
+            "at": "2026-11-18T08:40:00.000Z"
+          },
+          {
+            "role": "approver",
+            "designatedUserId": "u-funmi",
+            "status": "pending",
+            "actorId": null,
+            "comment": "",
+            "at": null
+          },
+          {
+            "role": "finance",
+            "designatedUserId": "u-tunde",
+            "status": "waiting",
+            "actorId": null,
+            "comment": "",
+            "at": null
+          }
+        ]
+      },
+      "quoteApproval": null,
+      "history": [
+        {
+          "id": "h-w1",
+          "at": "2026-11-17T09:05:00.000Z",
+          "actorId": "u-ngozi",
+          "action": "Request submitted",
+          "comment": ""
+        },
+        {
+          "id": "h-w2",
+          "at": "2026-11-18T08:40:00.000Z",
+          "actorId": "u-ibrahim",
+          "action": "Review accepted",
+          "comment": "Procedure and quantities check out."
+        }
+      ]
+    },
+    {
+      "id": "req-review",
+      "vessel": "Head office plant room",
+      "number": "PR-2026-0009",
+      "title": "Safety signage for the head office plant room",
+      "department": "Administration",
+      "projectId": "p-ho",
+      "urgency": "normal",
+      "justification": "Replace faded mandatory signs identified in the October inspection.",
+      "items": [
+        {
+          "id": "sign-i0",
+          "description": "Mandatory and warning signs",
+          "qty": 40,
+          "unit": "pcs",
+          "unitCost": 4500
+        }
+      ],
+      "status": "in_approval",
+      "requesterId": "u-amaka",
+      "createdAt": "2026-11-18T14:20:00.000Z",
+      "updatedAt": "2026-11-18T14:20:00.000Z",
+      "attachments": [],
+      "approval": {
+        "levels": [
+          {
+            "role": "reviewer",
+            "designatedUserId": "u-ibrahim",
+            "status": "pending",
+            "actorId": null,
+            "comment": "",
+            "at": null
+          },
+          {
+            "role": "approver",
+            "designatedUserId": "u-funmi",
+            "status": "waiting",
+            "actorId": null,
+            "comment": "",
+            "at": null
+          }
+        ]
+      },
+      "quoteApproval": null,
+      "history": [
+        {
+          "id": "h-n1",
+          "at": "2026-11-18T14:20:00.000Z",
+          "actorId": "u-amaka",
+          "action": "Request submitted",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "req-returned",
+      "number": "PR-2026-0010",
+      "title": "Meter enclosures for Jos",
+      "department": "Projects",
+      "projectId": "p-jos",
+      "urgency": "normal",
+      "justification": "Weatherproof enclosures for the second installation wave.",
+      "items": [
+        {
+          "id": "enc-i0",
+          "description": "Pole-mounted meter enclosures",
+          "qty": 30,
+          "unit": "pcs",
+          "unitCost": 80000
+        }
+      ],
+      "status": "returned",
+      "requesterId": "u-ada",
+      "createdAt": "2026-11-15T11:00:00.000Z",
+      "updatedAt": "2026-11-16T09:25:00.000Z",
+      "attachments": [],
+      "approval": null,
+      "quoteApproval": null,
+      "history": [
+        {
+          "id": "h-e1",
+          "at": "2026-11-15T11:00:00.000Z",
+          "actorId": "u-ada",
+          "action": "Request submitted",
+          "comment": ""
+        },
+        {
+          "id": "h-e2",
+          "at": "2026-11-16T09:25:00.000Z",
+          "actorId": "u-ibrahim",
+          "action": "Returned for correction",
+          "comment": "Attach the meter schedule and the civil dimensions before this can be approved."
+        }
+      ]
+    },
+    {
+      "id": "req-rejected",
+      "number": "PR-2026-0011",
+      "title": "Pool vehicle for site supervision",
+      "department": "Projects",
+      "projectId": "p-kaduna",
+      "urgency": "low",
+      "justification": "Dedicated vehicle for the Kaduna supervision team.",
+      "items": [
+        {
+          "id": "car-i0",
+          "description": "Double-cab site vehicle",
+          "qty": 1,
+          "unit": "pcs",
+          "unitCost": 18500000
+        }
+      ],
+      "status": "rejected",
+      "requesterId": "u-ada",
+      "createdAt": "2026-11-04T10:00:00.000Z",
+      "updatedAt": "2026-11-05T15:30:00.000Z",
+      "attachments": [],
+      "approval": {
+        "levels": [
+          {
+            "role": "reviewer",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-ibrahim",
+            "comment": "Passed to the approver. Not an operational spare.",
+            "at": "2026-11-05T09:00:00.000Z"
+          },
+          {
+            "role": "approver",
+            "designatedUserId": null,
+            "status": "rejected",
+            "actorId": "u-funmi",
+            "comment": "Vehicle purchases are outside this workflow.",
+            "at": "2026-11-05T15:30:00.000Z"
+          },
+          {
+            "role": "finance",
+            "designatedUserId": null,
+            "status": "waiting",
+            "actorId": null,
+            "comment": "",
+            "at": null
+          },
+          {
+            "role": "management",
+            "designatedUserId": null,
+            "status": "waiting",
+            "actorId": null,
+            "comment": "",
+            "at": null
+          }
+        ]
+      },
+      "quoteApproval": null,
+      "history": [
+        {
+          "id": "h-x1",
+          "at": "2026-11-04T10:00:00.000Z",
+          "actorId": "u-ada",
+          "action": "Request submitted",
+          "comment": ""
+        },
+        {
+          "id": "h-x2",
+          "at": "2026-11-05T15:30:00.000Z",
+          "actorId": "u-funmi",
+          "action": "Request rejected",
+          "comment": "Vehicle purchases are outside this workflow."
+        }
+      ]
+    },
+    {
+      "id": "req-draft",
+      "number": "PR-2026-0012",
+      "title": "Laboratory glassware for Kaduna",
+      "department": "Projects",
+      "projectId": "p-kaduna",
+      "urgency": "low",
+      "justification": "Replace broken jars used for jar tests.",
+      "items": [
+        {
+          "id": "lab-i0",
+          "description": "Borosilicate beaker sets",
+          "qty": 10,
+          "unit": "sets",
+          "unitCost": 15000
+        }
+      ],
+      "status": "draft",
+      "requesterId": "u-ada",
+      "createdAt": "2026-11-19T08:15:00.000Z",
+      "updatedAt": "2026-11-19T08:15:00.000Z",
+      "attachments": [],
+      "approval": null,
+      "quoteApproval": null,
+      "history": [
+        {
+          "id": "h-d1",
+          "at": "2026-11-19T08:15:00.000Z",
+          "actorId": "u-ada",
+          "action": "Draft saved",
+          "comment": ""
+        }
+      ]
+    }
+  ],
+  "quotations": [
+    {
+      "priceNote": "",
+      "deliveryNote": "",
+      "qualityNote": "",
+      "complianceNote": "",
+      "warranty": "12 months",
+      "attachmentName": "atl-q-2044.pdf",
+      "recommended": false,
+      "justification": "",
+      "id": "q-chem",
+      "number": "QT-2026-0001",
+      "requestId": "req-closed",
+      "supplierId": "s-atlantic",
+      "reference": "ATL-Q-2044",
+      "amount": 4200000,
+      "deliveryTerms": "Delivered Kaduna works, 10 days",
+      "leadDays": 10,
+      "validity": "2026-10-15",
+      "notes": "Includes delivery and drum return.",
+      "status": "approved",
+      "createdAt": "2026-09-06T10:00:00.000Z",
+      "createdBy": "u-chinedu"
+    },
+    {
+      "priceNote": "",
+      "deliveryNote": "",
+      "qualityNote": "",
+      "complianceNote": "",
+      "warranty": "12 months",
+      "attachmentName": "sum-771.pdf",
+      "recommended": false,
+      "justification": "",
+      "id": "q-ppe",
+      "number": "QT-2026-0002",
+      "requestId": "req-partial",
+      "supplierId": "s-summit",
+      "reference": "SUM-771",
+      "amount": 960000,
+      "deliveryTerms": "Ex Abuja warehouse, 7 days",
+      "leadDays": 7,
+      "validity": "2026-11-30",
+      "notes": "Matches the approved PPE list.",
+      "status": "approved",
+      "createdAt": "2026-10-22T09:00:00.000Z",
+      "createdBy": "u-chinedu"
+    },
+    {
+      "priceNote": "",
+      "deliveryNote": "",
+      "qualityNote": "",
+      "complianceNote": "",
+      "warranty": "12 months",
+      "attachmentName": "nde-q-188.pdf",
+      "recommended": false,
+      "justification": "",
+      "id": "q-jos",
+      "number": "QT-2026-0003",
+      "requestId": "req-pay",
+      "supplierId": "s-nde",
+      "reference": "NDE-Q-188",
+      "amount": 3250000,
+      "deliveryTerms": "Delivered Jos yard",
+      "leadDays": 21,
+      "validity": "2026-12-01",
+      "notes": "Meters are STS compliant.",
+      "status": "approved",
+      "createdAt": "2026-10-10T12:00:00.000Z",
+      "createdBy": "u-chinedu"
+    },
+    {
+      "priceNote": "",
+      "deliveryNote": "",
+      "qualityNote": "",
+      "complianceNote": "",
+      "warranty": "24 months",
+      "attachmentName": "sah-4410.pdf",
+      "recommended": false,
+      "justification": "",
+      "id": "q-ph",
+      "number": "QT-2026-0004",
+      "requestId": "req-verify",
+      "supplierId": "s-sahel",
+      "reference": "SAH-4410",
+      "amount": 7800000,
+      "deliveryTerms": "Delivered Rumukwurushi yard",
+      "leadDays": 14,
+      "validity": "2026-12-20",
+      "notes": "Pressure class PN16, certified mill packs.",
+      "status": "approved",
+      "createdAt": "2026-11-02T09:30:00.000Z",
+      "createdBy": "u-chinedu"
+    },
+    {
+      "priceNote": "Lowest price",
+      "deliveryNote": "45-day lead, no site delivery",
+      "qualityNote": "Fabricated locally, not the OEM pattern",
+      "complianceNote": "Tax clearance on file",
+      "warranty": "6 months",
+      "attachmentName": "mcw-090.pdf",
+      "recommended": false,
+      "justification": "",
+      "id": "q-clar-metro",
+      "number": "QT-2026-0005",
+      "requestId": "req-recommend",
+      "supplierId": "s-metro",
+      "reference": "MCW-090",
+      "amount": 4720000,
+      "deliveryTerms": "Ex works Kaduna, client collects",
+      "leadDays": 45,
+      "validity": "2026-12-30",
+      "status": "received",
+      "createdAt": "2026-11-14T10:00:00.000Z",
+      "createdBy": "u-chinedu"
+    },
+    {
+      "priceNote": "Within 3% of the lowest offer",
+      "deliveryNote": "18 days, includes fitting",
+      "qualityNote": "Matches the installed OEM bridge",
+      "complianceNote": "Datasheet and tax clearance attached",
+      "warranty": "18 months",
+      "attachmentName": "sah-4502.pdf",
+      "recommended": true,
+      "justification": "Shorter lead time and the assembly matches the installed bridge. The cheaper offer is not the OEM pattern and would miss the shutdown.",
+      "id": "q-clar-sahel",
+      "number": "QT-2026-0006",
+      "requestId": "req-recommend",
+      "supplierId": "s-sahel",
+      "reference": "SAH-4502",
+      "amount": 4850000,
+      "deliveryTerms": "Delivered and fitted to the existing bridge",
+      "leadDays": 18,
+      "validity": "2026-12-28",
+      "status": "recommended",
+      "createdAt": "2026-11-15T11:20:00.000Z",
+      "createdBy": "u-chinedu"
+    },
+    {
+      "priceNote": "Highest price",
+      "deliveryNote": "30 days",
+      "qualityNote": "Instrumentation package bundled and not required",
+      "complianceNote": "No email on the supplier file",
+      "warranty": "12 months",
+      "attachmentName": "bp-118.pdf",
+      "recommended": false,
+      "justification": "",
+      "id": "q-clar-blue",
+      "number": "QT-2026-0007",
+      "requestId": "req-recommend",
+      "supplierId": "s-blue",
+      "reference": "BP-118",
+      "amount": 5310000,
+      "deliveryTerms": "Delivered Kaduna, supervision extra",
+      "leadDays": 30,
+      "validity": "2026-12-18",
+      "status": "received",
+      "createdAt": "2026-11-16T08:40:00.000Z",
+      "createdBy": "u-chinedu"
+    },
+    {
+      "priceNote": "Lower price",
+      "deliveryNote": "12-day start",
+      "qualityNote": "Includes load-bank test",
+      "complianceNote": "Electrical contractor on file",
+      "warranty": "12 months",
+      "attachmentName": "nde-g-22.pdf",
+      "recommended": false,
+      "justification": "",
+      "id": "q-gen-nde",
+      "number": "QT-2026-0008",
+      "requestId": "req-sourcing",
+      "supplierId": "s-nde",
+      "reference": "NDE-G-22",
+      "amount": 1150000,
+      "deliveryTerms": "On-site overhaul, Abuja",
+      "leadDays": 12,
+      "validity": "2026-12-12",
+      "status": "received",
+      "createdAt": "2026-11-16T14:00:00.000Z",
+      "createdBy": "u-chinedu"
+    },
+    {
+      "priceNote": "Higher price",
+      "deliveryNote": "20-day start",
+      "qualityNote": "Civil contractor; electrical partner unnamed",
+      "complianceNote": "Insurance certificate expired in October",
+      "warranty": "12 months",
+      "attachmentName": "mcw-114.pdf",
+      "recommended": false,
+      "justification": "",
+      "id": "q-gen-metro",
+      "number": "QT-2026-0009",
+      "requestId": "req-sourcing",
+      "supplierId": "s-metro",
+      "reference": "MCW-114",
+      "amount": 1280000,
+      "deliveryTerms": "On-site, weekday access only",
+      "leadDays": 20,
+      "validity": "2026-12-10",
+      "status": "received",
+      "createdAt": "2026-11-17T12:30:00.000Z",
+      "createdBy": "u-chinedu"
+    }
+  ],
+  "orders": [
+    {
+      "id": "po-closed",
+      "number": "PO-2026-0001",
+      "requestId": "req-closed",
+      "quotationId": "q-chem",
+      "supplierId": "s-atlantic",
+      "projectId": "p-kaduna",
+      "items": [
+        {
+          "id": "po1-closed-i0",
+          "description": "Aluminium sulphate and chlorine drums",
+          "qty": 4000,
+          "unit": "kg",
+          "unitCost": 1050,
+          "amount": 4200000
+        }
+      ],
+      "total": 4200000,
+      "deliveryTerms": "Delivered Kaduna works, 10 days",
+      "issuedAt": "2026-09-08T11:05:00.000Z",
+      "issuedBy": "u-chinedu",
+      "status": "closed",
+      "revisions": [],
+      "cancellation": null,
+      "increasePending": null
+    },
+    {
+      "id": "po-partial",
+      "number": "PO-2026-0002",
+      "requestId": "req-partial",
+      "quotationId": "q-ppe",
+      "supplierId": "s-summit",
+      "projectId": "p-ho",
+      "items": [
+        {
+          "id": "po2-ppe-i0",
+          "description": "Personal protective equipment kits",
+          "qty": 80,
+          "unit": "sets",
+          "unitCost": 12000,
+          "amount": 960000
+        }
+      ],
+      "total": 960000,
+      "deliveryTerms": "Ex Abuja warehouse, 7 days",
+      "issuedAt": "2026-10-24T10:05:00.000Z",
+      "issuedBy": "u-chinedu",
+      "status": "issued",
+      "revisions": [],
+      "cancellation": null,
+      "increasePending": null
+    },
+    {
+      "id": "po-pay",
+      "number": "PO-2026-0003",
+      "requestId": "req-pay",
+      "quotationId": "q-jos",
+      "supplierId": "s-nde",
+      "projectId": "p-jos",
+      "items": [
+        {
+          "id": "po3-jos-i0",
+          "description": "Single-phase customer meters",
+          "qty": 50,
+          "unit": "pcs",
+          "unitCost": 45000,
+          "amount": 2250000
+        },
+        {
+          "id": "po3-jos-i1",
+          "description": "Installation and jointing",
+          "qty": 1,
+          "unit": "lots",
+          "unitCost": 1000000,
+          "amount": 1000000
+        }
+      ],
+      "total": 3250000,
+      "deliveryTerms": "Delivered Jos yard",
+      "issuedAt": "2026-10-13T10:20:00.000Z",
+      "issuedBy": "u-chinedu",
+      "status": "issued",
+      "revisions": [],
+      "cancellation": null,
+      "increasePending": null
+    },
+    {
+      "id": "po-verify",
+      "number": "PO-2026-0004",
+      "requestId": "req-verify",
+      "quotationId": "q-ph",
+      "supplierId": "s-sahel",
+      "projectId": "p-ph",
+      "items": [
+        {
+          "id": "po4-ph-i0",
+          "description": "DN300 isolation valves",
+          "qty": 12,
+          "unit": "pcs",
+          "unitCost": 650000,
+          "amount": 7800000
+        }
+      ],
+      "total": 7800000,
+      "deliveryTerms": "Delivered Rumukwurushi yard",
+      "issuedAt": "2026-11-04T16:30:00.000Z",
+      "issuedBy": "u-chinedu",
+      "status": "issued",
+      "revisions": [
+        {
+          "id": "rev-1",
+          "at": "2026-11-12T09:00:00.000Z",
+          "actorId": "u-chinedu",
+          "reason": "Supplier confirmed delivery to the Rumukwurushi yard rather than the head office.",
+          "previousTotal": 7800000,
+          "total": 7800000
+        }
+      ],
+      "cancellation": null,
+      "increasePending": null
+    }
+  ],
+  "invoices": [
+    {
+      "id": "inv-closed",
+      "reference": "ATL-4418",
+      "supplierId": "s-atlantic",
+      "poId": "po-closed",
+      "projectId": "p-kaduna",
+      "requestId": "req-closed",
+      "department": "Projects",
+      "invoiceDate": "2026-10-02",
+      "dueDate": "2026-10-20",
+      "amount": 4200000,
+      "description": "Treatment chemicals delivered against PO-2026-0001.",
+      "attachmentName": "atl-4418.pdf",
+      "status": "paid",
+      "matchNote": "Amount, supplier and project match the purchase order.",
+      "duplicateOf": null,
+      "paidAmount": 4200000,
+      "priorStatus": null,
+      "createdAt": "2026-10-04T09:00:00.000Z",
+      "createdBy": "u-tunde",
+      "history": [
+        {
+          "id": "ih-1",
+          "at": "2026-10-22T14:12:00.000Z",
+          "actorId": "u-tunde",
+          "action": "Invoice fully paid",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "inv-partial",
+      "reference": "SUM-2091",
+      "supplierId": "s-summit",
+      "poId": "po-partial",
+      "projectId": "p-ho",
+      "requestId": "req-partial",
+      "department": "Administration",
+      "invoiceDate": "2026-11-06",
+      "dueDate": "2026-11-20",
+      "amount": 960000,
+      "description": "PPE kits delivered to the head office.",
+      "attachmentName": "sum-2091.pdf",
+      "status": "partially_paid",
+      "matchNote": "Amount matches the purchase order. Head office does not hold payment for verification.",
+      "duplicateOf": null,
+      "paidAmount": 400000,
+      "priorStatus": "approved",
+      "createdAt": "2026-11-08T10:30:00.000Z",
+      "createdBy": "u-chinedu",
+      "history": [
+        {
+          "id": "ih-2",
+          "at": "2026-11-16T11:00:00.000Z",
+          "actorId": "u-tunde",
+          "action": "Partial payment recorded",
+          "comment": "₦400,000 of ₦960,000"
+        }
+      ]
+    },
+    {
+      "id": "inv-pay",
+      "reference": "NDE-1882",
+      "supplierId": "s-nde",
+      "poId": "po-pay",
+      "projectId": "p-jos",
+      "requestId": "req-pay",
+      "department": "Projects",
+      "invoiceDate": "2026-10-28",
+      "dueDate": "2026-11-06",
+      "amount": 3250000,
+      "description": "Meters, cable and installation for Jos wave one.",
+      "attachmentName": "nde-1882.pdf",
+      "status": "approved",
+      "matchNote": "Matched to PO-2026-0003. Delivery verification is complete.",
+      "duplicateOf": null,
+      "paidAmount": 0,
+      "priorStatus": null,
+      "createdAt": "2026-10-29T09:40:00.000Z",
+      "createdBy": "u-tunde",
+      "history": [
+        {
+          "id": "ih-3",
+          "at": "2026-11-11T16:05:00.000Z",
+          "actorId": "u-ngozi",
+          "action": "Verification released the invoice for payment",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "inv-dup",
+      "reference": "NDE-1882",
+      "supplierId": "s-nde",
+      "poId": "po-pay",
+      "projectId": "p-jos",
+      "requestId": "req-pay",
+      "department": "Projects",
+      "invoiceDate": "2026-11-18",
+      "dueDate": "2026-12-02",
+      "amount": 3250000,
+      "description": "Second copy of the Jos meter invoice received by email.",
+      "attachmentName": "nde-1882-copy.pdf",
+      "status": "duplicate",
+      "matchNote": "Same supplier and invoice reference as an invoice already on file.",
+      "duplicateOf": "inv-pay",
+      "paidAmount": 0,
+      "priorStatus": null,
+      "createdAt": "2026-11-18T13:15:00.000Z",
+      "createdBy": "u-tunde",
+      "history": [
+        {
+          "id": "ih-4",
+          "at": "2026-11-18T13:15:00.000Z",
+          "actorId": "u-tunde",
+          "action": "Flagged as a duplicate invoice reference",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "inv-held",
+      "reference": "SV-902",
+      "supplierId": "s-sahel",
+      "poId": "po-verify",
+      "projectId": "p-ph",
+      "requestId": "req-verify",
+      "department": "Engineering",
+      "invoiceDate": "2026-11-14",
+      "dueDate": "2026-11-28",
+      "amount": 7800000,
+      "description": "Twelve isolation valves delivered to Rumukwurushi.",
+      "attachmentName": "sv-902.pdf",
+      "status": "held",
+      "matchNote": "Amount and supplier match the purchase order. Payment is held until valve inspection is approved.",
+      "duplicateOf": null,
+      "paidAmount": 0,
+      "priorStatus": null,
+      "createdAt": "2026-11-16T14:40:00.000Z",
+      "createdBy": "u-tunde",
+      "history": [
+        {
+          "id": "ih-5",
+          "at": "2026-11-16T14:40:00.000Z",
+          "actorId": "u-tunde",
+          "action": "Match accepted and payment held for verification",
+          "comment": ""
+        }
+      ]
+    }
+  ],
+  "verifications": [
+    {
+      "id": "ver-closed",
+      "number": "VER-2026-0001",
+      "projectId": "p-kaduna",
+      "poId": "po-closed",
+      "invoiceId": "inv-closed",
+      "requestId": "req-closed",
+      "milestoneId": "m-kad-2",
+      "assigneeId": "u-ngozi",
+      "status": "approved",
+      "checklist": [
+        {
+          "id": "chk-c1",
+          "label": "Goods or milestone delivered as specified",
+          "done": true
+        },
+        {
+          "id": "chk-c2",
+          "label": "Quantities agree with the purchase order",
+          "done": true
+        },
+        {
+          "id": "chk-c3",
+          "label": "Quality is acceptable for project use",
+          "done": true
+        },
+        {
+          "id": "chk-c4",
+          "label": "Delivery evidence or photographs are on file",
+          "done": true
+        },
+        {
+          "id": "chk-c5",
+          "label": "Project remarks have been recorded",
+          "done": true
+        }
+      ],
+      "deliveryConfirmed": true,
+      "remarks": "Drums counted against the delivery note and stored in the chemical bay.",
+      "evidence": [
+        {
+          "id": "ev-c1",
+          "name": "kaduna-chemical-bay.jpg",
+          "note": "Bay photograph after unloading"
+        }
+      ],
+      "createdAt": "2026-10-16T09:00:00.000Z",
+      "decidedAt": "2026-10-18T09:00:00.000Z",
+      "decidedBy": "u-ngozi"
+    },
+    {
+      "id": "ver-jos",
+      "number": "VER-2026-0002",
+      "projectId": "p-jos",
+      "poId": "po-pay",
+      "invoiceId": "inv-pay",
+      "requestId": "req-pay",
+      "milestoneId": "m-jos-1",
+      "assigneeId": "u-ngozi",
+      "status": "approved",
+      "checklist": [
+        {
+          "id": "chk-j1",
+          "label": "Goods or milestone delivered as specified",
+          "done": true
+        },
+        {
+          "id": "chk-j2",
+          "label": "Quantities agree with the purchase order",
+          "done": true
+        },
+        {
+          "id": "chk-j3",
+          "label": "Quality is acceptable for project use",
+          "done": true
+        },
+        {
+          "id": "chk-j4",
+          "label": "Delivery evidence or photographs are on file",
+          "done": true
+        },
+        {
+          "id": "chk-j5",
+          "label": "Project remarks have been recorded",
+          "done": true
+        }
+      ],
+      "deliveryConfirmed": true,
+      "remarks": "Fifty meters and the cable drums agree with the packing list.",
+      "evidence": [
+        {
+          "id": "ev-j1",
+          "name": "jos-yard-meters.jpg",
+          "note": "Yard count"
+        }
+      ],
+      "createdAt": "2026-11-08T09:00:00.000Z",
+      "decidedAt": "2026-11-11T16:00:00.000Z",
+      "decidedBy": "u-ngozi"
+    },
+    {
+      "id": "ver-ph",
+      "number": "VER-2026-0003",
+      "projectId": "p-ph",
+      "poId": "po-verify",
+      "invoiceId": "inv-held",
+      "requestId": "req-verify",
+      "milestoneId": "m-ph-1",
+      "assigneeId": "u-ngozi",
+      "status": "assigned",
+      "checklist": [
+        {
+          "id": "chk-p1",
+          "label": "Goods or milestone delivered as specified",
+          "done": false
+        },
+        {
+          "id": "chk-p2",
+          "label": "Quantities agree with the purchase order",
+          "done": false
+        },
+        {
+          "id": "chk-p3",
+          "label": "Quality is acceptable for project use",
+          "done": false
+        },
+        {
+          "id": "chk-p4",
+          "label": "Delivery evidence or photographs are on file",
+          "done": false
+        },
+        {
+          "id": "chk-p5",
+          "label": "Project remarks have been recorded",
+          "done": false
+        }
+      ],
+      "deliveryConfirmed": false,
+      "remarks": "",
+      "evidence": [],
+      "createdAt": "2026-11-16T14:42:00.000Z",
+      "decidedAt": null,
+      "decidedBy": null
+    }
+  ],
+  "schedules": [
+    {
+      "id": "sch-closed",
+      "number": "PS-2026-0001",
+      "from": "2026-10-01",
+      "to": "2026-10-31",
+      "createdBy": "u-tunde",
+      "createdAt": "2026-10-19T09:00:00.000Z",
+      "status": "completed",
+      "comment": "October chemical window.",
+      "decidedBy": "u-funmi",
+      "decidedAt": "2026-10-19T15:00:00.000Z",
+      "approval": {
+        "levels": [
+          {
+            "role": "approver",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-funmi",
+            "comment": "Authorised.",
+            "at": "2026-10-19T15:00:00.000Z"
+          }
+        ]
+      },
+      "lines": [
+        {
+          "invoiceId": "inv-closed",
+          "amount": 4200000,
+          "priorStatus": "approved"
+        }
+      ]
+    },
+    {
+      "id": "sch-partial",
+      "number": "PS-2026-0002",
+      "from": "2026-11-01",
+      "to": "2026-11-30",
+      "createdBy": "u-tunde",
+      "createdAt": "2026-11-12T09:20:00.000Z",
+      "status": "authorised",
+      "comment": "November facilities window. Pay the PPE invoice in full when cash is assigned.",
+      "decidedBy": "u-funmi",
+      "decidedAt": "2026-11-12T16:45:00.000Z",
+      "approval": {
+        "levels": [
+          {
+            "role": "approver",
+            "designatedUserId": null,
+            "status": "approved",
+            "actorId": "u-funmi",
+            "comment": "Authorised for disbursement recording.",
+            "at": "2026-11-12T16:45:00.000Z"
+          }
+        ]
+      },
+      "lines": [
+        {
+          "invoiceId": "inv-partial",
+          "amount": 960000,
+          "priorStatus": "approved"
+        }
+      ]
+    }
+  ],
+  "payments": [
+    {
+      "id": "pay-closed",
+      "number": "PAY-2026-0001",
+      "scheduleId": "sch-closed",
+      "invoiceId": "inv-closed",
+      "supplierId": "s-atlantic",
+      "projectId": "p-kaduna",
+      "department": "Projects",
+      "amountDue": 4200000,
+      "approvedAmount": 4200000,
+      "status": "confirmed",
+      "disbursements": [
+        {
+          "id": "dis-1",
+          "date": "2026-10-22",
+          "reference": "HFN-TRF-20441",
+          "amount": 4200000,
+          "receiptName": "hfn-trf-20441.pdf",
+          "recordedBy": "u-tunde",
+          "at": "2026-10-22T14:10:00.000Z"
+        }
+      ],
+      "notifications": [
+        {
+          "id": "pn-1",
+          "at": "2026-10-22T14:12:00.000Z",
+          "to": "accounts@atlanticchem.example",
+          "status": "sent",
+          "attempt": 1,
+          "detail": "Payment confirmation sent with the receipt attached."
+        }
+      ],
+      "createdAt": "2026-10-19T15:00:00.000Z"
+    },
+    {
+      "id": "pay-partial",
+      "number": "PAY-2026-0002",
+      "scheduleId": "sch-partial",
+      "invoiceId": "inv-partial",
+      "supplierId": "s-summit",
+      "projectId": "p-ho",
+      "department": "Administration",
+      "amountDue": 960000,
+      "approvedAmount": 960000,
+      "status": "authorised",
+      "disbursements": [
+        {
+          "id": "dis-2",
+          "date": "2026-11-16",
+          "reference": "HFN-TRF-20880",
+          "amount": 400000,
+          "receiptName": "hfn-trf-20880.pdf",
+          "recordedBy": "u-tunde",
+          "at": "2026-11-16T11:00:00.000Z"
+        }
+      ],
+      "notifications": [
+        {
+          "id": "pn-2",
+          "at": "2026-11-18T15:10:00.000Z",
+          "to": "accounts@summitsafety.example",
+          "status": "failed",
+          "attempt": 1,
+          "detail": "Recipient mailbox unavailable."
+        }
+      ],
+      "createdAt": "2026-11-12T16:45:00.000Z"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "n-1",
+      "userId": "u-ibrahim",
+      "at": "2026-11-18T14:20:00.000Z",
+      "read": false,
+      "title": "Request to review",
+      "body": "PR-2026-0009 Safety signage is waiting for review.",
+      "href": "#/requests/req-review"
+    },
+    {
+      "id": "n-2",
+      "userId": "u-funmi",
+      "at": "2026-11-18T08:40:00.000Z",
+      "read": false,
+      "title": "Approval waiting",
+      "body": "PR-2026-0008 Welding consumables needs your approval.",
+      "href": "#/requests/req-approve"
+    },
+    {
+      "id": "n-3",
+      "userId": "u-funmi",
+      "at": "2026-11-18T09:45:00.000Z",
+      "read": false,
+      "title": "Quotation recommendation",
+      "body": "Sahel is recommended for the Kaduna clarifier spares.",
+      "href": "#/requests/req-recommend"
+    },
+    {
+      "id": "n-4",
+      "userId": "u-funmi",
+      "at": "2026-11-18T09:45:00.000Z",
+      "read": false,
+      "title": "PR-2026-0005 delegated to you",
+      "body": "The HOD named you for the Approver stage on the quotation.",
+      "href": "#/requests/req-recommend"
+    },
+    {
+      "id": "n-5",
+      "userId": "u-chinedu",
+      "at": "2026-11-16T17:00:00.000Z",
+      "read": false,
+      "title": "Ready to source",
+      "body": "PR-2026-0007 Dosing skid is approved. Collect quotations.",
+      "href": "#/requests/req-source"
+    },
+    {
+      "id": "n-6",
+      "userId": "u-ngozi",
+      "at": "2026-11-16T14:42:00.000Z",
+      "read": false,
+      "title": "Verification assigned",
+      "body": "Confirm delivery of the Port Harcourt isolation valves.",
+      "href": "#/projects/p-ph"
+    },
+    {
+      "id": "n-7",
+      "userId": "u-tunde",
+      "at": "2026-11-11T16:05:00.000Z",
+      "read": false,
+      "title": "Invoice overdue",
+      "body": "NDE-1882 for Jos was due on 6 Nov and is clear to schedule.",
+      "href": "#/invoices/inv-pay"
+    },
+    {
+      "id": "n-8",
+      "userId": "u-ada",
+      "at": "2026-11-16T09:25:00.000Z",
+      "read": false,
+      "title": "Request returned",
+      "body": "PR-2026-0010 needs the meter schedule and civil dimensions.",
+      "href": "#/requests/req-returned"
+    },
+    {
+      "id": "n-9",
+      "userId": "u-tunde",
+      "at": "2026-11-18T15:10:00.000Z",
+      "read": false,
+      "title": "Notification failed",
+      "body": "Summit Safety did not receive the payment confirmation. Retry is available.",
+      "href": "#/payments/pay-partial"
+    }
+  ],
+  "audit": [
+    {
+      "id": "aud-1",
+      "at": "2026-11-18T15:10:00.000Z",
+      "actorId": "u-tunde",
+      "action": "Supplier notification failed",
+      "entityType": "payment",
+      "entityId": "pay-partial",
+      "detail": "PAY-2026-0002 attempt 1 to accounts@summitsafety.example failed."
+    },
+    {
+      "id": "aud-2",
+      "at": "2026-11-18T14:20:00.000Z",
+      "actorId": "u-amaka",
+      "action": "Request submitted",
+      "entityType": "request",
+      "entityId": "req-review",
+      "detail": "PR-2026-0009 submitted for review."
+    },
+    {
+      "id": "aud-3",
+      "at": "2026-11-18T13:15:00.000Z",
+      "actorId": "u-tunde",
+      "action": "Duplicate invoice flagged",
+      "entityType": "invoice",
+      "entityId": "inv-dup",
+      "detail": "NDE-1882 matches an invoice already on file."
+    },
+    {
+      "id": "aud-4",
+      "at": "2026-11-18T09:45:00.000Z",
+      "actorId": "u-chinedu",
+      "action": "Quotation recommended",
+      "entityType": "quotation",
+      "entityId": "q-clar-sahel",
+      "detail": "SAH-4502 sent to the designated approver."
+    },
+    {
+      "id": "aud-5",
+      "at": "2026-11-18T08:40:00.000Z",
+      "actorId": "u-ibrahim",
+      "action": "Review accepted",
+      "entityType": "request",
+      "entityId": "req-approve",
+      "detail": "PR-2026-0008 moved to the approver."
+    },
+    {
+      "id": "aud-6",
+      "at": "2026-11-16T17:00:00.000Z",
+      "actorId": "u-yusuf",
+      "action": "Request approved",
+      "entityType": "request",
+      "entityId": "req-source",
+      "detail": "PR-2026-0007 cleared the executive threshold."
+    },
+    {
+      "id": "aud-7",
+      "at": "2026-11-16T14:40:00.000Z",
+      "actorId": "u-tunde",
+      "action": "Invoice held",
+      "entityType": "invoice",
+      "entityId": "inv-held",
+      "detail": "SV-902 matched and held for valve inspection."
+    },
+    {
+      "id": "aud-8",
+      "at": "2026-11-16T11:00:00.000Z",
+      "actorId": "u-tunde",
+      "action": "Payment recorded",
+      "entityType": "payment",
+      "entityId": "pay-partial",
+      "detail": "₦400,000 recorded against PAY-2026-0002. Receipt hfn-trf-20880.pdf."
+    },
+    {
+      "id": "aud-9",
+      "at": "2026-11-12T09:00:00.000Z",
+      "actorId": "u-chinedu",
+      "action": "Purchase order revised",
+      "entityType": "order",
+      "entityId": "po-verify",
+      "detail": "Delivery point changed to the Rumukwurushi yard."
+    },
+    {
+      "id": "aud-10",
+      "at": "2026-11-11T16:00:00.000Z",
+      "actorId": "u-ngozi",
+      "action": "Delivery verified",
+      "entityType": "verification",
+      "entityId": "ver-jos",
+      "detail": "Jos cable and meters released for payment."
+    },
+    {
+      "id": "aud-11",
+      "at": "2026-11-05T15:30:00.000Z",
+      "actorId": "u-funmi",
+      "action": "Request rejected",
+      "entityType": "request",
+      "entityId": "req-rejected",
+      "detail": "PR-2026-0011 vehicle request rejected."
+    },
+    {
+      "id": "aud-12",
+      "at": "2026-10-22T14:12:00.000Z",
+      "actorId": "u-tunde",
+      "action": "Supplier notified",
+      "entityType": "payment",
+      "entityId": "pay-closed",
+      "detail": "Atlantic Chemicals notified of payment HFN-TRF-20441."
+    }
+  ]
+}

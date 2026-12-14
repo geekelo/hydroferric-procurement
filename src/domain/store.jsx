@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useReducer } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState } from 'react'
+import { api, apiEnabled, getToken, setToken } from '../lib/api.js'
 import { createSeed } from './seed.js'
 import { reducer } from './reducer.js'
 
@@ -22,7 +23,7 @@ function withSupplierAccounts(state, seedSuppliers) {
   }
 }
 
-function loadState() {
+function loadLocalState() {
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) {
@@ -38,8 +39,30 @@ function loadState() {
   return { ...createSeed(), flash: null }
 }
 
-export function StoreProvider({ children }) {
-  const [state, dispatch] = useReducer(reducer, null, loadState)
+function deskOnlyState(users) {
+  return {
+    version: 1,
+    sessionUserId: null,
+    policy: {},
+    counters: {},
+    users: users || [],
+    projects: [],
+    suppliers: [],
+    requests: [],
+    quotations: [],
+    orders: [],
+    invoices: [],
+    verifications: [],
+    schedules: [],
+    payments: [],
+    notifications: [],
+    audit: [],
+    flash: null,
+  }
+}
+
+function LocalStoreProvider({ children }) {
+  const [state, dispatch] = useReducer(reducer, null, loadLocalState)
 
   useEffect(() => {
     const { flash, ...rest } = state
@@ -57,7 +80,7 @@ export function StoreProvider({ children }) {
     return () => window.clearTimeout(timer)
   }, [state.flash])
 
-  const api = useMemo(
+  const apiSurface = useMemo(
     () => ({
       login: (userId) => dispatch({ type: 'login', userId }),
       logout: () => dispatch({ type: 'logout' }),
@@ -111,8 +134,197 @@ export function StoreProvider({ children }) {
     [],
   )
 
-  const value = useMemo(() => ({ state, ...api }), [state, api])
+  const value = useMemo(() => ({ state, ready: true, mode: 'local', ...apiSurface }), [state, apiSurface])
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
+}
+
+function ApiStoreProvider({ children }) {
+  const [state, setState] = useState(() => deskOnlyState([]))
+  const [ready, setReady] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const fail = useCallback((error) => {
+    setState((current) => ({
+      ...current,
+      flash: { tone: 'bad', text: error?.message || 'The API request failed.', focus: null },
+    }))
+  }, [])
+
+  const applyWorkspace = useCallback((workspace) => {
+    setState({ ...workspace, flash: workspace.flash || null })
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const desks = await api.desks()
+        if (cancelled) return
+        const token = getToken()
+        if (token) {
+          try {
+            const data = await api.workspace()
+            if (cancelled) return
+            applyWorkspace(data.workspace)
+          } catch {
+            setToken('')
+            setState(deskOnlyState(desks.users))
+          }
+        } else {
+          setState(deskOnlyState(desks.users))
+        }
+      } catch (error) {
+        if (!cancelled) fail(error)
+      } finally {
+        if (!cancelled) setReady(true)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [applyWorkspace, fail])
+
+  useEffect(() => {
+    if (!state.flash) return undefined
+    const timer = window.setTimeout(() => {
+      setState((current) => ({ ...current, flash: null }))
+    }, 5200)
+    return () => window.clearTimeout(timer)
+  }, [state.flash])
+
+  const run = useCallback(async (command) => {
+    setBusy(true)
+    try {
+      const data = await api.command(command)
+      applyWorkspace(data.workspace)
+      return data.workspace
+    } catch (error) {
+      fail(error)
+      throw error
+    } finally {
+      setBusy(false)
+    }
+  }, [applyWorkspace, fail])
+
+  const apiSurface = useMemo(
+    () => ({
+      login: async (userId) => {
+        setBusy(true)
+        try {
+          const data = await api.login(userId)
+          setToken(data.token)
+          applyWorkspace(data.workspace)
+          return data.workspace
+        } catch (error) {
+          fail(error)
+          return null
+        } finally {
+          setBusy(false)
+        }
+      },
+      logout: async () => {
+        setBusy(true)
+        try {
+          await api.logout()
+        } catch {
+          /* Session may already be gone. */
+        } finally {
+          setToken('')
+          try {
+            const desks = await api.desks()
+            setState(deskOnlyState(desks.users))
+          } catch (error) {
+            setState(deskOnlyState([]))
+            fail(error)
+          }
+          setBusy(false)
+        }
+      },
+      readNotifications: () => { void run({ type: 'read-notifications' }) },
+      readNotification: (id) => { void run({ type: 'read-notification', id }) },
+      saveRequest: (request) => { void run({ type: 'save-request', request }) },
+      submitRequest: (id) => { void run({ type: 'submit-request', id }) },
+      decideRequest: (id, decision, comment) => { void run({ type: 'decide-request', id, decision, comment }) },
+      comment: (id, comment) => { void run({ type: 'comment', id, comment }) },
+      addQuotation: (quotation) => { void run({ type: 'add-quotation', quotation }) },
+      recommendQuotation: (requestId, quotationId, justification) => {
+        void run({ type: 'recommend-quotation', requestId, quotationId, justification })
+      },
+      decideQuotation: (requestId, decision, comment) => { void run({ type: 'decide-quotation', requestId, decision, comment }) },
+      revisePo: (payload) => { void run({ type: 'revise-po', ...payload }) },
+      decideIncrease: (id, decision, comment) => { void run({ type: 'decide-increase', id, decision, comment }) },
+      cancelPo: (id, reason) => { void run({ type: 'cancel-po', id, reason }) },
+      saveSupplier: (supplier) => { void run({ type: 'save-supplier', supplier }) },
+      saveInvoice: (invoice) => { void run({ type: 'save-invoice', invoice }) },
+      resolveInvoice: (id, decision, comment) => { void run({ type: 'resolve-invoice', id, decision, comment }) },
+      saveVerification: (payload) => { void run({ type: 'save-verification', ...payload }) },
+      createSchedule: (payload) => { void run({ type: 'create-schedule', ...payload }) },
+      updateSchedule: (id, lines) => { void run({ type: 'update-schedule', id, lines }) },
+      submitSchedule: (id) => { void run({ type: 'submit-schedule', id }) },
+      decideSchedule: (id, decision, comment) => { void run({ type: 'decide-schedule', id, decision, comment }) },
+      confirmPayment: (payload) => { void run({ type: 'confirm-payment', ...payload }) },
+      notifySupplier: (id) => { void run({ type: 'notify-supplier', id }) },
+      closeRequest: (id) => { void run({ type: 'close-request', id }) },
+      saveProject: (project) => { void run({ type: 'save-project', project }) },
+      projectUpdate: (id, text) => { void run({ type: 'project-update', id, text }) },
+      addProjectDocument: (payload) => { void run({ type: 'add-project-document', ...payload }) },
+      addRequestFlowStep: (requestId, label) => { void run({ type: 'add-request-flow-step', requestId, label }) },
+      removeRequestFlowStep: (requestId, stepId) => { void run({ type: 'remove-request-flow-step', requestId, stepId }) },
+      approveDocument: (projectId, documentId) => { void run({ type: 'approve-document', projectId, documentId }) },
+      rejectDocument: (projectId, documentId, reason) => { void run({ type: 'reject-document', projectId, documentId, reason }) },
+      approveFlowStep: (projectId, requestId, stepId) => { void run({ type: 'approve-flow-step', projectId, requestId, stepId }) },
+      rejectFlowStep: (projectId, requestId, stepId, reason) => { void run({ type: 'reject-flow-step', projectId, requestId, stepId, reason }) },
+      deleteDocument: (projectId, documentId) => { void run({ type: 'delete-document', projectId, documentId }) },
+      setMobilizationPayment: (projectId, documentId, paymentStatus) => {
+        void run({ type: 'set-mobilization-payment', projectId, documentId, paymentStatus })
+      },
+      addMobilizationReceipt: (payload) => { void run({ type: 'add-mobilization-receipt', ...payload }) },
+      addDocumentComment: (projectId, documentId, text) => { void run({ type: 'add-document-comment', projectId, documentId, text }) },
+      resolveDocumentComment: (projectId, documentId, commentId, resolutionNote) => {
+        void run({ type: 'resolve-document-comment', projectId, documentId, commentId, resolutionNote })
+      },
+      hideDocumentComment: (projectId, documentId, commentId) => { void run({ type: 'hide-document-comment', projectId, documentId, commentId }) },
+      archiveDocumentComment: (projectId, documentId, commentId, archived = true) => {
+        void run({ type: 'archive-document-comment', projectId, documentId, commentId, archived })
+      },
+      archiveCommentMonth: (month) => { void run({ type: 'archive-comment-month', month }) },
+      designateStage: (payload) => { void run({ type: 'designate-stage', ...payload }) },
+      saveUser: (user) => { void run({ type: 'save-user', user }) },
+      savePolicy: (policy) => { void run({ type: 'save-policy', policy }) },
+      restore: async (data) => {
+        setBusy(true)
+        try {
+          const result = await api.restore(data)
+          applyWorkspace(result.workspace)
+        } catch (error) {
+          fail(error)
+        } finally {
+          setBusy(false)
+        }
+      },
+      resetDemo: async () => {
+        setBusy(true)
+        try {
+          const result = await api.resetDemo()
+          applyWorkspace(result.workspace)
+        } catch (error) {
+          fail(error)
+        } finally {
+          setBusy(false)
+        }
+      },
+    }),
+    [applyWorkspace, fail, run],
+  )
+
+  const value = useMemo(
+    () => ({ state, ready, busy, mode: 'api', ...apiSurface }),
+    [state, ready, busy, apiSurface],
+  )
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
+}
+
+export function StoreProvider({ children }) {
+  if (apiEnabled()) return <ApiStoreProvider>{children}</ApiStoreProvider>
+  return <LocalStoreProvider>{children}</LocalStoreProvider>
 }
 
 // The hook lives beside the provider so the context object stays private.

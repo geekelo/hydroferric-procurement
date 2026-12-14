@@ -50,7 +50,7 @@ export function ProjectForm({ id }) {
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
   return (
     <>
-      <PageHead kicker="04 / Delivery" title={existing ? existing.name : 'New project'} />
+      <PageHead kicker="04 / Delivery" title={existing ? existing.name : 'New Project'} />
       <form className="card card-pad stack" onSubmit={(event) => { event.preventDefault(); saveProject({ ...form, id: existing?.id, budget: Number(form.budget) }) }}>
         <div className="form-grid">
           <Field label="Name" className="span-2"><input value={form.name} onChange={set('name')} required /></Field>

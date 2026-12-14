@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { statusMeta } from '../domain/constants.js'
+import { Icon } from './Icons.jsx'
 
 export function Badge({ tone = 'neutral', children }) {
   return <span className={`badge tone-${tone}`}>{children}</span>
@@ -128,7 +129,34 @@ export function Notice({ children, tone = 'teal' }) {
   return <div className={`notice tone-${tone}`}>{children}</div>
 }
 
-export function ReceiverAccount({ supplier }) {
+function CopyValue({ value, label }) {
+  const [copied, setCopied] = useState(false)
+  if (!value) return <span>—</span>
+  return (
+    <span className="copy-value">
+      <span>{value}</span>
+      <button
+        className="copy-btn"
+        type="button"
+        aria-label={`Copy ${label}`}
+        title={copied ? 'Copied' : `Copy ${label}`}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value)
+            setCopied(true)
+            window.setTimeout(() => setCopied(false), 1400)
+          } catch {
+            /* Clipboard may be blocked; the value remains visible. */
+          }
+        }}
+      >
+        <Icon name={copied ? 'check' : 'copy'} size={14} />
+      </button>
+    </span>
+  )
+}
+
+export function ReceiverAccount({ supplier, copyable = false, stacked = false }) {
   const account = {
     bankName: String(supplier?.bankName || '').trim(),
     accountName: String(supplier?.accountName || '').trim(),
@@ -136,11 +164,17 @@ export function ReceiverAccount({ supplier }) {
     bankCode: String(supplier?.bankCode || '').trim(),
   }
   return (
-    <dl className="meta receiver-account">
-      <div><dt>Account name</dt><dd>{account.accountName || '—'}</dd></div>
+    <dl className={`meta receiver-account ${stacked ? 'stacked' : ''}`}>
+      <div><dt>Account Name</dt><dd>{account.accountName || '—'}</dd></div>
       <div><dt>Bank</dt><dd>{account.bankName || '—'}</dd></div>
-      <div><dt>Account number</dt><dd>{account.accountNumber || '—'}</dd></div>
-      <div><dt>Bank code</dt><dd>{account.bankCode || '—'}</dd></div>
+      <div>
+        <dt>Account Number</dt>
+        <dd>{copyable ? <CopyValue value={account.accountNumber} label="account number" /> : (account.accountNumber || '—')}</dd>
+      </div>
+      <div>
+        <dt>Bank Code</dt>
+        <dd>{copyable ? <CopyValue value={account.bankCode} label="bank code" /> : (account.bankCode || '—')}</dd>
+      </div>
     </dl>
   )
 }

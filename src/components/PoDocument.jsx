@@ -7,8 +7,8 @@ export function PoDocument({ view }) {
       <header>
         <img src={logo} alt="Hydroferric Limited" />
         <div>
-          <p className="kicker">Controlled document</p>
-          <h2>Purchase order</h2>
+          <p className="kicker">Controlled Document</p>
+          <h2>Purchase Order</h2>
           <strong>{view.number}</strong>
         </div>
       </header>

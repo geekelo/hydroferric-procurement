@@ -319,7 +319,7 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
       <div className="doc-work">
         <aside className="stack">
           <div>
-            <h3>Document workflow</h3>
+            <h3>Document Workflow</h3>
             <p className="hint">This request has its own flow. Each stage and each document can be reviewed. Approved or rejected documents cannot be deleted.</p>
           </div>
           {steps.map((item, index) => {

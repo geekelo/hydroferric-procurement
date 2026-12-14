@@ -106,17 +106,17 @@ export function ReportSummary({ state, user, kind, filters, locked = '' }) {
       {filtered ? <p className="rs-note">Figures follow the filters below.</p> : null}
       {waiting.length ? (
         <p className="rs-waiting">
-          <strong>Waiting for you</strong>
+          <strong>Waiting for You</strong>
           {waiting.map((task) => <a key={task.id} href={task.href}>{task.title}</a>)}
         </p>
       ) : null}
       {showDepartments && departments.length ? (
         <details className="rs-dept card" open>
-          <summary>By department</summary>
+          <summary>By Department</summary>
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Department</th><th>Requests</th><th>Open</th><th>Estimate</th><th>Amount committed</th></tr>
+                <tr><th>Department</th><th>Requests</th><th>Open</th><th>Estimate</th><th>Amount Committed</th></tr>
               </thead>
               <tbody>
                 {departments.map((row) => (
