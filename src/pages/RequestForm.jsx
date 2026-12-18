@@ -4,7 +4,7 @@ import { currentUser, requestById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { requestTotal } from '../domain/workflow.js'
 import { money } from '../lib/format.js'
-import { Empty, Field, FilesField, PageHead } from '../components/ui.jsx'
+import { Empty, Field, FilesField, Notice, PageHead } from '../components/ui.jsx'
 
 const emptyLine = (id) => ({ id, description: '', qty: 1, unit: 'pcs', unitCost: '' })
 
@@ -20,6 +20,7 @@ export function RequestForm({ id, projectId: preferredProject = '' }) {
   const [justification, setJustification] = useState(existing?.justification || '')
   const [items, setItems] = useState(existing?.items?.map((item) => ({ ...item, unitCost: item.unitCost })) || [emptyLine('line-1')])
   const [attachments, setAttachments] = useState(existing?.attachments || [])
+  const [error, setError] = useState('')
 
   if (id && !existing) return <Empty title="Request not found" text="It may have been removed with a backup restore." />
   if (existing && !['draft', 'returned'].includes(existing.status)) {
@@ -47,9 +48,22 @@ export function RequestForm({ id, projectId: preferredProject = '' }) {
     }
   }
 
+  function problem(body) {
+    if (body.title.trim().length < 3) return 'Give the request a title of at least 3 characters.'
+    if (!body.projectId) return 'Allocate the request to a project.'
+    if (body.justification.trim().length < 8) return 'Add a justification of at least 8 characters.'
+    if (!body.items.length) return 'Add at least one line.'
+    if (body.items.some((item) => String(item.description || '').trim().length < 2 || !(item.qty > 0) || Number.isNaN(item.unitCost) || item.unitCost < 0)) {
+      return 'Each line needs a description, a quantity and a cost.'
+    }
+    return ''
+  }
+
   function save(andSubmit) {
     const body = payload()
-    if (body.title.trim().length < 3 || body.justification.trim().length < 8 || !body.items.length) return
+    const message = problem(body)
+    setError(message)
+    if (message) return
     saveRequest(body)
     if (andSubmit && existing) submitRequest(existing.id)
   }
@@ -104,6 +118,7 @@ export function RequestForm({ id, projectId: preferredProject = '' }) {
         ))}
         <button className="btn btn-ghost btn-small" type="button" onClick={() => setItems((current) => [...current, emptyLine(`line-${current.length + 1}-${Date.now()}`)])}>Add line</button>
         <FilesField label="Attachments" files={attachments} onChange={setAttachments} />
+        {error ? <Notice tone="bad">{error}</Notice> : null}
         <div className="btn-row">
           <button className="btn btn-ghost" type="submit">Save draft</button>
           {existing ? <button className="btn btn-primary" type="button" onClick={() => save(true)}>Save and submit</button> : null}
