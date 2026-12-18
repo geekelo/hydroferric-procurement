@@ -60,7 +60,21 @@ function Workspace() {
 
   const user = currentUser(state)
   if (ready === false) {
-    return <Empty title="Connecting to the API" text="Waiting for the Rails backend on the configured VITE_API_URL." />
+    return (
+      <Empty
+        title="Connecting to the API"
+        text="Waiting for the Rails backend. Cold starts on Fly can take a short while."
+      />
+    )
+  }
+  if (!user && state.flash?.tone === 'bad' && !state.users?.length) {
+    return (
+      <Empty
+        title="API unavailable"
+        text={state.flash.text}
+        action={<button className="btn btn-primary" type="button" onClick={() => window.location.reload()}>Retry</button>}
+      />
+    )
   }
   const [section, id] = parseRoute(hash).parts
   const title = {
