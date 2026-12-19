@@ -83,11 +83,13 @@ export function RequestDetail({ id }) {
         </div>
       </header>
       <CostFigures figures={requestFigures(state, request)} colorful />
+      <article className="card rq-card rq-progress">
+        <Progress steps={steps} />
+      </article>
       <section className="rq-grid">
         <div className="stack">
           <article className="card rq-card">
             <h2 className="rq-h2"><Icon name="file" size={20} /> Requisition Details</h2>
-            <Progress steps={steps} />
             <div className="rq-facts">
               <div>
                 <RqFact icon="po" label="Number">{request.number}</RqFact>
@@ -137,11 +139,6 @@ export function RequestDetail({ id }) {
               <button className="btn btn-primary" type="button" onClick={() => store.closeRequest(request.id)}>Close request</button>
             </article>
           ) : null}
-          <article className="card rq-card">
-            <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow</h2>
-            <DocumentWorkflow request={request} allowed={canFileOnProject(user, project)} />
-          </article>
-          <RequestComments request={request} />
         </div>
         <div className="stack">
           <article className="card rq-card">
@@ -166,6 +163,11 @@ export function RequestDetail({ id }) {
           </article>
         </div>
       </section>
+      <article className="card rq-card">
+        <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow</h2>
+        <DocumentWorkflow request={request} allowed={canFileOnProject(user, project)} />
+      </article>
+      <RequestComments request={request} />
     </div>
   )
 }

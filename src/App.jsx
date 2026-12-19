@@ -154,7 +154,7 @@ function Workspace() {
       {build(base)}
       {panelOpen ? (
         <Drawer
-          className={paymentPanel ? 'payment-drawer' : ''}
+          className={paymentPanel ? 'payment-drawer' : 'request-drawer'}
           mobile={paymentPanel ? 'sheet' : 'page'}
           title={drawerTitle}
           onClose={close}
