@@ -35,24 +35,34 @@ async function request(path, { method = 'GET', body, token = getToken(), timeout
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
 
-  const controller = new AbortController()
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  const base = apiBase() || '(no VITE_API_URL)'
   let response
-  try {
-    response = await fetch(`${apiBase()}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: controller.signal,
-    })
-  } catch (error) {
-    const base = apiBase() || '(no VITE_API_URL)'
-    if (error?.name === 'AbortError') {
+  let lastError
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+    try {
+      response = await fetch(`${apiBase()}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal,
+      })
+      lastError = null
+      break
+    } catch (error) {
+      lastError = error
+      if (attempt === 4) break
+      await new Promise((resolve) => window.setTimeout(resolve, attempt * 1500))
+    } finally {
+      window.clearTimeout(timer)
+    }
+  }
+  if (!response) {
+    if (lastError?.name === 'AbortError') {
       throw new Error(`The API timed out (${base}). The Fly machine may be stopped or unhealthy.`)
     }
     throw new Error(`The Rails API is not reachable at ${base}.`)
-  } finally {
-    window.clearTimeout(timer)
   }
 
   const text = await response.text()
