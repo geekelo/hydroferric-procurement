@@ -150,6 +150,22 @@ function ApiStoreProvider({ children }) {
     }))
   }, [])
 
+  const signOutLocally = useCallback(async (error) => {
+    setToken('')
+    try {
+      const desks = await api.desks()
+      setState({
+        ...deskOnlyState(desks.users),
+        flash: { tone: 'bad', text: error?.message || 'Sign in first.', focus: null },
+      })
+    } catch (deskError) {
+      setState({
+        ...deskOnlyState([]),
+        flash: { tone: 'bad', text: deskError?.message || error?.message || 'Sign in first.', focus: null },
+      })
+    }
+  }, [])
+
   const applyWorkspace = useCallback((workspace) => {
     setState({ ...workspace, flash: workspace.flash || null })
   }, [])
@@ -197,12 +213,13 @@ function ApiStoreProvider({ children }) {
       applyWorkspace(data.workspace)
       return data.workspace
     } catch (error) {
-      fail(error)
+      if (error?.status === 401) await signOutLocally(error)
+      else fail(error)
       throw error
     } finally {
       setBusy(false)
     }
-  }, [applyWorkspace, fail])
+  }, [applyWorkspace, fail, signOutLocally])
 
   const apiSurface = useMemo(
     () => ({
@@ -295,7 +312,8 @@ function ApiStoreProvider({ children }) {
           const result = await api.restore(data)
           applyWorkspace(result.workspace)
         } catch (error) {
-          fail(error)
+          if (error?.status === 401) await signOutLocally(error)
+          else fail(error)
         } finally {
           setBusy(false)
         }
@@ -306,13 +324,14 @@ function ApiStoreProvider({ children }) {
           const result = await api.resetDemo()
           applyWorkspace(result.workspace)
         } catch (error) {
-          fail(error)
+          if (error?.status === 401) await signOutLocally(error)
+          else fail(error)
         } finally {
           setBusy(false)
         }
       },
     }),
-    [applyWorkspace, fail, run],
+    [applyWorkspace, fail, run, signOutLocally],
   )
 
   const value = useMemo(

@@ -1,4 +1,5 @@
 const TOKEN_KEY = 'hydroferric.api.token'
+let memoryToken = ''
 
 export function apiBase() {
   const value = import.meta.env.VITE_API_URL
@@ -10,14 +11,17 @@ export function apiEnabled() {
 }
 
 export function getToken() {
+  if (memoryToken) return memoryToken
   try {
-    return localStorage.getItem(TOKEN_KEY) || ''
+    memoryToken = localStorage.getItem(TOKEN_KEY) || ''
+    return memoryToken
   } catch {
-    return ''
+    return memoryToken
   }
 }
 
 export function setToken(token) {
+  memoryToken = token || ''
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token)
     else localStorage.removeItem(TOKEN_KEY)
@@ -61,7 +65,9 @@ async function request(path, { method = 'GET', body, token = getToken(), timeout
 
   if (!response.ok) {
     if (response.status === 401) setToken('')
-    throw new Error(data?.error || `API request failed (${response.status})`)
+    const error = new Error(data?.error || `API request failed (${response.status})`)
+    error.status = response.status
+    throw error
   }
   return data
 }
