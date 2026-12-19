@@ -144,6 +144,13 @@ p { margin: 0; }
 .tabs.pay-tabs { display: none; }
 .doc-flow-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding-top: 4px; }
 .doc-flow-add .field { flex: 1 1 160px; margin: 0; }
+.doc-flow-add textarea { min-height: 64px; resize: vertical; }
+.doc-step-row { display: flex; gap: 8px; align-items: stretch; }
+.doc-step-row .doc-step { flex: 1; }
+.doc-step em, .doc-acc-head em { display: block; color: var(--muted); font-size: 0.82rem; font-style: normal; margin-top: 2px; }
+.doc-step-move { display: flex; flex-direction: column; gap: 4px; justify-content: center; }
+.doc-acc-bar { display: flex; gap: 8px; align-items: stretch; }
+.doc-acc-bar .doc-acc-head { flex: 1; }
 .doc-flow-remove { display: none; }
 .doc-flow-remove .hint { margin: 0; }
 .doc-stage-review { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 4px; border-top: 1px solid var(--line); }

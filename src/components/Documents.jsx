@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { REQUEST_STATUS, URGENCIES, statusMeta } from '../domain/constants.js'
-import { canApproveDocuments, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canResolveRequestComments, categorySettled, commentsForRequest, documentStepsFor, documentsForRequest, flowStepReviewed, missingSteps, stepLock } from '../domain/documents.js'
+import { canApproveDocuments, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, categorySettled, commentsForRequest, documentStepsFor, documentsForRequest, flowStepReviewed, missingSteps, stepLock } from '../domain/documents.js'
 import { currentUser, personName, requestFigures } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { requestTotal } from '../domain/workflow.js'
@@ -260,12 +260,13 @@ function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
 
 // Full document flow: visible to everyone who can open the request. Uploads stay with non-approval roles.
 export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
-  const { state, addProjectDocument, addRequestFlowStep, removeRequestFlowStep, approveDocument, rejectDocument, approveFlowStep, rejectFlowStep, deleteDocument, setMobilizationPayment, addMobilizationReceipt } = useStore()
+  const { state, addProjectDocument, addRequestFlowStep, removeRequestFlowStep, reorderRequestFlowStep, approveDocument, rejectDocument, approveFlowStep, rejectFlowStep, deleteDocument, setMobilizationPayment, addMobilizationReceipt } = useStore()
   const user = currentUser(state)
   const project = state.projects.find((item) => item.id === request.projectId)
   const canUpload = allowed || canFileOnProject(user, project)
   const canEditFlow = canEditDocumentFlow(user, request, state)
   const [stageName, setStageName] = useState('')
+  const [stageDescription, setStageDescription] = useState('')
   const fileHandler = onFile || ((category, file, description) => addProjectDocument({
     projectId: project.id,
     category,
@@ -320,37 +321,45 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
         <aside className="stack">
           <div>
             <h3>Document Workflow</h3>
-            <p className="hint">This request has its own flow. Each stage and each document can be reviewed. Approved or rejected documents cannot be deleted.</p>
+            <p className="hint">This request starts with initiating documents. Add a stage with its name and description. After it is created, the stage is locked. Locked stages can be reordered. When the open stage is approved, the next stage opens.</p>
           </div>
           {steps.map((item, index) => {
             const locked = stepLock(state, request, item.id)
             const itemRows = files.filter((file) => file.category === item.id)
             const ready = categorySettled(itemRows)
+            const canReorder = canEditFlow && canReorderFlowStep(state, request, item.id)
             return (
-              <button key={item.id} className={`doc-step ${item.id === step.id ? 'on' : ''} ${ready ? 'ready' : ''} ${locked ? 'locked' : ''}`} type="button" onClick={() => setSelected(item.id)}>
-                <span className={`doc-step-index ${ready ? 'ready' : ''} ${locked ? 'locked' : ''}`}>{ready ? <Icon name="check" size={14} /> : locked ? <Icon name="lock" size={14} /> : index + 1}</span>
-                <span>
-                  <strong>{item.label}</strong>
-                  <span className={`pill ${locked ? 'pill-locked' : ready ? 'pill-good' : itemRows.length ? 'pill-wait' : 'pill-open'}`}>{locked ? 'Locked' : ready ? 'Fully approved' : itemRows.length ? 'Awaiting approvals' : 'Ready for upload'}</span>
-                </span>
-              </button>
+              <div key={item.id} className={`doc-step-row ${item.id === step.id ? 'on' : ''}`}>
+                <button className={`doc-step ${item.id === step.id ? 'on' : ''} ${ready ? 'ready' : ''} ${locked ? 'locked' : ''}`} type="button" onClick={() => setSelected(item.id)}>
+                  <span className={`doc-step-index ${ready ? 'ready' : ''} ${locked ? 'locked' : ''}`}>{ready ? <Icon name="check" size={14} /> : locked ? <Icon name="lock" size={14} /> : index + 1}</span>
+                  <span>
+                    <strong>{item.label}</strong>
+                    {item.description ? <em>{item.description}</em> : null}
+                    <span className={`pill ${locked ? 'pill-locked' : ready ? 'pill-good' : itemRows.length ? 'pill-wait' : 'pill-open'}`}>{locked ? 'Locked' : ready ? 'Fully approved' : itemRows.length ? 'Awaiting approvals' : 'Ready for upload'}</span>
+                  </span>
+                </button>
+                {canReorder ? (
+                  <div className="doc-step-move">
+                    <button className="btn btn-small btn-ghost" type="button" aria-label={`Move ${item.label} up`} disabled={!canReorderFlowStep(state, request, steps[index - 1]?.id)} onClick={() => reorderRequestFlowStep(request.id, item.id, 'up')}>Up</button>
+                    <button className="btn btn-small btn-ghost" type="button" aria-label={`Move ${item.label} down`} disabled={!canReorderFlowStep(state, request, steps[index + 1]?.id)} onClick={() => reorderRequestFlowStep(request.id, item.id, 'down')}>Down</button>
+                  </div>
+                ) : null}
+              </div>
             )
           })}
           {canEditFlow ? (
-            <form
-              className="doc-flow-add"
-              onSubmit={(event) => {
-                event.preventDefault()
-                if (!stageName.trim()) return
-                addRequestFlowStep(request.id, stageName.trim())
+            <StageCreateForm
+              name={stageName}
+              description={stageDescription}
+              nameLabel="New stage name"
+              onName={setStageName}
+              onDescription={setStageDescription}
+              onCreate={() => {
+                addRequestFlowStep(request.id, stageName.trim(), stageDescription.trim())
                 setStageName('')
+                setStageDescription('')
               }}
-            >
-              <Field label="Add a stage">
-                <input value={stageName} onChange={(event) => setStageName(event.target.value)} placeholder="Name this stage" aria-label="New stage name" />
-              </Field>
-              <button className="btn btn-small btn-ghost" type="submit">Add stage</button>
-            </form>
+            />
           ) : null}
         </aside>
         <section className="stack doc-panel">
@@ -365,37 +374,65 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
           const open = item.id === step.id
           return (
             <section key={item.id} className={`doc-acc ${open ? 'on' : ''} ${ready ? 'ready' : ''} ${locked ? 'locked' : ''}`}>
-              <button className="doc-acc-head" type="button" aria-expanded={open} onClick={() => setSelected(item.id)}>
-                <span className={`doc-step-index ${ready ? 'ready' : ''} ${locked ? 'locked' : ''}`}>{ready ? <Icon name="check" size={14} /> : locked ? <Icon name="lock" size={14} /> : index + 1}</span>
-                <span>
-                  <strong>{item.label}</strong>
-                  <span>{categorySummary(itemRows, locked, ready)}</span>
-                </span>
-                {!locked && !ready && itemRows.length ? <span className="pill pill-wait">In approval</span> : null}
-                <span className="doc-chevron"><Icon name="chevron" size={16} /></span>
-              </button>
+              <div className="doc-acc-bar">
+                <button className="doc-acc-head" type="button" aria-expanded={open} onClick={() => setSelected(item.id)}>
+                  <span className={`doc-step-index ${ready ? 'ready' : ''} ${locked ? 'locked' : ''}`}>{ready ? <Icon name="check" size={14} /> : locked ? <Icon name="lock" size={14} /> : index + 1}</span>
+                  <span>
+                    <strong>{item.label}</strong>
+                    {item.description ? <em>{item.description}</em> : null}
+                    <span>{categorySummary(itemRows, locked, ready)}</span>
+                  </span>
+                  {!locked && !ready && itemRows.length ? <span className="pill pill-wait">In approval</span> : null}
+                  <span className="doc-chevron"><Icon name="chevron" size={16} /></span>
+                </button>
+                {canEditFlow && canReorderFlowStep(state, request, item.id) ? (
+                  <div className="doc-step-move">
+                    <button className="btn btn-small btn-ghost" type="button" aria-label={`Move ${item.label} up`} disabled={!canReorderFlowStep(state, request, steps[index - 1]?.id)} onClick={() => reorderRequestFlowStep(request.id, item.id, 'up')}>Up</button>
+                    <button className="btn btn-small btn-ghost" type="button" aria-label={`Move ${item.label} down`} disabled={!canReorderFlowStep(state, request, steps[index + 1]?.id)} onClick={() => reorderRequestFlowStep(request.id, item.id, 'down')}>Down</button>
+                  </div>
+                ) : null}
+              </div>
               {open ? <div className="doc-acc-body">{panel(item)}</div> : null}
             </section>
           )
         })}
         {canEditFlow ? (
-          <form
-            className="doc-flow-add"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (!stageName.trim()) return
-              addRequestFlowStep(request.id, stageName.trim())
+          <StageCreateForm
+            name={stageName}
+            description={stageDescription}
+            nameLabel="New stage name mobile"
+            onName={setStageName}
+            onDescription={setStageDescription}
+            onCreate={() => {
+              addRequestFlowStep(request.id, stageName.trim(), stageDescription.trim())
               setStageName('')
+              setStageDescription('')
             }}
-          >
-            <Field label="Add a stage">
-              <input value={stageName} onChange={(event) => setStageName(event.target.value)} placeholder="Name this stage" aria-label="New stage name mobile" />
-            </Field>
-            <button className="btn btn-small btn-ghost" type="submit">Add stage</button>
-          </form>
+          />
         ) : null}
       </div>
     </>
+  )
+}
+
+function StageCreateForm({ name, description, nameLabel, onName, onDescription, onCreate }) {
+  return (
+    <form
+      className="doc-flow-add"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (name.trim().length < 3 || description.trim().length < 3) return
+        onCreate()
+      }}
+    >
+      <Field label="Stage name">
+        <input value={name} onChange={(event) => onName(event.target.value)} placeholder="Name this stage" aria-label={nameLabel} />
+      </Field>
+      <Field label="Description">
+        <textarea value={description} onChange={(event) => onDescription(event.target.value)} placeholder="What this stage is for" aria-label={`${nameLabel} description`} rows={2} />
+      </Field>
+      <button className="btn btn-small btn-ghost" type="submit">Create stage</button>
+    </form>
   )
 }
 
@@ -434,13 +471,15 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
       <div className="card-head desk-only">
         <div>
           <h3>{step.label}</h3>
-          <p className="hint">{waiting ? `Uploads unlock after ${waiting} is fully approved.` : `Required before ${step.before}.`}</p>
+          <p className="hint">{waiting ? `Uploads unlock after ${waiting} is fully approved.` : (step.description || `Required before ${step.before}.`)}</p>
         </div>
         <div className="btn-row">
           <span className={`pill ${settled ? 'pill-good' : waiting ? 'pill-locked' : 'pill-wait'}`}>{settled ? 'Fully approved' : waiting ? 'Locked' : 'Awaiting approvals'}</span>
           {canRemove ? <button className="btn btn-small btn-ghost" type="button" onClick={onRemove}>Remove stage</button> : null}
         </div>
       </div>
+      {step.description ? <p className="hint">{step.description}</p> : null}
+      <p className="hint">The name and description of this stage are locked.</p>
       {canRemove ? (
         <div className="doc-flow-remove">
           <p className="hint">No approval or rejection on this stage yet.</p>

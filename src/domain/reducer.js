@@ -2,7 +2,7 @@ import { monthKey, uid } from '../lib/format.js'
 import { roleLabel } from './constants.js'
 import { hasPrivilege, privilegeOverrides } from './privileges.js'
 import { canDelegateStage } from './desk.js'
-import { approvalBlock, canApproveDocuments, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stepLock } from './documents.js'
+import { approvalBlock, canApproveDocuments, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stepLock } from './documents.js'
 import { createSeed } from './seed.js'
 import { PAYMENT_TERMS } from './filters.js'
 import {
@@ -99,13 +99,15 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
   )
 }
 
-function addRequestFlowStep(state, { requestId, label }) {
+function addRequestFlowStep(state, { requestId, label, description }) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
   if (!canEditDocumentFlow(user, request, state)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can change this flow.')
   const name = String(label || '').trim()
+  const about = String(description || '').trim()
   if (name.length < 3) return deny(state, 'Name the new stage.')
+  if (about.length < 3) return deny(state, 'Describe the new stage.')
   const flow = documentStepsFor(request)
   if (flow.some((step) => step.label.toLowerCase() === name.toLowerCase())) return deny(state, 'That stage is already on this flow.')
   let id = flowStepSlug(name)
@@ -114,7 +116,7 @@ function addRequestFlowStep(state, { requestId, label }) {
     id = `${flowStepSlug(name)}_${n}`
     n += 1
   }
-  const step = { id, label: name, before: 'the next action can proceed' }
+  const step = { id, label: name, description: about, before: about, locked: true }
   const next = addHistory(
     { ...request, documentFlow: [...flow, step] },
     user.id,
@@ -160,6 +162,38 @@ function removeRequestFlowStep(state, { requestId, stepId }) {
     audit(nextState, 'Document stage removed', 'request', request.id, `${request.number}: ${step.label}`),
     'good',
     `${step.label} removed from the document flow.`,
+  )
+}
+
+function reorderRequestFlowStep(state, { requestId, stepId, direction }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canEditDocumentFlow(user, request, state)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can change this flow.')
+  const flow = documentStepsFor(request)
+  const index = flow.findIndex((item) => item.id === stepId)
+  const step = flow[index]
+  if (!step) return deny(state, 'That stage is not on this flow.')
+  if (!canReorderFlowStep(state, request, stepId)) return deny(state, 'Only a locked stage can be reordered.')
+  const offset = direction === 'up' ? -1 : direction === 'down' ? 1 : 0
+  if (!offset) return deny(state, 'Choose whether to move the stage up or down.')
+  const target = index + offset
+  if (target < 0 || target >= flow.length || !canReorderFlowStep(state, request, flow[target].id)) {
+    return deny(state, 'That stage cannot move further.')
+  }
+  const nextFlow = [...flow]
+  nextFlow[index] = flow[target]
+  nextFlow[target] = step
+  const next = addHistory(
+    { ...request, documentFlow: nextFlow },
+    user.id,
+    'Document stage reordered',
+    `${step.label} moved ${direction}`,
+  )
+  return flash(
+    audit({ ...state, requests: mapById(state.requests, request.id, () => next) }, 'Document stage reordered', 'request', request.id, `${request.number}: ${step.label}`),
+    'good',
+    `${step.label} moved ${direction}.`,
   )
 }
 
@@ -578,7 +612,7 @@ function saveRequest(state, payload) {
         createdAt: existing.createdAt,
         approval: existing.approval,
         quoteApproval: existing.quoteApproval,
-        documentFlow: existing.documentFlow?.length ? existing.documentFlow : defaultDocumentFlow(),
+        documentFlow: documentStepsFor(existing),
         history: existing.history,
       },
       user.id,
@@ -2035,6 +2069,8 @@ export function reducer(state, action) {
       return addRequestFlowStep(state, action)
     case 'remove-request-flow-step':
       return removeRequestFlowStep(state, action)
+    case 'reorder-request-flow-step':
+      return reorderRequestFlowStep(state, action)
     case 'approve-document':
       return approveDocument(state, action)
     case 'reject-document':

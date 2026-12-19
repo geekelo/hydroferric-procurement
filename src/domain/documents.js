@@ -2,12 +2,18 @@ import { hasPrivilege } from './privileges.js'
 import { usersForLevel } from './workflow.js'
 
 export const DEFAULT_DOCUMENT_STEPS = [
-  { id: 'request', label: 'Request initiating documents', before: 'the request can be approved' },
-  { id: 'quotation', label: 'Approved quotation', before: 'the quotation can be approved' },
-  { id: 'vendor_invoice', label: "Vendor's invoice", before: 'the invoice can be accepted' },
-  { id: 'po_waybill', label: 'Purchase order or waybill', before: 'delivery can be approved' },
-  { id: 'mobilization', label: 'Mobilisation invoice', before: 'payment can be authorised' },
+  {
+    id: 'request',
+    label: 'Request initiating documents',
+    description: 'Documents that start this request.',
+    before: 'the request can be approved',
+    locked: true,
+  },
 ]
+
+// Older workspaces stored these on every request. Each request now keeps stage 1
+// and any stages added for that request.
+const LEGACY_SHARED_STAGE_IDS = new Set(['quotation', 'vendor_invoice', 'po_waybill', 'mobilization'])
 
 // Kept for older call sites; prefer documentStepsFor(request).
 export const DOCUMENT_STEPS = DEFAULT_DOCUMENT_STEPS
@@ -16,18 +22,41 @@ export function defaultDocumentFlow() {
   return DEFAULT_DOCUMENT_STEPS.map((step) => ({ ...step }))
 }
 
+export function normalizeDocumentStep(step) {
+  const id = String(step?.id || '').trim()
+  const label = String(step?.label || '').trim()
+  const before = String(step?.before || 'the next action can proceed').trim()
+  const storedDescription = String(step?.description || '').trim()
+  const description = storedDescription && !(id === 'request' && storedDescription === 'the request can be approved')
+    ? storedDescription
+    : (id === 'request' ? 'Documents that start this request.' : before)
+  return { id, label, description, before, locked: true }
+}
+
 export function documentStepsFor(request) {
   const steps = request?.documentFlow
-  if (Array.isArray(steps) && steps.length) {
-    return steps
-      .map((step) => ({
-        id: String(step.id || '').trim(),
-        label: String(step.label || '').trim(),
-        before: String(step.before || 'the next action can proceed').trim(),
-      }))
-      .filter((step) => step.id && step.label)
+  const source = Array.isArray(steps) && steps.length ? steps : defaultDocumentFlow()
+  const flow = source
+    .map((step) => normalizeDocumentStep(step))
+    .filter((step) => step.id && step.label && !LEGACY_SHARED_STAGE_IDS.has(step.id))
+  if (!flow.some((step) => step.id === 'request')) {
+    return [...defaultDocumentFlow(), ...flow]
   }
-  return defaultDocumentFlow()
+  return flow.length ? flow : defaultDocumentFlow()
+}
+
+export function openFlowStepId(state, request) {
+  const steps = documentStepsFor(request)
+  const files = documentsForRequest(state, request)
+  return steps.find((step) => !categorySettled(files.filter((file) => file.category === step.id)))?.id || ''
+}
+
+export function canReorderFlowStep(state, request, stepId) {
+  const steps = documentStepsFor(request)
+  const index = steps.findIndex((step) => step.id === stepId)
+  const openId = openFlowStepId(state, request)
+  const openIndex = steps.findIndex((step) => step.id === openId)
+  return index > openIndex && openIndex >= 0
 }
 
 export function flowStepSlug(label) {
@@ -273,6 +302,7 @@ export function approvalBlock(state, request, throughStepId) {
 }
 
 export function mobilizationCloseBlock(state, request) {
+  if (!documentStepsFor(request).some((step) => step.id === 'mobilization')) return ''
   const paid = documentsForRequest(state, request).filter((file) => file.category === 'mobilization' && file.status === 'approved' && file.paymentStatus === 'paid')
   if (paid.some((file) => !file.receiptName)) return 'Upload a receipt beside each mobilisation invoice that is marked paid.'
   if (!paid.length) return 'Mark a mobilisation invoice paid and upload its receipt before this requisition can be closed.'
