@@ -73,10 +73,13 @@ export function RequestDetail({ id }) {
           <p className="lead">{request.justification}</p>
         </div>
         <div className="head-actions">
-          <span className={`rq-status tone-${statusMeta(REQUEST_STATUS, request.status).tone}`}>
-            {['approved', 'closed', 'po_issued'].includes(request.status) ? <Icon name="check" size={16} /> : null}
-            {statusMeta(REQUEST_STATUS, request.status).label}
-          </span>
+          <div className="rq-mark">
+            <small>Request status</small>
+            <span className={`rq-status tone-${statusMeta(REQUEST_STATUS, request.status).tone}`}>
+              {['approved', 'closed', 'po_issued'].includes(request.status) ? <Icon name="check" size={16} /> : null}
+              {statusMeta(REQUEST_STATUS, request.status).label}
+            </span>
+          </div>
           {['draft', 'returned'].includes(request.status) && (user.id === request.requesterId || user.role === 'admin') ? (
             <a className="btn btn-primary" href={`#/requests/${request.id}/edit`}>Edit</a>
           ) : null}
@@ -86,89 +89,120 @@ export function RequestDetail({ id }) {
       <article className="card rq-card rq-progress">
         <Progress steps={steps} />
       </article>
-      <section className="rq-grid">
-        <div className="stack">
-          <article className="card rq-card">
-            <h2 className="rq-h2"><Icon name="file" size={20} /> Requisition Details</h2>
-            <div className="rq-facts">
-              <div>
-                <RqFact icon="po" label="Number">{request.number}</RqFact>
-                <RqFact icon="layers" label="Department">{request.department}</RqFact>
-                <RqFact icon="flag" label="Urgency"><span className={`badge tone-${urgencyTone}`}>{urgency?.label || request.urgency}</span></RqFact>
-              </div>
-              <div>
-                <RqFact icon="admin" label="Requester">{personName(state, request.requesterId)}</RqFact>
-                <RqFact icon="project" label="Project"><a href={`#/projects/${project?.id}`}>{project?.name}</a></RqFact>
-                <RqFact icon="invoice" label="Estimate">{money(requestTotal(request))}</RqFact>
-              </div>
-            </div>
-            <div className="rq-items">
-              <table className="table">
-                <thead><tr><th>Description</th><th>Qty</th><th className="num">Estimate</th></tr></thead>
-                <tbody>
-                  {request.items.map((item) => (
-                    <tr key={item.id}>
-                      <td data-label="Description">{item.description}</td>
-                      <td data-label="Qty">{item.qty} {item.unit}</td>
-                      <td className="num" data-label="Estimate"><strong>{money(item.qty * item.unitCost)}</strong></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {request.attachments?.length ? (
-              <div className="chips">
-                {request.attachments.map((file) => <span key={file.id} className="chip rq-file"><Icon name="clip" size={16} />{file.name} · {fileSize(file.size)}</span>)}
-              </div>
-            ) : null}
-            {related.length ? (
-              <div className="rq-related">
-                <small>Related Records</small>
-                <Chain links={related} />
-              </div>
-            ) : null}
-          </article>
-          {level ? <RequestDecision request={request} level={level} user={user} state={state} store={store} /> : null}
-          {request.status === 'returned' ? <Notice tone="warn">Returned. Edit the request and resubmit so the approval chain can start again.</Notice> : null}
-          {request.status === 'approved' && canSource ? <Notice>Approved. Collect at least two supplier quotations, then recommend one.</Notice> : null}
-          <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={quoteLevel} />
-          {canClose ? (
-            <article className="card rq-card">
-              <h2 className="rq-h2">Close-out</h2>
-              <p className="hint">Close the request once the invoice is paid and any required verification is approved.</p>
-              <button className="btn btn-primary" type="button" onClick={() => store.closeRequest(request.id)}>Close request</button>
-            </article>
-          ) : null}
+      <article className="card rq-card">
+        <h2 className="rq-h2"><Icon name="file" size={20} /> Requisition Details</h2>
+        <div className="rq-facts">
+          <div>
+            <RqFact icon="po" label="Number">{request.number}</RqFact>
+            <RqFact icon="layers" label="Department">{request.department}</RqFact>
+            <RqFact icon="flag" label="Urgency"><span className={`badge tone-${urgencyTone}`}>{urgency?.label || request.urgency}</span></RqFact>
+          </div>
+          <div>
+            <RqFact icon="admin" label="Requester">{personName(state, request.requesterId)}</RqFact>
+            <RqFact icon="project" label="Project"><a href={`#/projects/${project?.id}`}>{project?.name}</a></RqFact>
+            <RqFact icon="invoice" label="Estimate">{money(requestTotal(request))}</RqFact>
+          </div>
         </div>
-        <div className="stack">
-          <article className="card rq-card">
-            <h2 className="rq-h2"><Icon name="admin" size={20} /> Approval Trail</h2>
-            <LevelList state={state} request={request} chain="approval" levels={request.approval?.levels} />
-            {request.quoteApproval ? (
-              <>
-                <h3>Quotation Approval</h3>
-                <LevelList state={state} request={request} chain="quoteApproval" levels={request.quoteApproval.levels} />
-              </>
-            ) : null}
-          </article>
-          <article className="card rq-card rq-history">
-            <h2 className="rq-h2"><Icon name="audit" size={20} /> History</h2>
-            <Timeline items={[...request.history].reverse().map((item) => ({
-              id: item.id,
-              action: item.action,
-              meta: `${personName(state, item.actorId)} · ${formatWhen(item.at)}`,
-              comment: item.comment,
-            }))} />
-            <CommentBox requestId={request.id} />
-          </article>
+        <div className="rq-items">
+          <table className="table">
+            <thead><tr><th>Description</th><th>Qty</th><th className="num">Estimate</th></tr></thead>
+            <tbody>
+              {request.items.map((item) => (
+                <tr key={item.id}>
+                  <td data-label="Description">{item.description}</td>
+                  <td data-label="Qty">{item.qty} {item.unit}</td>
+                  <td className="num" data-label="Estimate"><strong>{money(item.qty * item.unitCost)}</strong></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      </section>
+        {request.attachments?.length ? (
+          <div className="chips">
+            {request.attachments.map((file) => <span key={file.id} className="chip rq-file"><Icon name="clip" size={16} />{file.name} · {fileSize(file.size)}</span>)}
+          </div>
+        ) : null}
+        {related.length ? (
+          <div className="rq-related">
+            <small>Related Records</small>
+            <Chain links={related} />
+          </div>
+        ) : null}
+        <ApprovalTrail state={state} request={request} />
+      </article>
+      {level ? <RequestDecision request={request} level={level} user={user} state={state} store={store} /> : null}
+      {request.status === 'returned' ? <Notice tone="warn">Returned. Edit the request and resubmit so the approval chain can start again.</Notice> : null}
+      {request.status === 'approved' && canSource ? <Notice>Approved. Collect at least two supplier quotations, then recommend one.</Notice> : null}
+      <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={quoteLevel} />
+      {canClose ? (
+        <article className="card rq-card">
+          <h2 className="rq-h2">Close-out</h2>
+          <p className="hint">Close the request once the invoice is paid and any required verification is approved.</p>
+          <button className="btn btn-primary" type="button" onClick={() => store.closeRequest(request.id)}>Close request</button>
+        </article>
+      ) : null}
       <article className="card rq-card">
         <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow</h2>
         <DocumentWorkflow request={request} allowed={canFileOnProject(user, project)} />
       </article>
-      <RequestComments request={request} />
+      <section className="rq-pair">
+        <article className="card rq-card rq-history">
+          <h2 className="rq-h2"><Icon name="audit" size={20} /> History</h2>
+          <Timeline items={[...request.history].reverse().map((item) => ({
+            id: item.id,
+            action: item.action,
+            meta: `${personName(state, item.actorId)} · ${formatWhen(item.at)}`,
+            comment: item.comment,
+          }))} />
+          <CommentBox requestId={request.id} />
+        </article>
+        <RequestComments request={request} />
+      </section>
     </div>
+  )
+}
+
+function trailEmptyLabel(request) {
+  if (request.status === 'draft') return 'This request has not been submitted for approval.'
+  if (request.status === 'returned') return 'This request was returned. Edit and resubmit to start the approval trail again.'
+  return 'No approval trail yet.'
+}
+
+function trailSummary(request) {
+  const levels = [...(request.approval?.levels || []), ...(request.quoteApproval?.levels || [])]
+  if (!levels.length) {
+    if (request.status === 'draft') return { label: 'Not submitted', tone: 'neutral' }
+    if (request.status === 'returned') return { label: 'Returned', tone: 'warn' }
+    return { label: 'Not in approval', tone: 'neutral' }
+  }
+  const rejected = levels.find((level) => level.status === 'rejected')
+  if (rejected) return { label: 'Rejected', tone: 'bad' }
+  const returned = levels.find((level) => level.status === 'returned')
+  if (returned) return { label: 'Returned', tone: 'warn' }
+  const pending = levels.find((level) => level.status === 'pending')
+  if (pending) return { label: `Waiting for ${roleLabel(pending.role)}`, tone: 'info' }
+  if (levels.every((level) => level.status === 'approved')) return { label: 'Approved', tone: 'good' }
+  return { label: 'In approval', tone: 'info' }
+}
+
+function ApprovalTrail({ state, request }) {
+  const summary = trailSummary(request)
+  return (
+    <section className="rq-trail" aria-label="Approval trail">
+      <div className="rq-mark">
+        <small>Approval trail</small>
+        <span className={`rq-status tone-${summary.tone}`}>{summary.label}</span>
+      </div>
+      <LevelList state={state} request={request} chain="approval" levels={request.approval?.levels} emptyLabel={trailEmptyLabel(request)} />
+      {request.quoteApproval ? (
+        <>
+          <div className="rq-mark">
+            <small>Quotation approval</small>
+          </div>
+          <LevelList state={state} request={request} chain="quoteApproval" levels={request.quoteApproval.levels} />
+        </>
+      ) : null}
+    </section>
   )
 }
 
@@ -208,11 +242,11 @@ const LEVEL_STATUS = {
   returned: { label: 'Returned', tone: 'warn' },
 }
 
-function LevelList({ state, request, chain, levels }) {
+function LevelList({ state, request, chain, levels, emptyLabel = 'Not in approval.' }) {
   const store = useStore()
   const user = currentUser(state)
   const canDelegate = canDelegateStage(user, request)
-  if (!levels?.length) return <p className="hint">Not in approval.</p>
+  if (!levels?.length) return <p className="hint">{emptyLabel}</p>
   return (
     <ol className="trail">
       {levels.map((level, index) => {
