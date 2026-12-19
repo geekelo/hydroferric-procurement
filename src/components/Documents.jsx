@@ -766,6 +766,7 @@ function CommentThread({ state, request, file }) {
             aria-expanded={open}
             onClick={() => setOpen((value) => !value)}
           >
+            <Icon name={open ? 'chevronup' : 'chevron'} size={15} />
             {open ? 'Hide earlier comments' : `Show ${earlier.length} earlier ${earlier.length === 1 ? 'comment' : 'comments'}`}
           </button>
         ) : null}

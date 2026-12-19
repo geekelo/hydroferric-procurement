@@ -367,8 +367,9 @@ p { margin: 0; }
 .doc-file-comments { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .doc-comment-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .doc-comment-count { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.82rem; font-weight: 700; }
-.doc-comment-toggle { border: 0; background: transparent; color: var(--purple); font: inherit; font-size: 0.82rem; font-weight: 700; padding: 4px 0; cursor: pointer; }
+.doc-comment-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--purple); font: inherit; font-size: 0.82rem; font-weight: 700; padding: 4px 0; cursor: pointer; }
 .doc-comment-toggle:hover { text-decoration: underline; }
+.doc-comment-toggle .ico { flex: none; }
 .comment-list { display: flex; flex-direction: column; gap: 10px; }
 .comment { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: start; background: white; border: 1px solid var(--line); border-left: 3px solid #d12323; border-radius: 12px; padding: 12px 14px; }
 .comment.resolved { background: #f4f8fb; border-left-color: #2a5c8c; }
