@@ -31,7 +31,9 @@ export function RequestDetail({ id }) {
   const user = currentUser(state)
   const request = state.requests.find((item) => item.id === id)
   if (!request) return <Empty title="Request not found" />
-  if (user.role === 'requester' && request.requesterId !== user.id && request.department !== user.department) {
+  const assignedHere = [...(request.approval?.levels || []), ...(request.quoteApproval?.levels || [])].some((item) => item.designatedUserId === user.id)
+    || (request.documentFlow || []).some((step) => step.approverId === user.id)
+  if (user.role === 'requester' && request.requesterId !== user.id && request.department !== user.department && !assignedHere) {
     return <Empty title="This request is not on your desk" />
   }
 
@@ -252,7 +254,7 @@ function LevelList({ state, request, chain, levels, emptyLabel = 'Not in approva
       {levels.map((level, index) => {
         const who = level.actorId || level.designatedUserId
         const open = ['pending', 'waiting'].includes(level.status)
-        const candidates = candidatesForLevel(state, level, request)
+        const candidates = candidatesForLevel(state, level, request, user)
         return (
           <li key={`${level.role}-${index}`}>
             <i className={`trail-dot ${level.status}`} aria-hidden="true" />
@@ -271,8 +273,8 @@ function LevelList({ state, request, chain, levels, emptyLabel = 'Not in approva
                     value={level.designatedUserId || ''}
                     onChange={(event) => store.designateStage({ requestId: request.id, chain, index, designatedUserId: event.target.value })}
                   >
-                    <option value="">Any {roleLabel(level.role).toLowerCase()}</option>
-                    {candidates.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+                    <option value="">Anyone for this stage</option>
+                    {candidates.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.department}</option>)}
                   </select>
                 </label>
               ) : null}

@@ -1,5 +1,6 @@
-import { hasPrivilege } from './privileges.js'
-import { usersForLevel } from './workflow.js'
+import { canDelegateStage } from './desk.js'
+import { hasPrivilege, hasReviewerPrivileges } from './privileges.js'
+import { approvalCandidates, usersForLevel } from './workflow.js'
 
 export const DEFAULT_DOCUMENT_STEPS = [
   {
@@ -30,7 +31,20 @@ export function normalizeDocumentStep(step) {
   const description = storedDescription && !(id === 'request' && storedDescription === 'the request can be approved')
     ? storedDescription
     : (id === 'request' ? 'Documents that start this request.' : before)
-  return { id, label, description, before, locked: true }
+  const approverId = String(step?.approverId || '').trim() || null
+  const decision = ['approved', 'rejected'].includes(step?.decision) ? step.decision : null
+  return {
+    id,
+    label,
+    description,
+    before,
+    locked: true,
+    approverId,
+    decision,
+    decidedBy: step?.decidedBy || null,
+    decidedAt: step?.decidedAt || null,
+    decisionNote: String(step?.decisionNote || '').trim(),
+  }
 }
 
 export function documentStepsFor(request) {
@@ -48,7 +62,7 @@ export function documentStepsFor(request) {
 export function openFlowStepId(state, request) {
   const steps = documentStepsFor(request)
   const files = documentsForRequest(state, request)
-  return steps.find((step) => !categorySettled(files.filter((file) => file.category === step.id)))?.id || ''
+  return steps.find((step) => !stageSettled(request, step.id, files.filter((file) => file.category === step.id)))?.id || ''
 }
 
 export function canReorderFlowStep(state, request, stepId) {
@@ -91,6 +105,28 @@ export function canApproveDocuments(user) {
   return Boolean(user && hasPrivilege(user, 'act_approve_documents') && APPROVE_ROLES.includes(user.role))
 }
 
+export function canAssignDocumentApprover(user, request, state) {
+  if (!user || !request || user.active === false) return false
+  return canEditDocumentFlow(user, request, state) || canDelegateStage(user, request) || canApproveDocuments(user) || hasReviewerPrivileges(user)
+}
+
+export function documentApprovalCandidates(state, request, actor = null) {
+  return approvalCandidates(state, { request, actor, excludeRequester: false })
+}
+
+export function assignedDocumentApproverId(request, stepId) {
+  const step = documentStepsFor(request).find((item) => item.id === stepId)
+  return step?.approverId || null
+}
+
+export function canApproveAssignedDocument(state, user, request, stepId) {
+  if (!user || user.active === false) return false
+  if (!request) return canApproveDocuments(user)
+  const approverId = assignedDocumentApproverId(request, stepId)
+  if (approverId) return user.id === approverId
+  return canApproveDocuments(user)
+}
+
 export function canFileOnProject(user, project) {
   if (!canFileDocuments(user) || !project) return false
   if (user.role === 'requester') return project.department === user.department || project.ownerId === user.id
@@ -110,6 +146,7 @@ export function canCommentOnRequest(user, state, request) {
   if (user.role === 'requester' && (request.requesterId === user.id || request.department === user.department)) return true
   const levels = [...(request.approval?.levels || []), ...(request.quoteApproval?.levels || [])]
   if (levels.some((level) => usersForLevel(state, level).includes(user.id))) return true
+  if (documentStepsFor(request).some((step) => step.approverId === user.id)) return true
   return state.verifications.some((item) => item.requestId === request.id && item.assigneeId === user.id)
 }
 
@@ -277,13 +314,37 @@ export function categorySettled(files) {
   return files.length > 0 && files.every((file) => file.status === 'approved')
 }
 
+export function reviewableDocuments(files) {
+  return files.filter((file) => file.stored)
+}
+
+export function documentsDecided(files) {
+  const rows = reviewableDocuments(files)
+  return rows.length > 0 && rows.every((file) => ['approved', 'rejected'].includes(file.status))
+}
+
+export function documentsAccepted(files) {
+  const rows = reviewableDocuments(files)
+  return rows.length > 0 && rows.every((file) => file.status === 'approved')
+}
+
+const PAST_DOCUMENT_GATE = new Set(['approved', 'sourcing', 'recommended', 'po_issued', 'closed'])
+
+export function stageSettled(request, stepId, files) {
+  const step = documentStepsFor(request).find((item) => item.id === stepId)
+  if (step?.decision === 'approved') return true
+  if (step?.decision === 'rejected') return false
+  // Older records finished a stage by approving every document.
+  return Boolean(request && PAST_DOCUMENT_GATE.has(request.status) && categorySettled(files))
+}
+
 export function stepLock(state, request, stepId) {
   const steps = documentStepsFor(request)
   const index = steps.findIndex((step) => step.id === stepId)
   if (index <= 0 || !request) return ''
   const previous = steps[index - 1]
   const files = documentsForRequest(state, request).filter((file) => file.category === previous.id)
-  if (categorySettled(files)) return ''
+  if (stageSettled(request, previous.id, files)) return ''
   return previous.label
 }
 
@@ -292,7 +353,7 @@ export function missingSteps(state, request, throughStepId) {
   const end = steps.findIndex((step) => step.id === throughStepId)
   if (end < 0 || !request) return []
   const files = documentsForRequest(state, request)
-  return steps.slice(0, end + 1).filter((step) => !files.some((file) => file.category === step.id && file.status === 'approved'))
+  return steps.slice(0, end + 1).filter((step) => !stageSettled(request, step.id, files.filter((file) => file.category === step.id)))
 }
 
 export function approvalBlock(state, request, throughStepId) {

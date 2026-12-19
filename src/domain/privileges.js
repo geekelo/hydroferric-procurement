@@ -19,7 +19,7 @@ export const PRIVILEGES = [
   { id: 'act_source', group: 'act', label: 'Source Quotations', hint: 'Record offers and recommend a supplier.' },
   { id: 'act_issue_po', group: 'act', label: 'Issue Purchase Orders', hint: 'Generate and revise purchase orders.' },
   { id: 'act_file_documents', group: 'act', label: 'File Documents', hint: 'Upload into the document flow.' },
-  { id: 'act_approve_documents', group: 'act', label: 'Review Documents', hint: 'Approve or reject filed documents and stages.' },
+  { id: 'act_approve_documents', group: 'act', label: 'Review Documents', hint: 'Accept or reject filed documents, then approve or disapprove the stage.' },
   { id: 'act_edit_document_flow', group: 'act', label: 'Edit Document Flow', hint: 'Add or remove stages on a request.' },
   { id: 'act_designate_stage', group: 'act', label: 'Designate Approvers', hint: 'Name who decides each approval stage.' },
   { id: 'act_manage_suppliers', group: 'act', label: 'Manage Suppliers', hint: 'Add and edit supplier profiles.' },
@@ -124,6 +124,13 @@ export function effectivePrivileges(user) {
 export function hasPrivilege(user, key) {
   if (!user || user.active === false) return false
   return Boolean(effectivePrivileges(user)[key])
+}
+
+export function hasReviewerPrivileges(user) {
+  if (!user || user.active === false) return false
+  return user.role === 'reviewer'
+    || hasPrivilege(user, 'act_approve_documents')
+    || hasPrivilege(user, 'act_decide_approvals')
 }
 
 export function privilegeOverrides(role, effective) {

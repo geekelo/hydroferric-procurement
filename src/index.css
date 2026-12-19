@@ -287,6 +287,8 @@ p { margin: 0; }
 .req-comments b { color: #d12323; font-weight: 700; }
 .rq-delegate { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 0.86rem; }
 .rq-delegate select { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; background: white; color: var(--ink); min-width: 180px; }
+.doc-assign { display: flex; flex-direction: column; gap: 4px; }
+.doc-assign .hint { margin: 0; }
 .req-status { font-size: 0.82rem; }
 .modal-head h2 { min-width: 0; overflow-wrap: anywhere; }
 .cost-color .stat { gap: 2px; }

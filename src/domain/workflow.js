@@ -1,5 +1,5 @@
 import { uid } from '../lib/format.js'
-import { hasPrivilege } from './privileges.js'
+import { hasPrivilege, hasReviewerPrivileges } from './privileges.js'
 
 export const OPEN_INVOICE = new Set(['rejected', 'duplicate'])
 
@@ -64,13 +64,13 @@ export function pendingLevel(levels = []) {
 
 export function userMayDecide(state, user, level, request = null) {
   if (!user || !level || level.status !== 'pending' || user.active === false) return false
-  // Privilege toggle can remove decision rights even when the role would allow them.
-  if (!hasPrivilege(user, 'act_decide_approvals')) return false
   // The person who raised a request cannot decide it at any approval stage.
   if (request?.requesterId && user.id === request.requesterId) return false
-  if (user.role === 'admin') return true
-  // An HOD may have named the officer for this stage. Only that person decides.
+  // An assigned officer decides this stage even when their department role has no reviewer privileges.
   if (level.designatedUserId) return user.id === level.designatedUserId
+  // Privilege toggle can remove decision rights even when the role would allow them.
+  if (!hasPrivilege(user, 'act_decide_approvals')) return false
+  if (user.role === 'admin') return true
   return user.role === level.role
 }
 
@@ -79,12 +79,18 @@ export function alreadyActed(levels, user) {
   return levels.some((level) => level.actorId === user.id && level.status !== 'pending' && level.status !== 'waiting')
 }
 
-export function candidatesForLevel(state, level, request = null) {
-  if (!level) return []
-  return state.users
-    .filter((item) => item.active !== false && item.role === level.role)
-    .filter((item) => !request?.requesterId || item.id !== request.requesterId)
+export function approvalCandidates(state, { request = null, actor = null, excludeRequester = true } = {}) {
+  const hideSelf = Boolean(actor && hasReviewerPrivileges(actor))
+  return (state.users || [])
+    .filter((item) => item.active !== false)
+    .filter((item) => !excludeRequester || !request?.requesterId || item.id !== request.requesterId)
+    .filter((item) => !hideSelf || item.id !== actor.id)
     .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export function candidatesForLevel(state, level, request = null, actor = null) {
+  if (!level) return []
+  return approvalCandidates(state, { request, actor, excludeRequester: true })
 }
 
 export function applyDecision(levels, user, decision, comment) {

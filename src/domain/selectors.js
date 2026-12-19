@@ -49,10 +49,20 @@ export function requestById(state, id) {
   return state.requests.find((request) => request.id === id) || null
 }
 
+function requestAssignedTo(request, userId) {
+  const levels = [...(request.approval?.levels || []), ...(request.quoteApproval?.levels || [])]
+  if (levels.some((level) => level.designatedUserId === userId || level.actorId === userId)) return true
+  return (request.documentFlow || []).some((step) => step.approverId === userId)
+}
+
 export function visibleRequests(state, user) {
   if (!user) return []
   if (user.role === 'requester') {
-    return state.requests.filter((request) => request.department === user.department || request.requesterId === user.id)
+    return state.requests.filter((request) => (
+      request.department === user.department
+      || request.requesterId === user.id
+      || requestAssignedTo(request, user.id)
+    ))
   }
   return state.requests
 }

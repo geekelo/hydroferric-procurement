@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { REQUEST_STATUS, URGENCIES, statusMeta } from '../domain/constants.js'
-import { canApproveDocuments, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, categorySettled, commentsForRequest, documentStepsFor, documentsForRequest, flowStepReviewed, missingSteps, stepLock } from '../domain/documents.js'
+import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsAccepted, documentsDecided, documentsForRequest, flowStepReviewed, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
 import { currentUser, personName, requestFigures } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { requestTotal } from '../domain/workflow.js'
@@ -260,7 +260,7 @@ function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
 
 // Full document flow: visible to everyone who can open the request. Uploads stay with non-approval roles.
 export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
-  const { state, addProjectDocument, addRequestFlowStep, removeRequestFlowStep, reorderRequestFlowStep, approveDocument, rejectDocument, approveFlowStep, rejectFlowStep, deleteDocument, setMobilizationPayment, addMobilizationReceipt } = useStore()
+  const { state, addProjectDocument, addRequestFlowStep, removeRequestFlowStep, reorderRequestFlowStep, assignDocumentApprover, approveDocument, rejectDocument, approveFlowStep, rejectFlowStep, deleteDocument, setMobilizationPayment, addMobilizationReceipt } = useStore()
   const user = currentUser(state)
   const project = state.projects.find((item) => item.id === request.projectId)
   const canUpload = allowed || canFileOnProject(user, project)
@@ -277,9 +277,10 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
   }))
   const steps = documentStepsFor(request)
   const files = documentsForRequest(state, request)
-  const firstOpen = steps.find((step) => !categorySettled(files.filter((file) => file.category === step.id)))
+  const firstOpen = steps.find((step) => !stageSettled(request, step.id, files.filter((file) => file.category === step.id)))
   const [selected, setSelected] = useState(firstOpen?.id || steps[0]?.id || '')
-  const canApprove = canApproveDocuments(user)
+  const canAssign = canAssignDocumentApprover(user, request, state)
+  const approvalChoices = documentApprovalCandidates(state, request, user)
   const canMarkPaid = canMarkMobilizationPaid(user, project)
   const activeId = steps.some((item) => item.id === selected) ? selected : (firstOpen?.id || steps[0]?.id || '')
   const step = steps.find((item) => item.id === activeId) || steps[0]
@@ -291,7 +292,10 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
       rows={files.filter((file) => file.category === item.id)}
       waiting={stepLock(state, request, item.id)}
       allowed={canUpload}
-      canApprove={canApprove}
+      canApprove={canApproveAssignedDocument(state, user, request, item.id)}
+      canAssign={canAssign && !stepLock(state, request, item.id)}
+      approvalChoices={approvalChoices}
+      onAssign={(approverId) => assignDocumentApprover(request.id, item.id, approverId)}
       canMarkPaid={canMarkPaid}
       canRemove={canEditFlow && !flowStepReviewed(state, request, item.id) && steps.length > 1}
       onRemove={() => {
@@ -321,12 +325,13 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
         <aside className="stack">
           <div>
             <h3 className="doc-work-title">Document Workflow</h3>
-            <p className="hint">This request starts with initiating documents. Add a stage with its name and description. After it is created, the stage is locked. Locked stages can be reordered. When the open stage is approved, the next stage opens.</p>
+            <p className="hint">This request starts with initiating documents. Add a stage with its name and description. After it is created, the stage is locked. Locked stages can be reordered. Accept or reject each document, then approve or disapprove the stage. When the open stage is approved, the next stage opens.</p>
           </div>
           {steps.map((item, index) => {
             const locked = stepLock(state, request, item.id)
             const itemRows = files.filter((file) => file.category === item.id)
-            const ready = categorySettled(itemRows)
+            const ready = stageSettled(request, item.id, itemRows)
+            const status = stageStatus(item, itemRows, locked, ready)
             const canReorder = canEditFlow && canReorderFlowStep(state, request, item.id)
             return (
               <div key={item.id} className={`doc-step-row ${item.id === step.id ? 'on' : ''}`}>
@@ -335,7 +340,7 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
                   <span>
                     <strong>{item.label}</strong>
                     {item.description ? <em>{item.description}</em> : null}
-                    <span className={`pill ${locked ? 'pill-locked' : ready ? 'pill-good' : itemRows.length ? 'pill-wait' : 'pill-open'}`}>{locked ? 'Locked' : ready ? 'Fully approved' : itemRows.length ? 'Awaiting approvals' : 'Ready for upload'}</span>
+                    <span className={`pill ${status.tone}`}>{status.label}</span>
                   </span>
                 </button>
                 {canReorder ? (
@@ -370,7 +375,8 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
         {steps.map((item, index) => {
           const locked = stepLock(state, request, item.id)
           const itemRows = files.filter((file) => file.category === item.id)
-          const ready = categorySettled(itemRows)
+          const ready = stageSettled(request, item.id, itemRows)
+          const status = stageStatus(item, itemRows, locked, ready)
           const open = item.id === step.id
           return (
             <section key={item.id} className={`doc-acc ${open ? 'on' : ''} ${ready ? 'ready' : ''} ${locked ? 'locked' : ''}`}>
@@ -380,9 +386,9 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
                   <span>
                     <strong>{item.label}</strong>
                     {item.description ? <em>{item.description}</em> : null}
-                    <span>{categorySummary(itemRows, locked, ready)}</span>
+                    <span>{categorySummary(itemRows, locked, ready, item)}</span>
                   </span>
-                  {!locked && !ready && itemRows.length ? <span className="pill pill-wait">In approval</span> : null}
+                  {!locked && !ready && itemRows.length ? <span className={`pill ${status.tone}`}>{status.label}</span> : null}
                   <span className="doc-chevron"><Icon name="chevron" size={16} /></span>
                 </button>
                 {canEditFlow && canReorderFlowStep(state, request, item.id) ? (
@@ -436,11 +442,22 @@ function StageCreateForm({ name, description, nameLabel, onName, onDescription, 
   )
 }
 
-function categorySummary(rows, locked, ready) {
+function stageStatus(step, rows, locked, ready) {
+  if (locked) return { label: 'Locked', tone: 'pill-locked' }
+  if (ready) return { label: 'Approved', tone: 'pill-good' }
+  if (step.decision === 'rejected') return { label: 'Disapproved', tone: 'pill-bad' }
+  if (documentsDecided(rows)) return { label: 'Awaiting stage decision', tone: 'pill-wait' }
+  if (rows.length) return { label: 'Awaiting document review', tone: 'pill-wait' }
+  return { label: 'Ready for upload', tone: 'pill-open' }
+}
+
+function categorySummary(rows, locked, ready, step) {
   const count = `${rows.length} ${rows.length === 1 ? 'document' : 'documents'}`
-  if (locked) return `Locked · Opens after ${locked} is fully approved`
+  if (locked) return `Locked · Opens after ${locked} is approved`
   if (ready) return `${count} · Approved`
-  if (rows.length) return `${count} · Awaiting approval`
+  if (step?.decision === 'rejected') return `${count} · Disapproved`
+  if (documentsDecided(rows)) return `${count} · Awaiting stage decision`
+  if (rows.length) return `${count} · Awaiting document review`
   return 'Ready for upload'
 }
 
@@ -459,11 +476,16 @@ function RequestProgress({ status }) {
   )
 }
 
-function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprove, canMarkPaid, canRemove = false, onRemove, onFile, onApprove, onReject, onApproveStage, onRejectStage, onDelete, onPayment, onReceipt }) {
-  const settled = categorySettled(rows)
-  const commentCount = rows.reduce((sum, file) => sum + (file.comments || []).length, 0)
+function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprove, canAssign = false, approvalChoices = [], onAssign, canMarkPaid, canRemove = false, onRemove, onFile, onApprove, onReject, onApproveStage, onRejectStage, onDelete, onPayment, onReceipt }) {
+  const settled = stageSettled(request, step.id, rows)
+  const decided = documentsDecided(rows)
+  const accepted = documentsAccepted(rows)
   const pending = rows.filter((file) => file.stored && file.status === 'pending')
-  const canReviewStage = canApprove && !waiting && pending.length > 0
+  const status = stageStatus(step, rows, waiting, settled)
+  const commentCount = rows.reduce((sum, file) => sum + (file.comments || []).length, 0)
+  const canReviewDocuments = canApprove && !waiting && step.decision !== 'approved'
+  const canDecideStage = canApprove && !waiting && decided && step.decision !== 'approved'
+  const assignedName = step.approverId ? personName(state, step.approverId) : ''
   const [rejectingStage, setRejectingStage] = useState(false)
   const [stageReason, setStageReason] = useState('')
   const stageDescription = step.description || (step.before ? `Required before ${step.before}.` : '')
@@ -476,7 +498,7 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           {stageDescription ? <p className="doc-stage-desc">{stageDescription}</p> : null}
         </div>
         <div className="btn-row desk-only">
-          <span className={`pill ${settled ? 'pill-good' : waiting ? 'pill-locked' : 'pill-wait'}`}>{settled ? 'Fully approved' : waiting ? 'Locked' : 'Awaiting approvals'}</span>
+          <span className={`pill ${status.tone}`}>{status.label}</span>
           {canRemove ? <button className="btn btn-small btn-ghost" type="button" onClick={onRemove}>Remove stage</button> : null}
         </div>
       </header>
@@ -484,7 +506,10 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
         <p className="doc-stage-notes-label">Instructions</p>
         <ul>
           <li>The name and description of this stage are locked.</li>
-          {canRemove ? <li>No approval or rejection on this stage yet.</li> : null}
+          <li>Accept or reject each filed document first. Then approve or disapprove the stage.</li>
+          <li>The next stage opens only after this stage is approved.</li>
+          {step.decision === 'rejected' ? <li>This stage is disapproved. Upload a replacement, then review the documents again.</li> : null}
+          {canRemove ? <li>No document has been accepted or rejected on this stage yet.</li> : null}
           <li>Stage comments can be read here. They cannot be deleted.</li>
           <li>Comments appear beside each uploaded document.</li>
           {!allowed && !waiting ? <li>View only. The HOD, procurement, accounts, the MD or the site admin uploads documents for this stage.</li> : null}
@@ -496,12 +521,49 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
         </div>
       ) : null}
       {waiting ? <p className="doc-lock">LOCKED (Waiting for approval of {waiting})</p> : null}
-      {canReviewStage ? (
+      {step.decision === 'rejected' && step.decisionNote ? <p className="hint">Disapproved: {step.decisionNote}</p> : null}
+      {!waiting && !settled ? (
+        <div className="doc-assign">
+          {assignedName ? <p className="hint">Assigned to {assignedName} for document review and the stage decision.</p> : <p className="hint">Assign an officer from any department to review documents and decide this stage.</p>}
+          {canAssign ? (
+            <label className="rq-delegate">
+              <span>Assign for approval</span>
+              <select
+                aria-label={`Assign ${step.label} for approval`}
+                value={step.approverId || ''}
+                onChange={(event) => onAssign(event.target.value)}
+              >
+                <option value="">Any approving officer</option>
+                {approvalChoices.map((person) => (
+                  <option key={person.id} value={person.id}>{person.name} · {person.department}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
+      ) : null}
+      {rows.length ? rows.map((file) => (
+        <DocumentRow
+          key={file.id}
+          state={state}
+          file={file}
+          canApprove={canReviewDocuments}
+          canMarkPaid={canMarkPaid}
+          canUpload={allowed}
+          onApprove={() => onApprove(file.id)}
+          onReject={(reason) => onReject(file.id, reason)}
+          onDelete={() => onDelete(file.id)}
+          onPayment={(paymentStatus) => onPayment(file.id, paymentStatus)}
+          onReceipt={(receipt, description) => onReceipt(file.id, receipt, description)}
+        />
+      )) : <p className="hint">{waiting ? 'Nothing to show until the previous stage is approved.' : 'Nothing filed yet.'}</p>}
+      {canApprove && !waiting && pending.length ? <p className="hint">Accept or reject every filed document before deciding this stage.</p> : null}
+      {canDecideStage ? (
         <div className="doc-stage-review">
-          <p className="hint">Review this stage as a whole, or approve or reject each document below.</p>
+          <p className="hint">{accepted ? 'Every filed document is accepted. Approve or disapprove this stage.' : 'A filed document was rejected. Disapprove this stage, or upload a replacement and review again.'}</p>
           <div className="btn-row">
-            <button className="btn btn-primary btn-small" type="button" onClick={onApproveStage}>Approve stage</button>
-            <button className="btn btn-ghost btn-small" type="button" onClick={() => setRejectingStage((open) => !open)}>Reject stage</button>
+            <button className="btn btn-primary btn-small" type="button" disabled={!accepted} onClick={onApproveStage}>Approve stage</button>
+            <button className="btn btn-ghost btn-small" type="button" onClick={() => setRejectingStage((open) => !open)}>Disapprove stage</button>
           </div>
           {rejectingStage ? (
             <form
@@ -514,29 +576,14 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
                 setRejectingStage(false)
               }}
             >
-              <Field label="Reason for rejecting this stage">
-                <textarea required minLength={3} rows={2} value={stageReason} onChange={(event) => setStageReason(event.target.value)} placeholder="Why this stage is rejected" />
+              <Field label="Reason for disapproving this stage">
+                <textarea required minLength={3} rows={2} value={stageReason} onChange={(event) => setStageReason(event.target.value)} placeholder="Why this stage is disapproved" />
               </Field>
-              <button className="btn btn-small btn-primary" type="submit">Reject stage</button>
+              <button className="btn btn-small btn-primary" type="submit">Disapprove stage</button>
             </form>
           ) : null}
         </div>
       ) : null}
-      {rows.length ? rows.map((file) => (
-        <DocumentRow
-          key={file.id}
-          state={state}
-          file={file}
-          canApprove={canApprove && !waiting}
-          canMarkPaid={canMarkPaid}
-          canUpload={allowed}
-          onApprove={() => onApprove(file.id)}
-          onReject={(reason) => onReject(file.id, reason)}
-          onDelete={() => onDelete(file.id)}
-          onPayment={(paymentStatus) => onPayment(file.id, paymentStatus)}
-          onReceipt={(receipt, description) => onReceipt(file.id, receipt, description)}
-        />
-      )) : <p className="hint">{waiting ? 'Nothing to show until the previous category is approved.' : 'Nothing filed yet.'}</p>}
       <div className="stack">
         <h3>Comments ({commentCount})</h3>
         {rows.some((file) => file.stored) ? rows.filter((file) => file.stored).map((file) => (
@@ -546,7 +593,7 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           </article>
         )) : <p className="hint">No comments yet.</p>}
       </div>
-      {allowed && !waiting ? (
+      {allowed && !waiting && !settled ? (
         <UploadBox
           label={`Upload ${step.label} for ${request.number}`}
           onUpload={({ file, description }) => onFile(step.id, file, description)}
@@ -626,12 +673,12 @@ function DocumentRow({ state, file, canApprove, canMarkPaid, canUpload, onApprov
             {file.size ? ` · ${fileSize(file.size)}` : ''}
           </span>
         </span>
-        <span className={`pill pill-${tone}`}>{file.status === 'approved' ? 'Approved' : file.status === 'rejected' ? 'Rejected' : 'Pending approval'}</span>
+        <span className={`pill pill-${tone}`}>{file.status === 'approved' ? 'Accepted' : file.status === 'rejected' ? 'Rejected' : 'Pending review'}</span>
       </div>
       {file.rejectionNote ? <span>{file.rejectionNote}</span> : null}
       <div className="pay-row">
         {file.stored && file.status === 'pending' && canApprove ? (
-          <button className="btn btn-primary btn-small" type="button" onClick={onApprove}>Approve</button>
+          <button className="btn btn-primary btn-small" type="button" onClick={onApprove}>Accept</button>
         ) : null}
         {file.stored && file.status === 'pending' && canApprove ? (
           <button className="btn btn-ghost btn-small" type="button" onClick={() => setRejecting((open) => !open)}>Reject</button>
@@ -858,7 +905,7 @@ function FileList({ state, files }) {
           <strong>{file.name}</strong>
           {file.description ? <span>{file.description}</span> : null}
           <span>
-            {file.status === 'approved' ? 'Approved' : file.status === 'rejected' ? 'Rejected' : 'Waiting for approval'}
+            {file.status === 'approved' ? 'Accepted' : file.status === 'rejected' ? 'Rejected' : 'Pending review'}
             {file.uploadedBy ? ` · ${personName(state, file.uploadedBy)}` : ''}
             {file.uploadedAt ? ` · ${formatWhen(file.uploadedAt)}` : ''}
           </span>

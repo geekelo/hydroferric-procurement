@@ -1,8 +1,8 @@
 import { monthKey, uid } from '../lib/format.js'
 import { roleLabel } from './constants.js'
-import { hasPrivilege, privilegeOverrides } from './privileges.js'
+import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privileges.js'
 import { canDelegateStage } from './desk.js'
-import { approvalBlock, canApproveDocuments, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stepLock } from './documents.js'
+import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsAccepted, documentsDecided, documentsForRequest, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stageSettled, stepLock } from './documents.js'
 import { createSeed } from './seed.js'
 import { PAYMENT_TERMS } from './filters.js'
 import {
@@ -70,6 +70,7 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
   if (!about) return deny(state, 'Describe what this document is about.')
   const waiting = stepLock(state, request, category)
   if (waiting) return deny(state, `LOCKED (Waiting for approval of ${waiting}).`)
+  if (step.decision === 'approved') return deny(state, 'This stage is already approved.')
   const document = {
     id: uid('doc'),
     category,
@@ -86,9 +87,19 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
     receiptDescription: '',
   }
   const next = { ...project, documents: [...(project.documents || []), document] }
+  let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
+  if (step.decision === 'rejected') {
+    const flow = documentStepsFor(request).map((item) => (
+      item.id === category ? { ...item, decision: null, decidedBy: null, decidedAt: null, decisionNote: '' } : item
+    ))
+    nextState = {
+      ...nextState,
+      requests: mapById(nextState.requests, request.id, () => ({ ...request, documentFlow: flow })),
+    }
+  }
   return flash(
     audit(
-      { ...state, projects: mapById(state.projects, projectId, () => next) },
+      nextState,
       'Document filed',
       'project',
       projectId,
@@ -197,19 +208,66 @@ function reorderRequestFlowStep(state, { requestId, stepId, direction }) {
   )
 }
 
+function assignDocumentApprover(state, { requestId, stepId, approverId }) {
+  const user = actor(state)
+  if (!user) return deny(state, 'Sign in first.')
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canAssignDocumentApprover(user, request, state)) return deny(state, 'You cannot assign approval for this stage.')
+  const flow = documentStepsFor(request)
+  const step = flow.find((item) => item.id === stepId)
+  if (!step) return deny(state, 'That stage is not on this flow.')
+  const rows = documentsForRequest(state, request).filter((file) => file.category === stepId)
+  if (stageSettled(request, stepId, rows)) return deny(state, 'A fully approved stage cannot be reassigned.')
+  const approver = approverId ? state.users.find((item) => item.id === approverId && item.active !== false) : null
+  if (approverId && !approver) return deny(state, 'Choose an active officer.')
+  if (approver && hasReviewerPrivileges(user) && approver.id === user.id) {
+    return deny(state, 'You cannot assign this approval to yourself.')
+  }
+  const nextFlow = flow.map((item) => (item.id === stepId ? { ...item, approverId: approver?.id || null } : item))
+  const nextRequest = addHistory(
+    { ...request, documentFlow: nextFlow },
+    user.id,
+    approver ? 'Document approval assigned' : 'Document approval cleared',
+    approver ? `${step.label}: ${approver.name}` : step.label,
+  )
+  let nextState = {
+    ...state,
+    requests: mapById(state.requests, request.id, () => nextRequest),
+  }
+  nextState = audit(nextState, approver ? 'Document approval assigned' : 'Document approval cleared', 'request', request.id, `${request.number}: ${step.label}`)
+  if (approver) {
+    nextState = notify(nextState, [approver.id], {
+      title: `${request.number} documents assigned to you`,
+      body: `Accept or reject each document on ${step.label}, then approve or disapprove the stage.`,
+      href: `#/requests/${request.id}`,
+    })
+  }
+  return flash(nextState, 'good', approver ? `${approver.name} will approve ${step.label}.` : 'Approval assignment cleared.')
+}
+
 function findFiledDocument(state, projectId, documentId) {
   const project = state.projects.find((item) => item.id === projectId)
   const document = (project?.documents || []).find((item) => item.id === documentId)
   return { project, document }
 }
 
+function requestForDocument(state, document) {
+  return state.requests.find((item) => item.id === document?.requestId) || null
+}
+
 function approveDocument(state, { projectId, documentId }) {
   const user = actor(state)
-  if (!canApproveDocuments(user)) return deny(state, 'An approving officer must approve this document.')
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!document) return deny(state, 'Document not found.')
-  if (document.status === 'approved') return deny(state, 'An approved document cannot be changed.')
-  if (document.status === 'rejected') return deny(state, 'A rejected document cannot be approved. Upload a replacement instead.')
+  const request = requestForDocument(state, document)
+  if (!canApproveAssignedDocument(state, user, request, filedCategory(document.category))) {
+    return deny(state, 'Only the assigned officer can accept this document.')
+  }
+  const step = request ? documentStepsFor(request).find((item) => item.id === filedCategory(document.category)) : null
+  if (step?.decision === 'approved') return deny(state, 'This stage is already approved.')
+  if (document.status === 'approved') return deny(state, 'An accepted document cannot be changed.')
+  if (document.status === 'rejected') return deny(state, 'A rejected document cannot be accepted. Upload a replacement instead.')
   const next = {
     ...project,
     documents: project.documents.map((item) => item.id === documentId ? { ...item, status: 'approved', approvedBy: user.id, approvedAt: nowIso() } : item),
@@ -217,16 +275,21 @@ function approveDocument(state, { projectId, documentId }) {
   return flash(
     audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Document approved', 'project', projectId, document.name),
     'good',
-    `${document.name} approved.`,
+    `${document.name} accepted.`,
   )
 }
 
 function rejectDocument(state, { projectId, documentId, reason }) {
   const user = actor(state)
-  if (!canApproveDocuments(user)) return deny(state, 'An approving officer must reject this document.')
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!document) return deny(state, 'Document not found.')
-  if (document.status === 'approved') return deny(state, 'An approved document cannot be rejected.')
+  const request = requestForDocument(state, document)
+  if (!canApproveAssignedDocument(state, user, request, filedCategory(document.category))) {
+    return deny(state, 'Only the assigned officer can reject this document.')
+  }
+  const step = request ? documentStepsFor(request).find((item) => item.id === filedCategory(document.category)) : null
+  if (step?.decision === 'approved') return deny(state, 'This stage is already approved.')
+  if (document.status === 'approved') return deny(state, 'An accepted document cannot be rejected.')
   if (document.status === 'rejected') return state
   const note = String(reason || '').trim()
   if (note.length < 3) return deny(state, 'Say why this document is rejected.')
@@ -253,73 +316,70 @@ function filedCategory(category) {
   return category
 }
 
-function pendingDocsOnStep(project, requestId, stepId) {
-  return (project?.documents || []).filter((item) => (
-    item.requestId === requestId
-    && filedCategory(item.category) === stepId
-    && (item.status || 'pending') === 'pending'
-  ))
-}
-
 function approveFlowStep(state, { projectId, requestId, stepId }) {
   const user = actor(state)
-  if (!canApproveDocuments(user)) return deny(state, 'An approving officer must approve this stage.')
   const project = state.projects.find((item) => item.id === projectId)
   const request = state.requests.find((item) => item.id === requestId && item.projectId === projectId)
   if (!project || !request) return deny(state, 'Request not found.')
+  if (!canApproveAssignedDocument(state, user, request, stepId)) {
+    return deny(state, 'Only the assigned officer can approve this stage.')
+  }
   const step = documentStepsFor(request).find((item) => item.id === stepId)
   if (!step) return deny(state, 'That stage is not on this flow.')
   const waiting = stepLock(state, request, stepId)
   if (waiting) return deny(state, `LOCKED (Waiting for approval of ${waiting}).`)
-  const pending = pendingDocsOnStep(project, requestId, stepId)
-  if (!pending.length) return deny(state, 'There is no pending document to approve on this stage.')
+  if (step.decision === 'approved') return deny(state, 'This stage is already approved.')
+  const rows = documentsForRequest(state, request).filter((file) => file.category === stepId)
+  if (!documentsDecided(rows)) return deny(state, 'Accept or reject every document before deciding this stage.')
+  if (!documentsAccepted(rows)) return deny(state, 'Every document must be accepted before this stage can be approved.')
   const decidedAt = nowIso()
-  const ids = new Set(pending.map((item) => item.id))
-  const next = {
-    ...project,
-    documents: project.documents.map((item) => (
-      ids.has(item.id) ? { ...item, status: 'approved', approvedBy: user.id, approvedAt: decidedAt } : item
-    )),
-  }
+  const nextFlow = documentStepsFor(request).map((item) => (
+    item.id === stepId ? { ...item, decision: 'approved', decidedBy: user.id, decidedAt, decisionNote: '' } : item
+  ))
+  const nextRequest = addHistory(
+    { ...request, documentFlow: nextFlow },
+    user.id,
+    'Document stage approved',
+    step.label,
+  )
   return flash(
-    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Document stage approved', 'request', requestId, `${request.number}: ${step.label}`),
+    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Document stage approved', 'request', requestId, `${request.number}: ${step.label}`),
     'good',
-    `${step.label} approved (${pending.length} ${pending.length === 1 ? 'document' : 'documents'}).`,
+    `${step.label} approved.`,
   )
 }
 
 function rejectFlowStep(state, { projectId, requestId, stepId, reason }) {
   const user = actor(state)
-  if (!canApproveDocuments(user)) return deny(state, 'An approving officer must reject this stage.')
   const project = state.projects.find((item) => item.id === projectId)
   const request = state.requests.find((item) => item.id === requestId && item.projectId === projectId)
   if (!project || !request) return deny(state, 'Request not found.')
+  if (!canApproveAssignedDocument(state, user, request, stepId)) {
+    return deny(state, 'Only the assigned officer can disapprove this stage.')
+  }
   const step = documentStepsFor(request).find((item) => item.id === stepId)
   if (!step) return deny(state, 'That stage is not on this flow.')
   const waiting = stepLock(state, request, stepId)
   if (waiting) return deny(state, `LOCKED (Waiting for approval of ${waiting}).`)
   const note = String(reason || '').trim()
-  if (note.length < 3) return deny(state, 'Say why this stage is rejected.')
-  const pending = pendingDocsOnStep(project, requestId, stepId)
-  if (!pending.length) return deny(state, 'There is no pending document to reject on this stage.')
+  if (note.length < 3) return deny(state, 'Say why this stage is disapproved.')
+  if (step.decision === 'approved') return deny(state, 'An approved stage cannot be disapproved.')
+  const rows = documentsForRequest(state, request).filter((file) => file.category === stepId)
+  if (!documentsDecided(rows)) return deny(state, 'Accept or reject every document before deciding this stage.')
   const decidedAt = nowIso()
-  const ids = new Set(pending.map((item) => item.id))
-  const next = {
-    ...project,
-    documents: project.documents.map((item) => (
-      ids.has(item.id) ? {
-        ...item,
-        status: 'rejected',
-        rejectedBy: user.id,
-        rejectedAt: decidedAt,
-        rejectionNote: note,
-      } : item
-    )),
-  }
+  const nextFlow = documentStepsFor(request).map((item) => (
+    item.id === stepId ? { ...item, decision: 'rejected', decidedBy: user.id, decidedAt, decisionNote: note } : item
+  ))
+  const nextRequest = addHistory(
+    { ...request, documentFlow: nextFlow },
+    user.id,
+    'Document stage disapproved',
+    `${step.label}: ${note}`,
+  )
   return flash(
-    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Document stage rejected', 'request', requestId, `${request.number}: ${step.label} · ${note}`),
+    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Document stage disapproved', 'request', requestId, `${request.number}: ${step.label}`),
     'good',
-    `${step.label} rejected. Upload a replacement if needed.`,
+    `${step.label} disapproved.`,
   )
 }
 
@@ -1892,7 +1952,9 @@ function designateStage(state, { requestId, chain, index, designatedUserId }) {
   const designated = designatedUserId ? state.users.find((item) => item.id === designatedUserId && item.active !== false) : null
   if (designatedUserId && !designated) return deny(state, 'Choose an active officer.')
   if (designated && designated.id === request.requesterId) return deny(state, 'The person who raised this request cannot be assigned to review it.')
-  if (designated && designated.role !== level.role) return deny(state, `Choose someone with the ${level.role} role for this stage.`)
+  if (designated && hasReviewerPrivileges(user) && designated.id === user.id) {
+    return deny(state, 'You cannot assign this approval to yourself.')
+  }
   const nextLevels = levels.map((item, i) => (i === index ? { ...item, designatedUserId: designated?.id || null } : item))
   const nextRequest = addHistory(
     { ...request, [chain]: { ...block, levels: nextLevels } },
@@ -2071,6 +2133,8 @@ export function reducer(state, action) {
       return removeRequestFlowStep(state, action)
     case 'reorder-request-flow-step':
       return reorderRequestFlowStep(state, action)
+    case 'assign-document-approver':
+      return assignDocumentApprover(state, action)
     case 'approve-document':
       return approveDocument(state, action)
     case 'reject-document':
