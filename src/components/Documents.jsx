@@ -320,7 +320,7 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
       <div className="doc-work">
         <aside className="stack">
           <div>
-            <h3>Document Workflow</h3>
+            <h3 className="doc-work-title">Document Workflow</h3>
             <p className="hint">This request starts with initiating documents. Add a stage with its name and description. After it is created, the stage is locked. Locked stages can be reordered. When the open stage is approved, the next stage opens.</p>
           </div>
           {steps.map((item, index) => {
@@ -466,23 +466,32 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
   const canReviewStage = canApprove && !waiting && pending.length > 0
   const [rejectingStage, setRejectingStage] = useState(false)
   const [stageReason, setStageReason] = useState('')
+  const stageDescription = step.description || (step.before ? `Required before ${step.before}.` : '')
   return (
     <>
-      <div className="card-head desk-only">
-        <div>
+      <header className="doc-stage-head">
+        <div className="doc-stage-id">
+          <p className="doc-stage-kicker">Stage</p>
           <h3>{step.label}</h3>
-          <p className="hint">{waiting ? `Uploads unlock after ${waiting} is fully approved.` : (step.description || `Required before ${step.before}.`)}</p>
+          {stageDescription ? <p className="doc-stage-desc">{stageDescription}</p> : null}
         </div>
-        <div className="btn-row">
+        <div className="btn-row desk-only">
           <span className={`pill ${settled ? 'pill-good' : waiting ? 'pill-locked' : 'pill-wait'}`}>{settled ? 'Fully approved' : waiting ? 'Locked' : 'Awaiting approvals'}</span>
           {canRemove ? <button className="btn btn-small btn-ghost" type="button" onClick={onRemove}>Remove stage</button> : null}
         </div>
-      </div>
-      {step.description ? <p className="hint">{step.description}</p> : null}
-      <p className="hint">The name and description of this stage are locked.</p>
+      </header>
+      <section className="doc-stage-notes" aria-label="Stage instructions">
+        <p className="doc-stage-notes-label">Instructions</p>
+        <ul>
+          <li>The name and description of this stage are locked.</li>
+          {canRemove ? <li>No approval or rejection on this stage yet.</li> : null}
+          <li>Stage comments can be read here. They cannot be deleted.</li>
+          <li>Comments appear beside each uploaded document.</li>
+          {!allowed && !waiting ? <li>View only. The HOD, procurement, accounts, the MD or the site admin uploads documents for this stage.</li> : null}
+        </ul>
+      </section>
       {canRemove ? (
         <div className="doc-flow-remove">
-          <p className="hint">No approval or rejection on this stage yet.</p>
           <button className="btn btn-small btn-ghost" type="button" onClick={onRemove}>Remove stage</button>
         </div>
       ) : null}
@@ -530,21 +539,18 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
       )) : <p className="hint">{waiting ? 'Nothing to show until the previous category is approved.' : 'Nothing filed yet.'}</p>}
       <div className="stack">
         <h3>Comments ({commentCount})</h3>
-        <p className="hint">Stage comments can be read here. They cannot be deleted.</p>
         {rows.some((file) => file.stored) ? rows.filter((file) => file.stored).map((file) => (
           <article key={file.id} className="stack">
             <strong>{file.name}</strong>
             <CommentThread state={state} request={request} file={file} />
           </article>
-        )) : <p className="hint">Comments appear beside each uploaded document.</p>}
+        )) : <p className="hint">No comments yet.</p>}
       </div>
       {allowed && !waiting ? (
         <UploadBox
           label={`Upload ${step.label} for ${request.number}`}
           onUpload={({ file, description }) => onFile(step.id, file, description)}
         />
-      ) : !waiting ? (
-        <p className="hint">View only. The HOD, procurement, accounts, the MD or the site admin uploads documents for this stage.</p>
       ) : null}
     </>
   )
