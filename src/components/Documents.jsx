@@ -482,7 +482,6 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
   const accepted = documentsAccepted(rows)
   const pending = rows.filter((file) => file.stored && file.status === 'pending')
   const status = stageStatus(step, rows, waiting, settled)
-  const commentCount = rows.reduce((sum, file) => sum + (file.comments || []).length, 0)
   const canReviewDocuments = canApprove && !waiting && step.decision !== 'approved'
   const canDecideStage = canApprove && !waiting && decided && step.decision !== 'approved'
   const assignedName = step.approverId ? personName(state, step.approverId) : ''
@@ -510,8 +509,7 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           <li>The next stage opens only after this stage is approved.</li>
           {step.decision === 'rejected' ? <li>This stage is disapproved. Upload a replacement, then review the documents again.</li> : null}
           {canRemove ? <li>No document has been accepted or rejected on this stage yet.</li> : null}
-          <li>Stage comments can be read here. They cannot be deleted.</li>
-          <li>Comments appear beside each uploaded document.</li>
+          <li>Comments sit under the document they belong to. They cannot be deleted.</li>
           {!allowed && !waiting ? <li>View only. The HOD, procurement, accounts, the MD or the site admin uploads documents for this stage.</li> : null}
         </ul>
       </section>
@@ -546,6 +544,7 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
         <DocumentRow
           key={file.id}
           state={state}
+          request={request}
           file={file}
           canApprove={canReviewDocuments}
           canMarkPaid={canMarkPaid}
@@ -584,15 +583,6 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           ) : null}
         </div>
       ) : null}
-      <div className="stack">
-        <h3>Comments ({commentCount})</h3>
-        {rows.some((file) => file.stored) ? rows.filter((file) => file.stored).map((file) => (
-          <article key={file.id} className="stack">
-            <strong>{file.name}</strong>
-            <CommentThread state={state} request={request} file={file} />
-          </article>
-        )) : <p className="hint">No comments yet.</p>}
-      </div>
       {allowed && !waiting && !settled ? (
         <UploadBox
           label={`Upload ${step.label} for ${request.number}`}
@@ -653,7 +643,7 @@ export function CostFigures({ figures, colorful = false }) {
   )
 }
 
-function DocumentRow({ state, file, canApprove, canMarkPaid, canUpload, onApprove, onReject, onDelete, onPayment, onReceipt }) {
+function DocumentRow({ state, request, file, canApprove, canMarkPaid, canUpload, onApprove, onReject, onDelete, onPayment, onReceipt }) {
   const mobilization = file.category === 'mobilization'
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
@@ -723,6 +713,7 @@ function DocumentRow({ state, file, canApprove, canMarkPaid, canUpload, onApprov
       {mobilization && file.stored && file.status === 'approved' && file.paymentStatus === 'paid' && canUpload ? (
         <UploadBox label={`Upload receipt for ${file.name}`} button="Upload receipt" onUpload={({ file: receipt, description }) => onReceipt(receipt, description)} />
       ) : null}
+      {file.stored ? <CommentThread state={state} request={request} file={file} /> : null}
     </div>
   )
 }
@@ -754,14 +745,38 @@ function UploadBox({ label, button = 'Upload', onUpload }) {
 function CommentThread({ state, request, file }) {
   const { addDocumentComment } = useStore()
   const user = currentUser(state)
-  const comments = file.comments || []
+  const comments = [...(file.comments || [])].sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
   const canComment = canCommentOnRequest(user, state, request)
+  const [open, setOpen] = useState(false)
+  const latest = comments[comments.length - 1]
+  const earlier = comments.slice(0, -1)
+  const visible = open || earlier.length === 0 ? comments : (latest ? [latest] : [])
   if (!comments.length && !canComment) return null
   return (
-    <div className="comment-list">
-      {comments.map((comment) => (
-        <CommentEntry key={comment.id} state={state} request={request} projectId={file.projectId} documentId={file.id} comment={comment} />
-      ))}
+    <div className="doc-file-comments">
+      <div className="doc-comment-head">
+        <span className="doc-comment-count">
+          <Icon name="comment" size={14} />
+          {comments.length} {comments.length === 1 ? 'comment' : 'comments'}
+        </span>
+        {earlier.length ? (
+          <button
+            className="doc-comment-toggle"
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? 'Hide earlier comments' : `Show ${earlier.length} earlier ${earlier.length === 1 ? 'comment' : 'comments'}`}
+          </button>
+        ) : null}
+      </div>
+      {visible.length ? (
+        <div className="comment-list">
+          {visible.map((comment) => (
+            <CommentEntry key={comment.id} state={state} request={request} projectId={file.projectId} documentId={file.id} comment={comment} />
+          ))}
+        </div>
+      ) : <p className="hint">No comments on this document yet.</p>}
       {canComment ? (
         <CommentComposer onSubmit={(text) => addDocumentComment(file.projectId, file.id, text)} />
       ) : null}
@@ -889,7 +904,7 @@ export function RequestComments({ request }) {
         <div className="cm-empty">
           <span className="cm-empty-ico"><Icon name="comment" size={22} /></span>
           <strong>No comments yet</strong>
-          <span>Comments appear beside each uploaded document.</span>
+          <span>Comments appear under each uploaded document.</span>
         </div>
       )}
     </section>
