@@ -17,6 +17,7 @@ import { RequestDetail } from './pages/RequestDetail.jsx'
 import { RequestForm } from './pages/RequestForm.jsx'
 import { Requests } from './pages/Requests.jsx'
 import { SupplierDetail, SupplierForm } from './pages/Suppliers.jsx'
+import { LoadingScreen } from './components/LoadingScreen.jsx'
 import { Drawer, Empty } from './components/ui.jsx'
 
 function parseRoute(hash) {
@@ -34,7 +35,7 @@ function isDetailPanel(hash) {
 }
 
 function Workspace() {
-  const { state, ready } = useStore()
+  const { state, ready, busy } = useStore()
   const [nav, setNav] = useState(() => {
     const first = window.location.hash || '#/'
     return { hash: first, base: isDetailPanel(first) ? '' : first, fromPanel: false }
@@ -93,14 +94,16 @@ function Workspace() {
   }, [user, section, desk, home])
 
   if (ready === false) {
+    return <LoadingScreen label="Connecting to Hydroferric" />
+  }
+  if (!user) {
     return (
-      <Empty
-        title="Connecting to the API"
-        text="Waiting for the Rails backend. Cold starts on Fly can take a short while."
-      />
+      <>
+        <Login />
+        {busy ? <LoadingScreen overlay label="Signing in" /> : null}
+      </>
     )
   }
-  if (!user) return <Login />
   const homeLink = <a className="btn btn-primary" href={home}>Back to your desk</a>
   const build = (target) => {
     const route = parseRoute(target)
@@ -159,6 +162,7 @@ function Workspace() {
           {build(hash)}
         </Drawer>
       ) : null}
+      {busy ? <LoadingScreen overlay label="Waiting for the API" /> : null}
     </Shell>
   )
 }
