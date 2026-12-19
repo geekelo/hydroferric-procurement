@@ -18,7 +18,7 @@ import {
   requestTotal,
   userMayDecide,
 } from '../domain/workflow.js'
-import { canDelegateStage } from '../domain/desk.js'
+import { canDelegateStage, canManageRequest } from '../domain/desk.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
 import { CostFigures, DocumentWorkflow, RequestComments, StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock, canFileDocuments, canFileOnProject } from '../domain/documents.js'
@@ -73,6 +73,7 @@ export function RequestDetail({ id }) {
         <div>
           <h1>{request.title}</h1>
           <p className="lead">{request.justification}</p>
+          <p className="hint">Creator: {personName(state, request.requesterId)}</p>
         </div>
         <div className="head-actions">
           <div className="rq-mark">
@@ -82,7 +83,7 @@ export function RequestDetail({ id }) {
               {statusMeta(REQUEST_STATUS, request.status).label}
             </span>
           </div>
-          {['draft', 'returned'].includes(request.status) && (user.id === request.requesterId || user.role === 'admin') ? (
+          {['draft', 'returned'].includes(request.status) && canManageRequest(user, request) ? (
             <a className="btn btn-primary" href={`#/requests/${request.id}/edit`}>Edit</a>
           ) : null}
         </div>
@@ -100,7 +101,7 @@ export function RequestDetail({ id }) {
             <RqFact icon="flag" label="Urgency"><span className={`badge tone-${urgencyTone}`}>{urgency?.label || request.urgency}</span></RqFact>
           </div>
           <div>
-            <RqFact icon="admin" label="Requester">{personName(state, request.requesterId)}</RqFact>
+            <RqFact icon="admin" label="Creator">{personName(state, request.requesterId)}</RqFact>
             <RqFact icon="project" label="Project"><a href={`#/projects/${project?.id}`}>{project?.name}</a></RqFact>
             <RqFact icon="invoice" label="Estimate">{money(requestTotal(request))}</RqFact>
           </div>

@@ -1,7 +1,7 @@
 import { monthKey, uid } from '../lib/format.js'
 import { roleLabel } from './constants.js'
 import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privileges.js'
-import { canDelegateStage } from './desk.js'
+import { canDelegateStage, canManageRequest } from './desk.js'
 import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsAccepted, documentsDecided, documentsForRequest, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stageSettled, stepLock } from './documents.js'
 import { createSeed } from './seed.js'
 import { PAYMENT_TERMS } from './filters.js'
@@ -114,7 +114,7 @@ function addRequestFlowStep(state, { requestId, label, description }) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
-  if (!canEditDocumentFlow(user, request, state)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can change this flow.')
+  if (!canEditDocumentFlow(user, request, state)) return deny(state, 'Only the person who created this request and the site admin can change this flow.')
   const name = String(label || '').trim()
   const about = String(description || '').trim()
   if (name.length < 3) return deny(state, 'Name the new stage.')
@@ -145,7 +145,7 @@ function removeRequestFlowStep(state, { requestId, stepId }) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
-  if (!canEditDocumentFlow(user, request, state)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can change this flow.')
+  if (!canEditDocumentFlow(user, request, state)) return deny(state, 'Only the person who created this request and the site admin can change this flow.')
   const flow = documentStepsFor(request)
   const step = flow.find((item) => item.id === stepId)
   if (!step) return deny(state, 'That stage is not on this flow.')
@@ -180,7 +180,7 @@ function reorderRequestFlowStep(state, { requestId, stepId, direction }) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
-  if (!canEditDocumentFlow(user, request, state)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can change this flow.')
+  if (!canEditDocumentFlow(user, request, state)) return deny(state, 'Only the person who created this request and the site admin can change this flow.')
   const flow = documentStepsFor(request)
   const index = flow.findIndex((item) => item.id === stepId)
   const step = flow[index]
@@ -221,6 +221,7 @@ function assignDocumentApprover(state, { requestId, stepId, approverId }) {
   if (stageSettled(request, stepId, rows)) return deny(state, 'A fully approved stage cannot be reassigned.')
   const approver = approverId ? state.users.find((item) => item.id === approverId && item.active !== false) : null
   if (approverId && !approver) return deny(state, 'Choose an active officer.')
+  if (approver && approver.id === request.requesterId) return deny(state, 'The person who created this request cannot be assigned to review it.')
   if (approver && hasReviewerPrivileges(user) && approver.id === user.id) {
     return deny(state, 'You cannot assign this approval to yourself.')
   }
@@ -660,7 +661,7 @@ function saveRequest(state, payload) {
     const existing = state.requests.find((item) => item.id === draft.id)
     if (!existing) return deny(state, 'Request not found.')
     if (!['draft', 'returned'].includes(existing.status)) return deny(state, 'Only a draft or a returned request can be edited.')
-    if (user.role !== 'admin' && existing.requesterId !== user.id) return deny(state, 'You can edit your own requests.')
+    if (!canManageRequest(user, existing)) return deny(state, 'You can edit your own requests.')
     const next = addHistory(
       {
         ...existing,
@@ -721,7 +722,7 @@ function submitRequest(state, id) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === id)
   if (!request) return deny(state, 'Request not found.')
-  if (user?.role !== 'admin' && request.requesterId !== user?.id) return deny(state, 'You can submit your own requests.')
+  if (!canManageRequest(user, request)) return deny(state, 'You can submit your own requests.')
   if (!['draft', 'returned'].includes(request.status)) return deny(state, 'This request is not ready to submit.')
   const requestDocs = approvalBlock(state, request, 'request')
   if (requestDocs) return deny(state, requestDocs)
@@ -1942,7 +1943,7 @@ function designateStage(state, { requestId, chain, index, designatedUserId }) {
   if (!user) return deny(state, 'Sign in first.')
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
-  if (!canDelegateStage(user, request)) return deny(state, 'Only the HOD can delegate a stage on this request.')
+  if (!canDelegateStage(user, request)) return deny(state, 'Only the person who created this request and the site admin can delegate a stage.')
   if (!['approval', 'quoteApproval'].includes(chain)) return deny(state, 'That approval chain is not on the request.')
   const block = request[chain]
   const levels = block?.levels || []

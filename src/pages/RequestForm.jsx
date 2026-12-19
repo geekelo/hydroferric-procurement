@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { DEPARTMENTS, UNITS, URGENCIES } from '../domain/constants.js'
+import { canManageRequest } from '../domain/desk.js'
 import { currentUser, requestById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { requestTotal } from '../domain/workflow.js'
@@ -26,7 +27,7 @@ export function RequestForm({ id, projectId: preferredProject = '' }) {
   if (existing && !['draft', 'returned'].includes(existing.status)) {
     return <Empty title="This request can no longer be edited" action={<a className="btn btn-primary" href={`#/requests/${id}`}>Back to the request</a>} />
   }
-  if (existing && user.role !== 'admin' && existing.requesterId !== user.id) {
+  if (existing && !canManageRequest(user, existing)) {
     return <Empty title="This draft belongs to another requester" />
   }
 

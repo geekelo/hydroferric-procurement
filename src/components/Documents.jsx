@@ -115,7 +115,7 @@ export function RequestList({ project, openRequestId = '' }) {
         </div>
       ) : <p className="hint">{requests.length ? 'No requisitions match these filters.' : 'No requisitions on this project.'}</p>}
       {openRequest ? (
-        <Drawer className="request-drawer" mobile="popup" title={`${openRequest.number} · ${openRequest.title}`} head={<RequestPopupHead request={openRequest} project={project} />} onClose={() => setOpenId('')}>
+        <Drawer className="request-drawer" mobile="popup" title={`${openRequest.number} · ${openRequest.title}`} head={<RequestPopupHead request={openRequest} project={project} state={state} />} onClose={() => setOpenId('')}>
           <RequestDocuments
             state={state}
             request={openRequest}
@@ -176,13 +176,13 @@ function requestedAt(request) {
   return request.history?.find((entry) => /submitted/i.test(entry.action))?.at || request.createdAt
 }
 
-function RequestPopupHead({ request, project }) {
+function RequestPopupHead({ request, project, state }) {
   return (
     <div className="popup-id">
       <span className="req-ico"><Icon name="file" size={18} /></span>
       <span className="popup-copy">
         <strong>{request.number} <span>|</span> {request.title}</strong>
-        <span>Requisition for {project?.name} · Requested on {formatWhen(requestedAt(request))}</span>
+        <span>Requisition for {project?.name} · Creator: {personName(state, request.requesterId)} · Requested on {formatWhen(requestedAt(request))}</span>
       </span>
       <StatusBadge map={REQUEST_STATUS} status={request.status} />
     </div>
@@ -195,7 +195,7 @@ function RequisitionFacts({ state, request, project }) {
   return (
     <section className="req-facts">
       <div>
-        <Fact icon="admin" label="Requester">{personName(state, request.requesterId)}</Fact>
+        <Fact icon="admin" label="Creator">{personName(state, request.requesterId)}</Fact>
         <Fact icon="building" label="Department">{request.department}</Fact>
         <Fact icon="flag" label="Urgency"><span className={`badge tone-${tone}`}>{urgency?.label || request.urgency}</span></Fact>
       </div>

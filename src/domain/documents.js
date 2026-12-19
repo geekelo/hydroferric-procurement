@@ -1,5 +1,5 @@
-import { canDelegateStage } from './desk.js'
-import { hasPrivilege, hasReviewerPrivileges } from './privileges.js'
+import { canManageRequest } from './desk.js'
+import { hasPrivilege } from './privileges.js'
 import { approvalCandidates, usersForLevel } from './workflow.js'
 
 export const DEFAULT_DOCUMENT_STEPS = [
@@ -105,13 +105,12 @@ export function canApproveDocuments(user) {
   return Boolean(user && hasPrivilege(user, 'act_approve_documents') && APPROVE_ROLES.includes(user.role))
 }
 
-export function canAssignDocumentApprover(user, request, state) {
-  if (!user || !request || user.active === false) return false
-  return canEditDocumentFlow(user, request, state) || canDelegateStage(user, request) || canApproveDocuments(user) || hasReviewerPrivileges(user)
+export function canAssignDocumentApprover(user, request, _state) {
+  return canManageRequest(user, request)
 }
 
 export function documentApprovalCandidates(state, request, actor = null) {
-  return approvalCandidates(state, { request, actor, excludeRequester: false })
+  return approvalCandidates(state, { request, actor, excludeRequester: true })
 }
 
 export function assignedDocumentApproverId(request, stepId) {
@@ -133,10 +132,8 @@ export function canFileOnProject(user, project) {
   return true
 }
 
-export function canEditDocumentFlow(user, request, state) {
-  if (!user || !request || !hasPrivilege(user, 'act_edit_document_flow')) return false
-  const project = state?.projects?.find((item) => item.id === request.projectId)
-  return canFileOnProject(user, project)
+export function canEditDocumentFlow(user, request, _state) {
+  return canManageRequest(user, request)
 }
 
 // Anyone who can open the request can read the flow and leave a stage comment.

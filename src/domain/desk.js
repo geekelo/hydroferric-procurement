@@ -2,19 +2,20 @@ import { canSeePayments, hasPrivilege } from './privileges.js'
 
 const APPROVING = ['reviewer', 'approver', 'verifier']
 
-// Department heads and procurement assign who decides each approval stage.
+// Department heads raise requisitions. Only the request creator and the site admin manage a request.
 export function isHod(user) {
   return Boolean(user && ['requester', 'procurement'].includes(user.role))
 }
 
-// An HOD names the officer for a stage on a request in their remit. Procurement is a department HOD.
-export function canDelegateStage(user, request) {
+// Only the person who created the request, and the site admin, manage that request.
+export function canManageRequest(user, request) {
   if (!user || !request || user.active === false) return false
-  if (!hasPrivilege(user, 'act_designate_stage')) return false
-  if (user.role === 'admin') return true
-  if (user.role === 'procurement') return true
-  if (user.role === 'requester') return request.department === user.department || request.requesterId === user.id
-  return false
+  return user.role === 'admin' || request.requesterId === user.id
+}
+
+// The creator names the officer for a stage. The site admin can do the same.
+export function canDelegateStage(user, request) {
+  return canManageRequest(user, request)
 }
 
 export function deskOf(user) {
