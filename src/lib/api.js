@@ -74,7 +74,7 @@ async function request(path, { method = 'GET', body, token = getToken(), timeout
 
 export const api = {
   desks: () => request('/api/v1/desks', { token: '' }),
-  login: (userId) => request('/api/v1/session', { method: 'POST', body: { userId }, token: '' }),
+  login: (email, password) => request('/api/v1/session', { method: 'POST', body: { email, password }, token: '' }),
   logout: () => request('/api/v1/session', { method: 'DELETE' }),
   workspace: () => request('/api/v1/workspace'),
   command: (command) => request('/api/v1/commands', { method: 'POST', body: { command } }),

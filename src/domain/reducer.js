@@ -1904,6 +1904,7 @@ function saveUser(state, payload) {
       department: payload.department || 'Projects',
       active: true,
       privileges: normalisePrivileges(role, payload.privileges),
+      passwordDigest: payload.passwordDigest || '',
       delegateId: null,
       delegateActive: false,
     }
@@ -1921,6 +1922,7 @@ function saveUser(state, payload) {
     title: payload.title ?? existing.title,
     active: payload.active !== false,
     privileges: payload.privileges !== undefined ? normalisePrivileges(role, payload.privileges) : (existing.privileges || {}),
+    passwordDigest: payload.passwordDigest || existing.passwordDigest || '',
     delegateId: null,
     delegateActive: false,
   }
@@ -1966,7 +1968,7 @@ function restore(state, data) {
 export function reducer(state, action) {
   switch (action.type) {
     case 'login':
-      return login(state, action.userId)
+      return login(state, action.email, action.password)
     case 'logout':
       return { ...state, sessionUserId: null, flash: null }
     case 'clear-flash':
@@ -2072,8 +2074,11 @@ export function reducer(state, action) {
   }
 }
 
-function login(state, userId) {
-  const user = state.users.find((item) => item.id === userId && item.active)
-  if (!user) return deny(state, 'That officer cannot sign in.')
+const DEMO_PASSWORD = 'Hydroferric#2026'
+
+function login(state, email, password) {
+  const needle = String(email || '').trim().toLowerCase()
+  const user = state.users.find((item) => item.active && String(item.email || '').trim().toLowerCase() === needle)
+  if (!user || String(password || '') !== DEMO_PASSWORD) return deny(state, 'Email or password is incorrect.')
   return { ...state, sessionUserId: user.id, flash: { tone: 'good', text: `Signed in as ${user.name}.`, at: Date.now(), focus: null } }
 }

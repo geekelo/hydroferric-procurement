@@ -722,6 +722,9 @@ p { margin: 0; }
 .login-hero li { display: flex; gap: 10px; align-items: baseline; }
 .login-hero li span { color: #c5d7e8; font-family: var(--display); font-weight: 700; }
 .login-panel { padding: 42px 36px; background: var(--paper); }
+.login-form { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; max-width: 420px; }
+.login-form .btn { width: 100%; margin-top: 6px; }
+.login-error { color: var(--bad); }
 .person-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .login-group { margin-top: 18px; }
 .login-group h3 { color: var(--muted); font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase; }

@@ -82,7 +82,11 @@ function LocalStoreProvider({ children }) {
 
   const apiSurface = useMemo(
     () => ({
-      login: (userId) => dispatch({ type: 'login', userId }),
+      login: (email, password) => {
+        const next = reducer(state, { type: 'login', email, password })
+        dispatch({ type: 'login', email, password })
+        return next.sessionUserId ? next : null
+      },
       logout: () => dispatch({ type: 'logout' }),
       readNotifications: () => dispatch({ type: 'read-notifications' }),
       readNotification: (id) => dispatch({ type: 'read-notification', id }),
@@ -131,7 +135,7 @@ function LocalStoreProvider({ children }) {
       restore: (data) => dispatch({ type: 'restore', data }),
       resetDemo: () => dispatch({ type: 'reset-demo' }),
     }),
-    [],
+    [state],
   )
 
   const value = useMemo(() => ({ state, ready: true, mode: 'local', ...apiSurface }), [state, apiSurface])
@@ -152,18 +156,10 @@ function ApiStoreProvider({ children }) {
 
   const signOutLocally = useCallback(async (error) => {
     setToken('')
-    try {
-      const desks = await api.desks()
-      setState({
-        ...deskOnlyState(desks.users),
-        flash: { tone: 'bad', text: error?.message || 'Sign in first.', focus: null },
-      })
-    } catch (deskError) {
-      setState({
-        ...deskOnlyState([]),
-        flash: { tone: 'bad', text: deskError?.message || error?.message || 'Sign in first.', focus: null },
-      })
-    }
+    setState({
+      ...deskOnlyState([]),
+      flash: { tone: 'bad', text: error?.message || 'Sign in first.', focus: null },
+    })
   }, [])
 
   const applyWorkspace = useCallback((workspace) => {
@@ -174,8 +170,6 @@ function ApiStoreProvider({ children }) {
     let cancelled = false
     ;(async () => {
       try {
-        const desks = await api.desks()
-        if (cancelled) return
         const token = getToken()
         if (token) {
           try {
@@ -184,10 +178,10 @@ function ApiStoreProvider({ children }) {
             applyWorkspace(data.workspace)
           } catch {
             setToken('')
-            setState(deskOnlyState(desks.users))
+            setState(deskOnlyState([]))
           }
         } else {
-          setState(deskOnlyState(desks.users))
+          setState(deskOnlyState([]))
         }
       } catch (error) {
         if (!cancelled) fail(error)
@@ -223,10 +217,10 @@ function ApiStoreProvider({ children }) {
 
   const apiSurface = useMemo(
     () => ({
-      login: async (userId) => {
+      login: async (email, password) => {
         setBusy(true)
         try {
-          const data = await api.login(userId)
+          const data = await api.login(email, password)
           setToken(data.token)
           applyWorkspace(data.workspace)
           return data.workspace
@@ -245,13 +239,7 @@ function ApiStoreProvider({ children }) {
           /* Session may already be gone. */
         } finally {
           setToken('')
-          try {
-            const desks = await api.desks()
-            setState(deskOnlyState(desks.users))
-          } catch (error) {
-            setState(deskOnlyState([]))
-            fail(error)
-          }
+          setState(deskOnlyState([]))
           setBusy(false)
         }
       },

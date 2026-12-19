@@ -72,6 +72,7 @@ function People() {
 function PersonModal({ person, onClose, onSave }) {
   const [form, setForm] = useState(() => ({
     ...person,
+    password: '',
     privileges: effectivePrivileges(person),
   }))
   const groups = useMemo(() => privilegesByGroup(), [])
@@ -103,6 +104,9 @@ function PersonModal({ person, onClose, onSave }) {
         <div className="form-grid">
           {!person.id ? <Field label="Name"><input value={form.name} onChange={set('name')} required /></Field> : null}
           {!person.id ? <Field label="Email"><input type="email" value={form.email} onChange={set('email')} required /></Field> : null}
+          <Field label={person.id ? 'New Password' : 'Password'} hint={person.id ? 'Leave blank to keep the current password.' : 'At least 8 characters.'}>
+            <input type="password" value={form.password || ''} onChange={set('password')} required={!person.id} minLength={person.id && !form.password ? undefined : 8} autoComplete="new-password" />
+          </Field>
           <Field label="Title"><input value={form.title || ''} onChange={set('title')} /></Field>
           <Field label="Role">
             <select value={form.role} onChange={(event) => setRole(event.target.value)}>
