@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { REQUEST_STATUS, statusMeta } from '../domain/constants.js'
-import { canArchiveFlagged, displayStatus, flaggedRequests, requestHasFlag } from '../domain/flags.js'
+import { canArchiveFlagged, canFlag, canSeeFlagRequests, displayStatus, flaggedRequests, pendingFlagRequests, requestHasFlag } from '../domain/flags.js'
 import { currentUser, personName, projectById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { formatWhen } from '../lib/format.js'
+import { FlagControl } from '../components/Documents.jsx'
 import { Icon } from '../components/Icons.jsx'
 import { Empty, PageHead, StatusBadge } from '../components/ui.jsx'
 
@@ -11,16 +12,47 @@ export function Flagged() {
   const store = useStore()
   const { state } = store
   const user = currentUser(state)
-  const [tab, setTab] = useState('flagged')
+  const seeRequests = canSeeFlagRequests(user)
+  const [tab, setTab] = useState(seeRequests ? 'requests' : 'flagged')
   const rows = flaggedRequests(state, user, { archived: tab === 'archive' })
+  const requests = pendingFlagRequests(state, user)
   return (
     <>
-      <PageHead kicker="Oversight" title="Flagged" lead="The MD and the site admin can flag a request, a stage or a document. Actions stay locked until the flag is cleared. A flagged request moves to archive after 30 days, or sooner if the creator, the MD or the site admin archives it." />
+      <PageHead kicker="Oversight" title="Flagged" lead="The creator or anyone assigned to a request can ask for a flag. Only the MD and the site admin see those requests, then ignore them or flag with a compulsory comment. Flagged stages can still take uploads. The MD or the site admin can unflag. A flagged request moves to archive after 30 days, or sooner if the creator, the MD or the site admin archives it." />
       <div className="cm-tabs" role="tablist" aria-label="Flagged requests">
+        {seeRequests ? <button className={`cm-tab ${tab === 'requests' ? 'on' : ''}`} type="button" onClick={() => setTab('requests')}>Flag requests ({requests.length})</button> : null}
         <button className={`cm-tab ${tab === 'flagged' ? 'on' : ''}`} type="button" onClick={() => setTab('flagged')}>Flagged</button>
         <button className={`cm-tab ${tab === 'archive' ? 'on' : ''}`} type="button" onClick={() => setTab('archive')}>Archive</button>
       </div>
-      {rows.length ? (
+      {tab === 'requests' && seeRequests ? (
+        requests.length ? (
+          <div className="stack">
+            {requests.map((item) => (
+              <article key={item.id} className="card flag-request-row">
+                <div>
+                  <a className="link" href={`#/requests/${item.request.id}`}><Icon name="flag" size={14} /> {item.request.number}</a>
+                  <strong>{personName(state, item.requestedBy)}</strong>
+                  <span className="muted">{formatWhen(item.requestedAt)} · {item.request.title}</span>
+                  <p>{item.reason}</p>
+                </div>
+                <div className="btn-row">
+                  <button className="btn btn-small btn-ghost" type="button" onClick={() => store.ignoreFlagRequest(item.request.id, item.id)}>Ignore</button>
+                  <FlagControl
+                    flagged={false}
+                    onFlag={(note) => store.flagRecord({
+                      requestId: item.request.id,
+                      target: item.target || 'request',
+                      stepId: item.stepId,
+                      documentId: item.documentId,
+                      note,
+                    })}
+                  />
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : <Empty title="No flag requests" text="Flag requests from creators and assigned officers appear here for the MD and the site admin." />
+      ) : rows.length ? (
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -47,6 +79,9 @@ export function Flagged() {
                   <td data-label="Status"><StatusBadge map={REQUEST_STATUS} status={displayStatus(state, request)} /></td>
                   <td data-label="Flagged">{formatWhen(request.flaggedAt || request.archivedAt)}</td>
                   <td data-label="Archive">
+                    {tab === 'flagged' && canFlag(user) && request.flagged ? (
+                      <button className="btn btn-small btn-ghost" type="button" onClick={() => store.unflagRecord({ requestId: request.id, target: 'request' })}>Unflag</button>
+                    ) : null}
                     {tab === 'flagged' && requestHasFlag(state, request) && canArchiveFlagged(user, request) ? (
                       <button className="btn btn-small btn-ghost" type="button" onClick={() => store.archiveFlaggedRequest(request.id)}>Move to archive</button>
                     ) : request.archived ? <span className="muted">{statusMeta(REQUEST_STATUS, 'archived').label}</span> : null}

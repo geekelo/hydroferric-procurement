@@ -20,10 +20,10 @@ import {
 } from '../domain/workflow.js'
 import { canDelegateStage, canManageRequest } from '../domain/desk.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
-import { CostFigures, DocumentWorkflow, RequestComments, StepDocuments } from '../components/Documents.jsx'
+import { CostFigures, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock, canFileDocuments, canFileOnProject, documentStepsFor, documentsForRequest, stageSettled } from '../domain/documents.js'
 import { canOpenRequest } from '../domain/visibility.js'
-import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canSetJobStatus, displayStatus, requestActionsLocked, requestHasFlag } from '../domain/flags.js'
+import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canRequestFlag, canSeeFlagRequests, canSetJobStatus, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag } from '../domain/flags.js'
 import { Icon } from '../components/Icons.jsx'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
@@ -86,9 +86,16 @@ export function RequestDetail({ id }) {
             </span>
           </div>
           {canFlag(user) && !request.archived ? (
-            request.flagged
-              ? <button className="btn btn-ghost" type="button" onClick={() => store.unflagRecord({ requestId: request.id, target: 'request' })}>Unflag request</button>
-              : <button className="btn btn-ghost" type="button" onClick={() => store.flagRecord({ requestId: request.id, target: 'request' })}>Flag request</button>
+            <FlagControl
+              flagged={request.flagged}
+              flagLabel="Flag request"
+              unflagLabel="Unflag request"
+              onFlag={(note) => store.flagRecord({ requestId: request.id, target: 'request', note })}
+              onUnflag={() => store.unflagRecord({ requestId: request.id, target: 'request' })}
+            />
+          ) : null}
+          {canRequestFlag(user, request) ? (
+            <RequestFlagForm onSubmit={(reason) => store.requestFlag({ requestId: request.id, target: 'request', reason })} />
           ) : null}
           {requestHasFlag(state, request) && canArchiveFlagged(user, request) ? (
             <button className="btn btn-ghost" type="button" onClick={() => store.archiveFlaggedRequest(request.id)}>Move to archive</button>
@@ -98,7 +105,8 @@ export function RequestDetail({ id }) {
           ) : null}
         </div>
       </header>
-      {locked ? <Notice tone="warn">{request.archived ? 'This flagged request is archived. Actions stay locked.' : 'This request is flagged. Every action stays locked until it is unflagged.'}</Notice> : null}
+      {locked ? <Notice tone="warn">{request.archived ? 'This flagged request is archived. Actions stay locked.' : 'This request is flagged. Review stays locked until it is unflagged. Uploads stay open on a flagged stage.'}</Notice> : null}
+      {canSeeFlagRequests(user) ? <FlagRequestPanel request={request} state={state} store={store} /> : null}
       {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
       <CostFigures figures={requestFigures(state, request)} colorful />
       <article className="card rq-card rq-progress">
@@ -169,12 +177,18 @@ export function RequestDetail({ id }) {
       <section className="rq-pair">
         <article className="card rq-card rq-history">
           <h2 className="rq-h2"><Icon name="audit" size={20} /> History</h2>
-          <Timeline items={[...request.history].reverse().map((item) => ({
-            id: item.id,
-            action: item.action,
-            meta: `${personName(state, item.actorId)} · ${formatWhen(item.at)}`,
-            comment: item.comment,
-          }))} />
+          <Timeline items={[...request.history].reverse().map((item) => {
+            const author = (state.users || []).find((person) => person.id === item.actorId)
+            const lead = commentIsLeadership(state, item.actorId)
+            return {
+              id: item.id,
+              action: item.action,
+              meta: `${personName(state, item.actorId)} · ${formatWhen(item.at)}`,
+              comment: item.comment,
+              lead,
+              leadLabel: author?.role === 'admin' ? 'Site admin' : lead ? 'MD' : '',
+            }
+          })} />
           {locked ? null : <CommentBox requestId={request.id} />}
         </article>
         <RequestComments request={request} />
@@ -482,6 +496,64 @@ function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel
             : `The recommendation is with ${quoteLevel.designatedUserId ? personName(state, quoteLevel.designatedUserId) : roleLabel(quoteLevel.role)}.`}
         </Notice>
       ) : null}
+    </article>
+  )
+}
+
+function RequestFlagForm({ onSubmit }) {
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  if (!open) {
+    return <button className="btn btn-ghost" type="button" onClick={() => setOpen(true)}>Request flag</button>
+  }
+  return (
+    <form
+      className="flag-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (reason.trim().length < 3) return
+        onSubmit(reason.trim())
+        setReason('')
+        setOpen(false)
+      }}
+    >
+      <textarea required minLength={3} rows={2} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Reason for requesting flag" aria-label="Reason for requesting flag" />
+      <button className="btn btn-small btn-primary" type="submit">Send flag request</button>
+      <button className="btn btn-small btn-ghost" type="button" onClick={() => { setOpen(false); setReason('') }}>Cancel</button>
+    </form>
+  )
+}
+
+function FlagRequestPanel({ request, state, store }) {
+  const rows = openFlagRequests(request)
+  if (!rows.length) return null
+  return (
+    <article className="card rq-card flag-request-panel">
+      <h2 className="rq-h2"><Icon name="flag" size={20} /> Flag requests</h2>
+      <p className="hint">Only the MD and the site admin see these requests. Ignore one, or flag the request with a compulsory comment.</p>
+      {rows.map((item) => (
+        <div key={item.id} className="flag-request-row">
+          <div>
+            <strong>{personName(state, item.requestedBy)}</strong>
+            <span>{formatWhen(item.requestedAt)} · {item.target === 'stage' ? 'Stage' : item.target === 'document' ? 'Document' : 'Request'}</span>
+            <p>{item.reason}</p>
+          </div>
+          <div className="btn-row">
+            <button className="btn btn-small btn-ghost" type="button" onClick={() => store.ignoreFlagRequest(request.id, item.id)}>Ignore</button>
+            <FlagControl
+              flagged={false}
+              flagLabel="Flag"
+              onFlag={(note) => store.flagRecord({
+                requestId: request.id,
+                target: item.target || 'request',
+                stepId: item.stepId,
+                documentId: item.documentId,
+                note,
+              })}
+            />
+          </div>
+        </div>
+      ))}
     </article>
   )
 }

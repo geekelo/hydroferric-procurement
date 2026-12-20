@@ -202,10 +202,10 @@ export function Timeline({ items }) {
   return (
     <ol className="timeline">
       {items.map((item) => (
-        <li key={item.id}>
+        <li key={item.id} className={item.lead ? 'lead' : ''}>
           <div>
             <strong>{item.action}</strong>
-            <span>{item.meta}</span>
+            <span>{item.meta}{item.lead ? ` · ${item.leadLabel || 'MD / Site admin'}` : ''}</span>
           </div>
           {item.comment ? <p>{item.comment}</p> : null}
         </li>

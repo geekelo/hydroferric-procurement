@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { REQUEST_STATUS, URGENCIES, statusMeta } from '../domain/constants.js'
 import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
-import { canFlag, displayStatus, documentActionsLocked, requestActionsLocked, stageActionsLocked } from '../domain/flags.js'
+import { canFlag, commentIsLeadership, displayStatus, documentActionsLocked, requestActionsLocked, stageActionsLocked, stageAllowsFlaggedUpload } from '../domain/flags.js'
 import { currentUser, personName, requestFigures } from '../domain/selectors.js'
 import { projectRequests } from '../domain/visibility.js'
 import { useStore } from '../domain/store.jsx'
@@ -274,7 +274,7 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
   const user = currentUser(state)
   const project = state.projects.find((item) => item.id === request.projectId)
   const locked = requestActionsLocked(state, request)
-  const canUpload = !locked && (allowed || canFileOnProject(user, project))
+  const canUpload = !request.archived && (allowed || canFileOnProject(user, project))
   const canEditFlow = !locked && canEditDocumentFlow(user, request, state)
   const [stageName, setStageName] = useState('')
   const [stageDescription, setStageDescription] = useState('')
@@ -526,6 +526,8 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
   const decided = documentsDecided(rows)
   const pending = rows.filter((file) => file.stored && file.status === 'pending')
   const frozen = stageActionsLocked(state, request, step.id)
+  const uploadOpen = stageAllowsFlaggedUpload(state, request, step)
+  const canUploadHere = allowed && !waiting && !request.archived && (!settled || uploadOpen) && (!frozen || uploadOpen)
   const status = stageStatus(step, rows, waiting, settled)
   const canReviewDocuments = canApprove && !waiting && !frozen && step.decision !== 'approved'
   const canDecideStage = canApprove && !waiting && !frozen && decided && step.decision !== 'approved'
@@ -554,7 +556,7 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           onUnflag={() => unflagRecord({ requestId: request.id, target: 'stage', stepId: step.id })}
         />
       ) : null}
-      {frozen ? <StageNotice tone="lock" icon="flag" title="Request flagged">Actions stay locked until this request is unflagged.</StageNotice> : null}
+      {frozen ? <StageNotice tone="lock" icon="flag" title="Request flagged">{uploadOpen ? 'Review stays locked until this request is unflagged. Uploads are still allowed on this flagged stage.' : 'Actions stay locked until this request is unflagged.'}</StageNotice> : null}
       <section className="doc-stage-notes" aria-label="Stage instructions">
         <p className="doc-stage-notes-label">Instructions</p>
         <ul>
@@ -648,7 +650,7 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           ) : null}
         </div>
       ) : null}
-      {allowed && !waiting && !settled && !frozen ? (
+      {canUploadHere ? (
         <UploadBox
           label={`Upload ${step.label} for ${request.number}`}
           onUpload={({ file, description }) => onFile(step.id, file, description)}
@@ -746,6 +748,8 @@ function DocumentRow({ state, request, file, canApprove, canMarkPaid, canUpload,
             {file.uploadedAt ? ` · ${formatWhen(file.uploadedAt)}` : ''}
             {file.size ? ` · ${fileSize(file.size)}` : ''}
           </span>
+          {file.status === 'approved' && file.approvedBy ? <span>Accepted by {personName(state, file.approvedBy)}</span> : null}
+          {file.status === 'rejected' && file.rejectedBy ? <span>Rejected by {personName(state, file.rejectedBy)}</span> : null}
         </span>
         <span className={`pill ${file.flagged ? 'pill-bad' : `pill-${tone}`}`}>{file.flagged ? 'Flagged' : file.status === 'approved' ? 'Accepted' : file.status === 'rejected' ? 'Rejected' : 'Pending review'}</span>
       </div>
@@ -897,12 +901,15 @@ export function CommentEntry({ state, request, projectId, documentId, comment, o
   const canResolve = canResolveRequestComments(user, request)
   const name = personName(state, comment.authorId)
   const tone = AVATAR_TONES[name.length % AVATAR_TONES.length]
+  const leadership = commentIsLeadership(state, comment.authorId)
+  const author = (state.users || []).find((item) => item.id === comment.authorId)
   return (
-    <article className={`comment ${comment.resolved ? 'resolved' : ''}`}>
+    <article className={`comment ${comment.resolved ? 'resolved' : ''} ${leadership ? 'lead' : ''}`}>
       <span className={`avatar tone-${tone}`} aria-hidden="true">{initials(name)}</span>
       <div className="cm-body">
         <div className="cm-meta">
           <strong>{name}</strong>
+          {leadership ? <span className="cm-lead-tag">{author?.role === 'admin' ? 'Site admin' : 'MD'}</span> : null}
           <time>{formatWhen(comment.at)}</time>
           {comment.resolved
             ? <span className="cm-tag done"><Icon name="check" size={12} /> Resolved</span>
@@ -1018,26 +1025,27 @@ export function RequestComments({ request }) {
   )
 }
 
-function FlagControl({ flagged, onFlag, onUnflag }) {
+export function FlagControl({ flagged, onFlag, onUnflag, flagLabel = 'Flag', unflagLabel = 'Unflag' }) {
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState('')
   if (flagged) {
-    return <button className="btn btn-small btn-ghost" type="button" onClick={onUnflag}><Icon name="flag" size={14} /> Unflag</button>
+    return <button className="btn btn-small btn-ghost" type="button" onClick={onUnflag}><Icon name="flag" size={14} /> {unflagLabel}</button>
   }
   if (!open) {
-    return <button className="btn btn-small btn-ghost" type="button" onClick={() => setOpen(true)}><Icon name="flag" size={14} /> Flag</button>
+    return <button className="btn btn-small btn-ghost" type="button" onClick={() => setOpen(true)}><Icon name="flag" size={14} /> {flagLabel}</button>
   }
   return (
     <form
       className="flag-form"
       onSubmit={(event) => {
         event.preventDefault()
+        if (note.trim().length < 3) return
         onFlag(note.trim())
         setNote('')
         setOpen(false)
       }}
     >
-      <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Why this is flagged" aria-label="Flag note" />
+      <input required minLength={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Compulsory comment" aria-label="Flag comment" />
       <button className="btn btn-small btn-primary" type="submit">Flag</button>
       <button className="btn btn-small btn-ghost" type="button" onClick={() => { setOpen(false); setNote('') }}>Cancel</button>
     </form>

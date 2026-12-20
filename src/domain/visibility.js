@@ -73,7 +73,18 @@ export function projectRequests(state, user, project) {
 }
 
 export function scopeWorkspace(state, user) {
-  if (!state || !user || seesAllRecords(user)) return state
+  if (!state || !user) return state
+  if (seesAllRecords(user)) {
+    if (user.role === 'admin' || user.role === 'management') return state
+    return {
+      ...state,
+      requests: (state.requests || []).map((request) => {
+        if (!request.flagRequests) return request
+        const { flagRequests, ...rest } = request
+        return rest
+      }),
+    }
+  }
   const requests = openableRequests(state, user)
   const requestIds = new Set(requests.map((request) => request.id))
   const projectIds = new Set([
@@ -94,7 +105,11 @@ export function scopeWorkspace(state, user) {
   const verifications = (state.verifications || []).filter((item) => requestIds.has(item.requestId) || item.assigneeId === user.id)
   return {
     ...state,
-    requests,
+    requests: requests.map((request) => {
+      if (!request.flagRequests) return request
+      const { flagRequests, ...rest } = request
+      return rest
+    }),
     projects,
     quotations,
     orders,

@@ -3,7 +3,7 @@ import { roleLabel } from './constants.js'
 import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privileges.js'
 import { canDelegateStage, canManageRequest } from './desk.js'
 import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stageSettled, stepLock } from './documents.js'
-import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canSetJobStatus, requestActionsLocked, requestHasFlag, sweepFlaggedArchive } from './flags.js'
+import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canRequestFlag, canSetJobStatus, requestActionsLocked, requestHasFlag, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
 import { createSeed } from './seed.js'
 import { PAYMENT_TERMS } from './filters.js'
 import {
@@ -71,7 +71,8 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
   if (!about) return deny(state, 'Describe what this document is about.')
   const waiting = stepLock(state, request, category)
   if (waiting) return deny(state, `LOCKED (Waiting for approval of ${waiting}).`)
-  if (step.decision === 'approved') return deny(state, 'This stage is already approved.')
+  const flaggedUpload = stageAllowsFlaggedUpload(state, request, step)
+  if (step.decision === 'approved' && !flaggedUpload) return deny(state, 'This stage is already approved.')
   const document = {
     id: uid('doc'),
     category,
@@ -91,7 +92,7 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
   }
   const next = { ...project, documents: [...(project.documents || []), document] }
   let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
-  if (step.decision === 'rejected') {
+  if (step.decision === 'rejected' || (step.decision === 'approved' && flaggedUpload)) {
     const flow = documentStepsFor(request).map((item) => (
       item.id === category ? { ...item, decision: null, decidedBy: null, decidedAt: null, decisionNote: '' } : item
     ))
@@ -2131,13 +2132,15 @@ function flagRecord(state, { requestId, target, stepId, documentId, note }) {
   if (!request) return deny(state, 'Request not found.')
   if (!canFlag(user)) return deny(state, 'Only the MD and the site admin can flag a request, stage or document.')
   if (request.archived) return deny(state, 'An archived request cannot be flagged.')
+  const comment = String(note || '').trim()
+  if (comment.length < 3) return deny(state, 'Leave a comment when flagging.')
   const project = state.projects.find((item) => item.id === request.projectId)
-  const stamp = flagStamp(user, note)
+  const stamp = flagStamp(user, comment)
   let nextState = state
   let label = request.number
   if (target === 'request') {
     if (request.flagged) return deny(state, 'This request is already flagged.')
-    const nextRequest = addHistory({ ...request, ...stamp }, user.id, 'Request flagged', stamp.flagNote)
+    const nextRequest = addHistory(closeOpenFlagRequests({ ...request, ...stamp }, 'flagged', user.id), user.id, 'Request flagged', `${user.name}: ${stamp.flagNote}`)
     nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
   } else if (target === 'stage') {
     const step = documentStepsFor(request).find((item) => item.id === stepId)
@@ -2145,7 +2148,7 @@ function flagRecord(state, { requestId, target, stepId, documentId, note }) {
     if (step.flagged) return deny(state, 'This stage is already flagged.')
     label = `${request.number}: ${step.label}`
     const nextFlow = documentStepsFor(request).map((item) => item.id === stepId ? { ...item, ...stamp } : item)
-    const nextRequest = addHistory({ ...request, documentFlow: nextFlow }, user.id, 'Stage flagged', `${step.label}${stamp.flagNote ? ` · ${stamp.flagNote}` : ''}`)
+    const nextRequest = addHistory(closeOpenFlagRequests({ ...request, documentFlow: nextFlow }, 'flagged', user.id, { target: 'stage', stepId }), user.id, 'Stage flagged', `${user.name}: ${step.label} · ${stamp.flagNote}`)
     nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
   } else if (target === 'document') {
     const document = (project?.documents || []).find((item) => item.id === documentId && item.requestId === request.id)
@@ -2156,7 +2159,7 @@ function flagRecord(state, { requestId, target, stepId, documentId, note }) {
       ...project,
       documents: project.documents.map((item) => item.id === documentId ? { ...item, ...stamp } : item),
     }
-    const nextRequest = addHistory(request, user.id, 'Document flagged', `${document.name}${stamp.flagNote ? ` · ${stamp.flagNote}` : ''}`)
+    const nextRequest = addHistory(closeOpenFlagRequests(request, 'flagged', user.id, { target: 'document', documentId }), user.id, 'Document flagged', `${user.name}: ${document.name} · ${stamp.flagNote}`)
     nextState = {
       ...state,
       projects: mapById(state.projects, project.id, () => nextProject),
@@ -2180,14 +2183,14 @@ function unflagRecord(state, { requestId, target, stepId, documentId }) {
   let label = request.number
   if (target === 'request') {
     if (!request.flagged) return deny(state, 'This request is not flagged.')
-    const nextRequest = addHistory({ ...request, ...clearFlag() }, user.id, 'Request unflagged')
+    const nextRequest = addHistory({ ...request, ...clearFlag() }, user.id, 'Request unflagged', `Unflagged by ${user.name}`)
     nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
   } else if (target === 'stage') {
     const step = documentStepsFor(request).find((item) => item.id === stepId)
     if (!step?.flagged) return deny(state, 'This stage is not flagged.')
     label = `${request.number}: ${step.label}`
     const nextFlow = documentStepsFor(request).map((item) => item.id === stepId ? { ...item, ...clearFlag() } : item)
-    const nextRequest = addHistory({ ...request, documentFlow: nextFlow }, user.id, 'Stage unflagged', step.label)
+    const nextRequest = addHistory({ ...request, documentFlow: nextFlow }, user.id, 'Stage unflagged', `${step.label} · Unflagged by ${user.name}`)
     nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
   } else if (target === 'document') {
     const document = (project?.documents || []).find((item) => item.id === documentId && item.requestId === request.id)
@@ -2197,7 +2200,7 @@ function unflagRecord(state, { requestId, target, stepId, documentId }) {
       ...project,
       documents: project.documents.map((item) => item.id === documentId ? { ...item, ...clearFlag() } : item),
     }
-    const nextRequest = addHistory(request, user.id, 'Document unflagged', document.name)
+    const nextRequest = addHistory(request, user.id, 'Document unflagged', `${document.name} · Unflagged by ${user.name}`)
     nextState = {
       ...state,
       projects: mapById(state.projects, project.id, () => nextProject),
@@ -2207,6 +2210,79 @@ function unflagRecord(state, { requestId, target, stepId, documentId }) {
     return deny(state, 'Choose a request, stage or document to unflag.')
   }
   return flash(audit(nextState, 'Unflagged', 'request', request.id, label), 'good', `${label} unflagged.`)
+}
+
+function closeOpenFlagRequests(request, status, actorId, match = null) {
+  const flagRequests = (request.flagRequests || []).map((item) => {
+    if (item.status !== 'open') return item
+    if (match?.target && item.target !== match.target) return item
+    if (match?.stepId && item.stepId !== match.stepId) return item
+    if (match?.documentId && item.documentId !== match.documentId) return item
+    return { ...item, status, decidedBy: actorId, decidedAt: nowIso() }
+  })
+  return { ...request, flagRequests }
+}
+
+function notifyFlagAdmins(state, title, body, href) {
+  const ids = state.users.filter((user) => user.active && (user.role === 'management' || user.role === 'admin')).map((user) => user.id)
+  return notify(state, ids, { title, body, href })
+}
+
+function requestFlag(state, { requestId, target = 'request', stepId, documentId, reason }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canRequestFlag(user, request)) return deny(state, 'Only the creator or someone assigned to this request can request a flag.')
+  const note = String(reason || '').trim()
+  if (note.length < 3) return deny(state, 'Give a reason for requesting a flag.')
+  const project = state.projects.find((item) => item.id === request.projectId)
+  let label = request.number
+  if (target === 'stage') {
+    const step = documentStepsFor(request).find((item) => item.id === stepId)
+    if (!step) return deny(state, 'That stage is not on this flow.')
+    label = `${request.number}: ${step.label}`
+  } else if (target === 'document') {
+    const document = (project?.documents || []).find((item) => item.id === documentId && item.requestId === request.id)
+    if (!document) return deny(state, 'Document not found.')
+    label = `${request.number}: ${document.name}`
+  } else if (target !== 'request') {
+    return deny(state, 'Choose a request, stage or document to request a flag for.')
+  }
+  const already = (request.flagRequests || []).some((item) => (
+    item.status === 'open'
+    && item.requestedBy === user.id
+    && item.target === target
+    && (item.stepId || null) === (stepId || null)
+    && (item.documentId || null) === (documentId || null)
+  ))
+  if (already) return deny(state, 'You already asked for this to be flagged.')
+  const item = {
+    id: uid('frq'),
+    target,
+    stepId: stepId || null,
+    documentId: documentId || null,
+    reason: note,
+    requestedBy: user.id,
+    requestedAt: nowIso(),
+    status: 'open',
+  }
+  const nextRequest = addHistory({ ...request, flagRequests: [...(request.flagRequests || []), item] }, user.id, 'Flag requested', `${user.name}: ${note}`)
+  let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
+  nextState = notifyFlagAdmins(nextState, `${request.number} flag requested`, `${user.name} asked for ${label} to be flagged.`, `#/requests/${request.id}`)
+  return flash(audit(nextState, 'Flag requested', 'request', request.id, label), 'good', 'Flag request sent to the MD and the site admin.')
+}
+
+function ignoreFlagRequest(state, { requestId, flagRequestId }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canFlag(user)) return deny(state, 'Only the MD and the site admin can ignore a flag request.')
+  const item = (request.flagRequests || []).find((entry) => entry.id === flagRequestId)
+  if (!item || item.status !== 'open') return deny(state, 'That flag request is no longer open.')
+  const nextRequest = addHistory(closeOpenFlagRequests(request, 'ignored', user.id, { target: item.target, stepId: item.stepId, documentId: item.documentId }), user.id, 'Flag request ignored', `${user.name} ignored a flag request.`)
+  let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
+  nextState = notify(nextState, [item.requestedBy], { title: `${request.number} flag request ignored`, body: 'The MD or the site admin looked at the flag request and left the request unflagged.', href: `#/requests/${request.id}` })
+  return flash(audit(nextState, 'Flag request ignored', 'request', request.id, request.number), 'good', 'Flag request ignored.')
 }
 
 function archiveFlaggedRequest(state, { requestId, note }) {
@@ -2277,14 +2353,26 @@ function requestIdForAction(state, action) {
 }
 
 function flagBlock(state, action) {
-  const skip = new Set(['login', 'logout', 'clear-flash', 'read-notifications', 'read-notification', 'flag-record', 'unflag-record', 'archive-flagged-request', 'save-user', 'save-policy', 'restore', 'reset-demo'])
+  const skip = new Set(['login', 'logout', 'clear-flash', 'read-notifications', 'read-notification', 'flag-record', 'unflag-record', 'request-flag', 'ignore-flag-request', 'archive-flagged-request', 'save-user', 'save-policy', 'restore', 'reset-demo'])
   if (skip.has(action.type)) return null
   const requestId = requestIdForAction(state, action)
   if (!requestId) return null
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return null
   if (request.archived) return 'This request is archived.'
-  if (requestHasFlag(state, request)) return 'This request is flagged. Unflag it before taking another action.'
+  if (requestHasFlag(state, request)) {
+    if (action.type === 'add-project-document') {
+      const step = documentStepsFor(request).find((item) => item.id === action.category)
+      if (step && stageAllowsFlaggedUpload(state, request, step)) return null
+    }
+    if (action.type === 'add-mobilization-receipt') {
+      const project = state.projects.find((item) => item.id === action.projectId)
+      const document = (project?.documents || []).find((item) => item.id === action.documentId)
+      const step = documentStepsFor(request).find((item) => item.id === 'mobilization')
+      if (document && step && (stageAllowsFlaggedUpload(state, request, step) || document.flagged)) return null
+    }
+    return 'This request is flagged. Unflag it before taking another action.'
+  }
   return null
 }
 
@@ -2406,6 +2494,10 @@ export function reducer(state, action) {
       return flagRecord(state, action)
     case 'unflag-record':
       return unflagRecord(state, action)
+    case 'request-flag':
+      return requestFlag(state, action)
+    case 'ignore-flag-request':
+      return ignoreFlagRequest(state, action)
     case 'archive-flagged-request':
       return archiveFlaggedRequest(state, action)
     case 'set-operational-status':

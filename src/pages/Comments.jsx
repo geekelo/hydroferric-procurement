@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { canResolveRequestComments, menuComments } from '../domain/documents.js'
+import { commentIsLeadership } from '../domain/flags.js'
 import { currentUser, personName } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { ResolveNoteForm } from '../components/Documents.jsx'
@@ -136,8 +137,10 @@ function CommentItem({ state, user, store, comment, mode }) {
   const tone = AVATAR_TONES[name.length % AVATAR_TONES.length]
   const canManage = canResolveRequestComments(user, comment.request)
   const month = monthLabel(monthKey(whenResolved(comment)), true)
+  const leadership = commentIsLeadership(state, comment.authorId)
+  const author = (state.users || []).find((item) => item.id === comment.authorId)
   return (
-    <article className={`cm-item ${mode}`}>
+    <article className={`cm-item ${mode} ${leadership ? 'lead' : ''}`}>
       <div className="cm-doc">
         <Icon name="file" size={16} />
         <a href={`#/projects/${comment.projectId}?request=${comment.request.id}`}>{comment.request.number}</a>
@@ -159,6 +162,7 @@ function CommentItem({ state, user, store, comment, mode }) {
         <div className="cm-main">
           <div className="cm-meta">
             <strong>{name}</strong>
+            {leadership ? <span className="cm-lead-tag">{author?.role === 'admin' ? 'Site admin' : 'MD'}</span> : null}
             <time>{formatWhen(comment.at)}</time>
             {mode === 'new' ? <span className="cm-tag new">New</span> : null}
           </div>

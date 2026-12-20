@@ -1,4 +1,5 @@
 import { documentStepsFor } from './documents.js'
+import { requestAssignedTo } from './visibility.js'
 
 export const FLAG_ARCHIVE_DAYS = 30
 
@@ -20,6 +21,44 @@ export const JOB_STATUSES = [
 
 export function canFlag(user) {
   return Boolean(user && user.active !== false && (user.role === 'management' || user.role === 'admin'))
+}
+
+export function canSeeFlagRequests(user) {
+  return canFlag(user)
+}
+
+export function canRequestFlag(user, request) {
+  if (!user || !request || user.active === false || request.archived) return false
+  if (canFlag(user)) return false
+  if (request.requesterId === user.id) return true
+  return requestAssignedTo(request, user.id)
+}
+
+export function openFlagRequests(request) {
+  return (request?.flagRequests || []).filter((item) => item.status === 'open')
+}
+
+export function commentIsLeadership(state, authorId) {
+  const user = (state?.users || []).find((item) => item.id === authorId)
+  return Boolean(user && (user.role === 'management' || user.role === 'admin'))
+}
+
+export function stageAllowsFlaggedUpload(state, request, step) {
+  if (!request || !step || request.archived) return false
+  if (request.flagged || step.flagged) return true
+  return requestDocuments(state, request).some((file) => file.category === step.id && file.flagged)
+}
+
+export function stripFlagRequests(state, user) {
+  if (!state || canSeeFlagRequests(user)) return state
+  return {
+    ...state,
+    requests: (state.requests || []).map((request) => {
+      if (!request.flagRequests) return request
+      const { flagRequests, ...rest } = request
+      return rest
+    }),
+  }
 }
 
 export function canArchiveFlagged(user, request) {
@@ -108,6 +147,24 @@ export function flaggedRequests(state, user, { archived = false } = {}) {
     if (archived) return Boolean(request.archived)
     return requestHasFlag(state, request)
   })
+}
+
+export function flaggedNavCount(state, user) {
+  const flagged = flaggedRequests(state, user).length
+  if (!canSeeFlagRequests(user)) return flagged
+  const open = (state.requests || []).reduce((sum, request) => sum + openFlagRequests(request).length, 0)
+  return flagged + open
+}
+
+export function pendingFlagRequests(state, user) {
+  if (!canSeeFlagRequests(user)) return []
+  const rows = []
+  for (const request of state.requests || []) {
+    for (const item of openFlagRequests(request)) {
+      rows.push({ ...item, request })
+    }
+  }
+  return rows.sort((a, b) => String(b.requestedAt || '').localeCompare(String(a.requestedAt || '')))
 }
 
 export function sweepFlaggedArchive(state, now = Date.now()) {

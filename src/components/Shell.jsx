@@ -3,7 +3,7 @@ import logo from '../assets/logo.png'
 import { ROLE_TONE, roleLabel } from '../domain/constants.js'
 import { homeHash, navFor } from '../domain/desk.js'
 import { menuComments } from '../domain/documents.js'
-import { flaggedRequests } from '../domain/flags.js'
+import { flaggedNavCount } from '../domain/flags.js'
 import { currentUser, pendingItems } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { Icon } from './Icons.jsx'
@@ -23,7 +23,7 @@ export function Shell({ hash, children }) {
   const pending = user ? pendingItems(state, user).length : 0
   const unread = state.notifications.filter((item) => item.userId === user?.id && !item.read).length
   const openComments = user ? menuComments(state, user).filter((comment) => !comment.resolved).length : 0
-  const flagged = user ? flaggedRequests(state, user).length : 0
+  const flagged = user ? flaggedNavCount(state, user) : 0
   const path = hash.split('?')[0]
   const home = homeHash(user)
   useEffect(() => {
