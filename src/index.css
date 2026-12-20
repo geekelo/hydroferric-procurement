@@ -112,7 +112,9 @@ p { margin: 0; }
 .page .kicker::after { content: ''; display: block; width: 28px; height: 3px; margin-top: 5px; border-radius: 99px; background: #d12323; }
 .kicker.light { color: #c5d7e8; }
 .page-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; }
+.page-head > div { flex: 1; min-width: 0; }
 .lead { color: var(--muted); max-width: 68ch; margin-top: 6px; }
+.page-head .lead.wide { max-width: none; width: 100%; }
 .head-actions, .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
 .card-pad { padding: 18px; }

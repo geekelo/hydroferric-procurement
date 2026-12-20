@@ -13,13 +13,13 @@ export function StatusBadge({ map, status }) {
   return <Badge tone={meta.tone}>{meta.label}</Badge>
 }
 
-export function PageHead({ kicker, title, lead, children }) {
+export function PageHead({ kicker, title, lead, children, wideLead = false }) {
   return (
     <header className="page-head">
       <div>
         <p className="kicker">{kicker}</p>
         <h1>{title}</h1>
-        {lead ? <p className="lead">{lead}</p> : null}
+        {lead ? <p className={`lead${wideLead ? ' wide' : ''}`}>{lead}</p> : null}
       </div>
       {children ? <div className="head-actions">{children}</div> : null}
     </header>
