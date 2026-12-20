@@ -6,7 +6,8 @@ import { deskOf, homeHash } from './domain/desk.js'
 import { canSeeSection, hasPrivilege } from './domain/privileges.js'
 import { Admin } from './pages/Admin.jsx'
 import { Comments } from './pages/Comments.jsx'
-import { Activity, Done, Notifications, Pending } from './pages/Dashboard.jsx'
+import { Flagged } from './pages/Flagged.jsx'
+import { Activity, Desk, Notifications } from './pages/Dashboard.jsx'
 import { InvoiceDetail, InvoiceForm } from './pages/Invoices.jsx'
 import { Login } from './pages/Login.jsx'
 import { OrderDetail } from './pages/Orders.jsx'
@@ -63,10 +64,12 @@ function Workspace() {
   const [section, id] = parseRoute(hash).parts
   const title = {
     requests: 'Requests',
-    pending: 'Pending',
-    done: 'Done',
+    desk: 'Desk',
+    pending: 'Desk',
+    done: 'Desk',
     notifications: 'Notifications',
     comments: 'Comments',
+    flagged: 'Flagged',
     activity: 'Activity',
     quotations: 'Quotations',
     orders: 'Purchase Orders',
@@ -88,9 +91,11 @@ function Workspace() {
     if (!section || section === 'overview' || section === 'dashboard' || section === 'approvals' && desk !== 'approving') {
       if (window.location.hash !== home) window.location.hash = home
     }
-    if (section === 'approvals' && desk === 'approving' && window.location.hash !== '#/pending') {
-      window.location.hash = '#/pending'
+    if (section === 'approvals' && desk === 'approving' && window.location.hash !== '#/desk') {
+      window.location.hash = '#/desk'
     }
+    if (section === 'pending' && window.location.hash !== '#/desk') window.location.hash = '#/desk'
+    if (section === 'done' && window.location.hash !== '#/desk/done') window.location.hash = '#/desk/done'
   }, [user, section, desk, home])
 
   if (ready === false) {
@@ -111,10 +116,11 @@ function Workspace() {
     const query = route.search
     if (!part || part === 'overview' || part === 'dashboard' || part === 'approvals') return build(home)
     if (!pageAllowed(desk, part, key, user)) return <Empty title="That page is not on your desk" action={homeLink} />
-    if (part === 'pending') return <Pending />
-    if (part === 'done') return <Done />
+    if (part === 'desk' || part === 'pending') return <Desk tab={key === 'done' || part === 'done' ? 'done' : 'pending'} />
+    if (part === 'done') return <Desk tab="done" />
     if (part === 'notifications') return <Notifications />
     if (part === 'comments') return <Comments />
+    if (part === 'flagged') return <Flagged />
     if (part === 'activity') return <Activity />
     if (part === 'requests' && key === 'new') return <RequestForm key={query.get('project') || 'new'} projectId={query.get('project') || ''} />
     if (part === 'requests' && verb === 'edit') return <RequestForm key={key} id={key} />
@@ -171,11 +177,11 @@ function pageAllowed(desk, section, id, user) {
   if (!section || section === 'overview' || section === 'dashboard' || section === 'approvals') return true
   if (!canSeeSection(user, section)) return false
   const lists = {
-    approving: ['pending', 'done', 'requests', 'notifications', 'comments'],
-    department: ['projects', 'requests', 'notifications', 'comments', 'reports'],
-    accounts: ['notifications', 'comments', 'payments', 'projects', 'requests', 'reports'],
-    executive: ['activity', 'projects', 'notifications', 'comments', 'requests', 'payments', 'reports'],
-    admin: ['activity', 'projects', 'notifications', 'comments', 'requests', 'payments', 'reports', 'admin'],
+    approving: ['desk', 'pending', 'done', 'projects', 'requests', 'notifications', 'comments', 'flagged'],
+    department: ['desk', 'pending', 'done', 'projects', 'requests', 'notifications', 'comments', 'flagged', 'reports'],
+    accounts: ['desk', 'pending', 'done', 'notifications', 'comments', 'flagged', 'payments', 'projects', 'requests', 'reports'],
+    executive: ['desk', 'pending', 'done', 'activity', 'projects', 'notifications', 'comments', 'flagged', 'requests', 'payments', 'reports'],
+    admin: ['desk', 'pending', 'done', 'activity', 'projects', 'notifications', 'comments', 'flagged', 'requests', 'payments', 'reports', 'admin'],
   }
   if ((lists[desk] || []).includes(section)) {
     if (section === 'requests' && id === 'new') return hasPrivilege(user, 'act_create_request')

@@ -10,39 +10,60 @@ import { formatWhen } from '../lib/format.js'
 import { StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock } from '../domain/documents.js'
 import { VerificationCard } from '../components/Verification.jsx'
+import { hasPrivilege } from '../domain/privileges.js'
 import { DecisionForm, Empty, PageHead } from '../components/ui.jsx'
 import { useState } from 'react'
 
-export function Pending() {
+export function Desk({ tab = 'pending' }) {
   const { state } = useStore()
   const user = currentUser(state)
-  const tasks = pendingItems(state, user)
   const verifying = user.role === 'verifier'
+  const showPending = hasPrivilege(user, 'see_pending')
+  const showDone = hasPrivilege(user, 'see_done')
+  const active = tab === 'done' && showDone ? 'done' : showPending ? 'pending' : 'done'
   return (
     <>
       <PageHead
         kicker={verifying ? 'Verifying' : 'Approving'}
-        title="Pending"
-        lead={verifying ? 'Delivery checklists waiting for your confirmation.' : 'Items waiting for your decision.'}
+        title="Desk"
+        lead={active === 'done'
+          ? (verifying ? 'Delivery confirmations you have already recorded.' : 'Decisions and stage reviews you have already recorded.')
+          : (verifying ? 'Delivery checklists waiting for your confirmation.' : 'Items waiting for your decision.')}
       />
-      {tasks.length ? (
-        <div className="stack">
-          {tasks.map((task) => <PendingCard key={task.id} task={task} />)}
-        </div>
-      ) : (
-        <Empty
-          title="Nothing is pending"
-          text={verifying
-            ? 'When accounts hold an invoice for delivery confirmation, the checklist will appear here.'
-            : 'When a requisition, quotation, payment or delivery reaches you, it will appear here.'}
-        />
-      )}
+      <div className="cm-tabs desk-tabs" role="tablist" aria-label="Desk">
+        {showPending ? <a className={`cm-tab ${active === 'pending' ? 'on' : ''}`} href="#/desk" role="tab" aria-selected={active === 'pending'}>PENDING</a> : null}
+        {showDone ? <a className={`cm-tab ${active === 'done' ? 'on' : ''}`} href="#/desk/done" role="tab" aria-selected={active === 'done'}>DONE</a> : null}
+      </div>
+      {active === 'done' ? <DoneList /> : <PendingList />}
     </>
   )
 }
 
+export function Pending() {
+  return <Desk tab="pending" />
+}
+
+function PendingList() {
+  const { state } = useStore()
+  const user = currentUser(state)
+  const tasks = pendingItems(state, user)
+  const verifying = user.role === 'verifier'
+  return tasks.length ? (
+    <div className="stack">
+      {tasks.map((task) => <PendingCard key={task.id} task={task} />)}
+    </div>
+  ) : (
+    <Empty
+      title="Nothing is pending"
+      text={verifying
+        ? 'When accounts hold an invoice for delivery confirmation, the checklist will appear here.'
+        : 'When a requisition, quotation, payment, delivery or assigned stage reaches you, it will appear here.'}
+    />
+  )
+}
+
 function taskRequest(state, task) {
-  if (task.type === 'request' || task.type === 'quotation') return requestById(state, task.recordId)
+  if (task.type === 'request' || task.type === 'quotation' || task.type === 'document') return requestById(state, task.recordId)
   if (task.type === 'increase') return requestById(state, state.orders.find((order) => order.id === task.recordId)?.requestId)
   return null
 }
@@ -104,29 +125,23 @@ function PendingCard({ task }) {
 }
 
 export function Done() {
+  return <Desk tab="done" />
+}
+
+function DoneList() {
   const { state } = useStore()
   const user = currentUser(state)
   const rows = decidedItems(state, user)
-  const verifying = user.role === 'verifier'
-  return (
-    <>
-      <PageHead
-        kicker={verifying ? 'Verifying' : 'Approving'}
-        title="Done"
-        lead={verifying ? 'Delivery confirmations you have already recorded.' : 'Decisions you have already recorded.'}
-      />
-      {rows.length ? (
-        <section className="card card-pad">
-          {rows.map((row) => (
-            <a key={row.id} className="task" href={row.href}>
-              <strong>{row.title}</strong>
-              <span>{row.detail} · {formatWhen(row.at)}</span>
-            </a>
-          ))}
-        </section>
-      ) : <Empty title="No decisions yet" />}
-    </>
-  )
+  return rows.length ? (
+    <section className="card card-pad">
+      {rows.map((row) => (
+        <a key={row.id} className="task" href={row.href}>
+          <strong>{row.title}</strong>
+          <span>{row.detail} · {formatWhen(row.at)}</span>
+        </a>
+      ))}
+    </section>
+  ) : <Empty title="No decisions yet" />
 }
 
 export function Notifications() {

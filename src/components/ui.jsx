@@ -115,6 +115,18 @@ export function Modal({ title, onClose, children, wide = false, className = '', 
   )
 }
 
+export function ConfirmDialog({ title, text, confirmLabel = 'Continue', cancelLabel = 'Cancel', onConfirm, onCancel }) {
+  return (
+    <Modal title={title} onClose={onCancel}>
+      <p className="lead">{text}</p>
+      <div className="btn-row">
+        <button className="btn btn-ghost" type="button" onClick={onCancel}>{cancelLabel}</button>
+        <button className="btn btn-primary" type="button" onClick={onConfirm}>{confirmLabel}</button>
+      </div>
+    </Modal>
+  )
+}
+
 export function Empty({ title, text, action }) {
   return (
     <div className="empty">

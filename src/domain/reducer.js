@@ -2,7 +2,8 @@ import { monthKey, uid } from '../lib/format.js'
 import { roleLabel } from './constants.js'
 import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privileges.js'
 import { canDelegateStage, canManageRequest } from './desk.js'
-import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsAccepted, documentsDecided, documentsForRequest, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stageSettled, stepLock } from './documents.js'
+import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stageSettled, stepLock } from './documents.js'
+import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canSetJobStatus, requestActionsLocked, requestHasFlag, sweepFlaggedArchive } from './flags.js'
 import { createSeed } from './seed.js'
 import { PAYMENT_TERMS } from './filters.js'
 import {
@@ -273,8 +274,9 @@ function approveDocument(state, { projectId, documentId }) {
     ...project,
     documents: project.documents.map((item) => item.id === documentId ? { ...item, status: 'approved', approvedBy: user.id, approvedAt: nowIso() } : item),
   }
+  const reviewed = markProcessing({ ...state, projects: mapById(state.projects, projectId, () => next) }, request, user.id)
   return flash(
-    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Document approved', 'project', projectId, document.name),
+    audit(reviewed, 'Document approved', 'project', projectId, document.name),
     'good',
     `${document.name} accepted.`,
   )
@@ -304,8 +306,9 @@ function rejectDocument(state, { projectId, documentId, reason }) {
       rejectionNote: note,
     } : item),
   }
+  const reviewed = markProcessing({ ...state, projects: mapById(state.projects, projectId, () => next) }, request, user.id)
   return flash(
-    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Document rejected', 'project', projectId, `${document.name}: ${note}`),
+    audit(reviewed, 'Document rejected', 'project', projectId, `${document.name}: ${note}`),
     'good',
     `${document.name} rejected.`,
   )
@@ -332,13 +335,12 @@ function approveFlowStep(state, { projectId, requestId, stepId }) {
   if (step.decision === 'approved') return deny(state, 'This stage is already approved.')
   const rows = documentsForRequest(state, request).filter((file) => file.category === stepId)
   if (!documentsDecided(rows)) return deny(state, 'Accept or reject every document before deciding this stage.')
-  if (!documentsAccepted(rows)) return deny(state, 'Every document must be accepted before this stage can be approved.')
   const decidedAt = nowIso()
   const nextFlow = documentStepsFor(request).map((item) => (
     item.id === stepId ? { ...item, decision: 'approved', decidedBy: user.id, decidedAt, decisionNote: '' } : item
   ))
   const nextRequest = addHistory(
-    { ...request, documentFlow: nextFlow },
+    markProcessingRequest({ ...request, documentFlow: nextFlow }, user.id),
     user.id,
     'Document stage approved',
     step.label,
@@ -372,7 +374,7 @@ function rejectFlowStep(state, { projectId, requestId, stepId, reason }) {
     item.id === stepId ? { ...item, decision: 'rejected', decidedBy: user.id, decidedAt, decisionNote: note } : item
   ))
   const nextRequest = addHistory(
-    { ...request, documentFlow: nextFlow },
+    markProcessingRequest({ ...request, documentFlow: nextFlow }, user.id),
     user.id,
     'Document stage disapproved',
     `${step.label}: ${note}`,
@@ -780,7 +782,7 @@ function decideRequest(state, { id, decision, comment }) {
     status = 'approved'
     action = 'Initial approval completed'
   }
-  const next = addHistory({ ...request, status, approval }, user.id, action, comment || '')
+  const next = addHistory(markProcessingRequest({ ...request, status, approval }, user.id), user.id, action, comment || '')
   let nextState = audit(
     { ...state, requests: mapById(state.requests, id, () => next) },
     action,
@@ -2053,6 +2055,227 @@ function savePolicy(state, policy) {
   return flash(audit({ ...state, policy: next }, 'Approval policy updated', 'policy', 'policy', 'Thresholds saved.'), 'good', 'Approval policy saved. Requests submitted from now on use it.')
 }
 
+function withProcessing(request, actorId) {
+  if (!request || request.operationalStatus) return request
+  return addHistory(
+    { ...request, operationalStatus: 'processing', operationalStatusAt: nowIso(), operationalStatusBy: actorId },
+    actorId,
+    'Status changed to Processing',
+  )
+}
+
+function markProcessing(state, request, actorId) {
+  if (!request) return state
+  const current = state.requests.find((item) => item.id === request.id)
+  if (!current) return state
+  const next = withProcessing(current, actorId)
+  if (next === current) return state
+  return { ...state, requests: mapById(state.requests, request.id, () => next) }
+}
+
+function markProcessingRequest(request, actorId) {
+  return withProcessing(request, actorId)
+}
+
+function flagStamp(user, note) {
+  return {
+    flagged: true,
+    flaggedBy: user.id,
+    flaggedAt: nowIso(),
+    flagNote: String(note || '').trim(),
+  }
+}
+
+function clearFlag() {
+  return { flagged: false, flaggedBy: null, flaggedAt: null, flagNote: '' }
+}
+
+function flagTargets(state, request) {
+  const project = state.projects.find((item) => item.id === request.projectId)
+  return {
+    request: Boolean(request.flagged),
+    stages: documentStepsFor(request).filter((step) => step.flagged).map((step) => step.label),
+    documents: (project?.documents || []).filter((file) => file.requestId === request.id && file.flagged).map((file) => file.name),
+  }
+}
+
+function notifyFlagWatchers(state, request, title, body) {
+  const ids = new Set([request.requesterId])
+  for (const step of documentStepsFor(request)) {
+    if (step.approverId) ids.add(step.approverId)
+  }
+  for (const level of [...(request.approval?.levels || []), ...(request.quoteApproval?.levels || [])]) {
+    if (level.designatedUserId) ids.add(level.designatedUserId)
+  }
+  for (const user of state.users) {
+    if (user.active && user.role === 'reviewer') ids.add(user.id)
+  }
+  return notify(state, [...ids], { title, body, href: `#/requests/${request.id}` })
+}
+
+function flagRecord(state, { requestId, target, stepId, documentId, note }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canFlag(user)) return deny(state, 'Only the MD and the site admin can flag a request, stage or document.')
+  if (request.archived) return deny(state, 'An archived request cannot be flagged.')
+  const project = state.projects.find((item) => item.id === request.projectId)
+  const stamp = flagStamp(user, note)
+  let nextState = state
+  let label = request.number
+  if (target === 'request') {
+    if (request.flagged) return deny(state, 'This request is already flagged.')
+    const nextRequest = addHistory({ ...request, ...stamp }, user.id, 'Request flagged', stamp.flagNote)
+    nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
+  } else if (target === 'stage') {
+    const step = documentStepsFor(request).find((item) => item.id === stepId)
+    if (!step) return deny(state, 'That stage is not on this flow.')
+    if (step.flagged) return deny(state, 'This stage is already flagged.')
+    label = `${request.number}: ${step.label}`
+    const nextFlow = documentStepsFor(request).map((item) => item.id === stepId ? { ...item, ...stamp } : item)
+    const nextRequest = addHistory({ ...request, documentFlow: nextFlow }, user.id, 'Stage flagged', `${step.label}${stamp.flagNote ? ` · ${stamp.flagNote}` : ''}`)
+    nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
+  } else if (target === 'document') {
+    const document = (project?.documents || []).find((item) => item.id === documentId && item.requestId === request.id)
+    if (!document) return deny(state, 'Document not found.')
+    if (document.flagged) return deny(state, 'This document is already flagged.')
+    label = `${request.number}: ${document.name}`
+    const nextProject = {
+      ...project,
+      documents: project.documents.map((item) => item.id === documentId ? { ...item, ...stamp } : item),
+    }
+    const nextRequest = addHistory(request, user.id, 'Document flagged', `${document.name}${stamp.flagNote ? ` · ${stamp.flagNote}` : ''}`)
+    nextState = {
+      ...state,
+      projects: mapById(state.projects, project.id, () => nextProject),
+      requests: mapById(state.requests, request.id, () => nextRequest),
+    }
+  } else {
+    return deny(state, 'Choose a request, stage or document to flag.')
+  }
+  const flagged = nextState.requests.find((item) => item.id === request.id)
+  nextState = notifyFlagWatchers(nextState, flagged, `${request.number} flagged`, `${label} was flagged. Actions stay locked until it is unflagged.`)
+  return flash(audit(nextState, 'Flagged', 'request', request.id, label), 'good', `${label} flagged.`)
+}
+
+function unflagRecord(state, { requestId, target, stepId, documentId }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canFlag(user)) return deny(state, 'Only the MD and the site admin can unflag a request, stage or document.')
+  const project = state.projects.find((item) => item.id === request.projectId)
+  let nextState = state
+  let label = request.number
+  if (target === 'request') {
+    if (!request.flagged) return deny(state, 'This request is not flagged.')
+    const nextRequest = addHistory({ ...request, ...clearFlag() }, user.id, 'Request unflagged')
+    nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
+  } else if (target === 'stage') {
+    const step = documentStepsFor(request).find((item) => item.id === stepId)
+    if (!step?.flagged) return deny(state, 'This stage is not flagged.')
+    label = `${request.number}: ${step.label}`
+    const nextFlow = documentStepsFor(request).map((item) => item.id === stepId ? { ...item, ...clearFlag() } : item)
+    const nextRequest = addHistory({ ...request, documentFlow: nextFlow }, user.id, 'Stage unflagged', step.label)
+    nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
+  } else if (target === 'document') {
+    const document = (project?.documents || []).find((item) => item.id === documentId && item.requestId === request.id)
+    if (!document?.flagged) return deny(state, 'This document is not flagged.')
+    label = `${request.number}: ${document.name}`
+    const nextProject = {
+      ...project,
+      documents: project.documents.map((item) => item.id === documentId ? { ...item, ...clearFlag() } : item),
+    }
+    const nextRequest = addHistory(request, user.id, 'Document unflagged', document.name)
+    nextState = {
+      ...state,
+      projects: mapById(state.projects, project.id, () => nextProject),
+      requests: mapById(state.requests, request.id, () => nextRequest),
+    }
+  } else {
+    return deny(state, 'Choose a request, stage or document to unflag.')
+  }
+  return flash(audit(nextState, 'Unflagged', 'request', request.id, label), 'good', `${label} unflagged.`)
+}
+
+function archiveFlaggedRequest(state, { requestId, note }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canArchiveFlagged(user, request)) return deny(state, 'Only the creator, the MD or the site admin can archive a flagged request.')
+  if (request.archived) return deny(state, 'This request is already archived.')
+  if (!requestHasFlag(state, request)) return deny(state, 'Only a flagged request can be archived.')
+  const nextRequest = addHistory({
+    ...request,
+    archived: true,
+    archivedAt: nowIso(),
+    archivedBy: user.id,
+    archiveNote: String(note || '').trim() || 'Moved to archive.',
+  }, user.id, 'Flagged request archived', String(note || '').trim())
+  return flash(
+    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Flagged request archived', 'request', request.id, request.number),
+    'good',
+    `${request.number} moved to archive.`,
+  )
+}
+
+function setOperationalStatus(state, { requestId, status, note }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before changing the status.')
+  const nextStatus = String(status || '')
+  if (nextStatus === 'paid_completed') {
+    if (!canMarkPaidCompleted(user)) return deny(state, 'Accounts records a request as paid and completed.')
+  } else if (JOB_STATUSES.includes(nextStatus)) {
+    if (!canSetJobStatus(user, request)) return deny(state, 'Only the creator can set the job status.')
+  } else {
+    return deny(state, 'Choose a job status.')
+  }
+  if (!request.operationalStatus) return deny(state, 'Review activity has to start before this status can be set.')
+  if (request.operationalStatus === 'paid_completed') return deny(state, 'A paid and completed request cannot change status.')
+  const labels = {
+    unpaid_in_progress: 'Unpaid in progress',
+    partly_paid_in_progress: 'Partly paid in progress',
+    unpaid_done: 'Unpaid done',
+    partly_paid_done: 'Partly paid done',
+    paid_completed: 'Paid and completed',
+  }
+  const nextRequest = addHistory({
+    ...request,
+    operationalStatus: nextStatus,
+    operationalStatusAt: nowIso(),
+    operationalStatusBy: user.id,
+  }, user.id, `Status changed to ${labels[nextStatus]}`, String(note || '').trim())
+  return flash(
+    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Request status changed', 'request', request.id, `${request.number}: ${labels[nextStatus]}`),
+    'good',
+    `${request.number} is now ${labels[nextStatus]}.`,
+  )
+}
+
+function requestIdForAction(state, action) {
+  if (action.requestId) return action.requestId
+  if (action.id && state.requests.some((item) => item.id === action.id)) return action.id
+  if (action.documentId || action.projectId) {
+    const project = state.projects.find((item) => item.id === action.projectId)
+    const document = (project?.documents || []).find((item) => item.id === action.documentId)
+    return document?.requestId || action.requestId || null
+  }
+  return null
+}
+
+function flagBlock(state, action) {
+  const skip = new Set(['login', 'logout', 'clear-flash', 'read-notifications', 'read-notification', 'flag-record', 'unflag-record', 'archive-flagged-request', 'save-user', 'save-policy', 'restore', 'reset-demo'])
+  if (skip.has(action.type)) return null
+  const requestId = requestIdForAction(state, action)
+  if (!requestId) return null
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return null
+  if (request.archived) return 'This request is archived.'
+  if (requestHasFlag(state, request)) return 'This request is flagged. Unflag it before taking another action.'
+  return null
+}
+
 function restore(state, data) {
   const user = actor(state)
   if (!hasPrivilege(user, 'act_manage_users')) return deny(state, 'You do not have privilege to restore a backup.')
@@ -2063,6 +2286,9 @@ function restore(state, data) {
 }
 
 export function reducer(state, action) {
+  state = sweepFlaggedArchive(state)
+  const blocked = flagBlock(state, action)
+  if (blocked) return deny(state, blocked)
   switch (action.type) {
     case 'login':
       return login(state, action.email, action.password)
@@ -2162,6 +2388,16 @@ export function reducer(state, action) {
       return archiveCommentMonth(state, action)
     case 'designate-stage':
       return designateStage(state, action)
+    case 'sweep-flagged':
+      return state
+    case 'flag-record':
+      return flagRecord(state, action)
+    case 'unflag-record':
+      return unflagRecord(state, action)
+    case 'archive-flagged-request':
+      return archiveFlaggedRequest(state, action)
+    case 'set-operational-status':
+      return setOperationalStatus(state, action)
     case 'save-user':
       return saveUser(state, action.user)
     case 'save-policy':

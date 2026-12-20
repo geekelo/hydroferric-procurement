@@ -54,6 +54,14 @@ export const REQUEST_STATUS = {
   po_issued: { label: 'Order issued', tone: 'good' },
   closed: { label: 'Closed', tone: 'neutral' },
   cancelled: { label: 'Cancelled', tone: 'bad' },
+  flagged: { label: 'Flagged', tone: 'bad' },
+  archived: { label: 'Archived', tone: 'neutral' },
+  processing: { label: 'Processing', tone: 'info' },
+  unpaid_in_progress: { label: 'Unpaid in progress', tone: 'warn' },
+  partly_paid_in_progress: { label: 'Partly paid in progress', tone: 'teal' },
+  unpaid_done: { label: 'Unpaid done', tone: 'warn' },
+  partly_paid_done: { label: 'Partly paid done', tone: 'teal' },
+  paid_completed: { label: 'Paid and completed', tone: 'good' },
 }
 
 export const QUOTE_STATUS = {

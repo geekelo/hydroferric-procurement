@@ -212,7 +212,7 @@ p { margin: 0; }
 .rq-progress { padding: 16px 20px 12px; }
 .rq-steps-wrap { overflow-x: auto; padding-bottom: 6px; }
 .rq-steps { list-style: none; display: flex; margin: 0; padding: 4px 0 8px; min-width: 0; }
-.rq-steps li { flex: 1; position: relative; text-align: center; font-size: 0.78rem; font-weight: 700; color: var(--muted); }
+.rq-steps li { flex: 1; min-width: 108px; position: relative; text-align: center; font-size: 0.78rem; font-weight: 700; color: var(--muted); }
 .rq-steps li span { display: grid; place-items: center; width: 22px; height: 22px; margin: 0 auto 6px; border-radius: 999px; border: 2px solid #b7cbe0; background: white; position: relative; z-index: 1; color: white; }
 .rq-steps li.done { color: var(--ink); }
 .rq-steps li.done span { background: var(--purple-deep); border-color: var(--purple-deep); }
@@ -370,6 +370,9 @@ p { margin: 0; }
 .doc-comment-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--purple); font: inherit; font-size: 0.82rem; font-weight: 700; padding: 4px 0; cursor: pointer; }
 .doc-comment-toggle:hover { text-decoration: underline; }
 .doc-comment-toggle .ico { flex: none; }
+.flag-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.flag-form input { min-width: 180px; flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font: inherit; }
+.rq-head h1 .ico, .doc-stage-head h3 .ico, .doc-file strong .ico, .table .link .ico { color: #d12323; margin-right: 4px; }
 .comment-list { display: flex; flex-direction: column; gap: 10px; }
 .comment { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: start; background: white; border: 1px solid var(--line); border-left: 3px solid #d12323; border-radius: 12px; padding: 12px 14px; }
 .comment.resolved { background: #f4f8fb; border-left-color: #2a5c8c; }
@@ -419,6 +422,8 @@ p { margin: 0; }
 
 .cm-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .cm-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.desk-tabs { margin: 0 0 16px; }
+.desk-tabs .cm-tab { letter-spacing: 0.06em; }
 .cm-tab { display: inline-flex; align-items: center; gap: 8px; border: 1px solid transparent; background: transparent; color: var(--ink); font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 999px; cursor: pointer; }
 .cm-tab:hover { background: #eef3f7; }
 .cm-tab-short { display: none; }

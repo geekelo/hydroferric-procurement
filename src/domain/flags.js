@@ -1,0 +1,128 @@
+import { documentStepsFor } from './documents.js'
+
+export const FLAG_ARCHIVE_DAYS = 30
+
+export const OPERATIONAL_STATUSES = [
+  'processing',
+  'unpaid_in_progress',
+  'partly_paid_in_progress',
+  'unpaid_done',
+  'partly_paid_done',
+  'paid_completed',
+]
+
+export const JOB_STATUSES = [
+  'unpaid_in_progress',
+  'partly_paid_in_progress',
+  'unpaid_done',
+  'partly_paid_done',
+]
+
+export function canFlag(user) {
+  return Boolean(user && user.active !== false && (user.role === 'management' || user.role === 'admin'))
+}
+
+export function canArchiveFlagged(user, request) {
+  if (!user || !request || user.active === false) return false
+  return user.role === 'management' || user.role === 'admin' || request.requesterId === user.id
+}
+
+export function canSetJobStatus(user, request) {
+  return Boolean(user && request && user.active !== false && request.requesterId === user.id)
+}
+
+export function canMarkPaidCompleted(user) {
+  return Boolean(user && user.active !== false && (user.role === 'finance' || user.role === 'admin'))
+}
+
+export function requestDocuments(state, request) {
+  if (!request) return []
+  const project = (state.projects || []).find((item) => item.id === request.projectId)
+  return (project?.documents || []).filter((item) => item.requestId === request.id)
+}
+
+export function requestHasFlag(state, request) {
+  if (!request || request.archived) return false
+  if (request.flagged) return true
+  if (documentStepsFor(request).some((step) => step.flagged)) return true
+  return requestDocuments(state, request).some((file) => file.flagged)
+}
+
+export function requestActionsLocked(state, request) {
+  return Boolean(request?.archived) || requestHasFlag(state, request)
+}
+
+export function stageActionsLocked(state, request, stepId) {
+  if (requestActionsLocked(state, request)) return true
+  const step = documentStepsFor(request).find((item) => item.id === stepId)
+  return Boolean(step?.flagged)
+}
+
+export function documentActionsLocked(state, request, document) {
+  if (!document) return requestActionsLocked(state, request)
+  if (stageActionsLocked(state, request, document.category)) return true
+  return Boolean(document.flagged)
+}
+
+export function displayStatus(state, request) {
+  if (!request) return ''
+  if (request.archived) return 'archived'
+  if (requestHasFlag(state, request)) return 'flagged'
+  if (request.operationalStatus) return request.operationalStatus
+  return request.status
+}
+
+export function flagStartedAt(state, request) {
+  const times = []
+  if (request?.flaggedAt) times.push(request.flaggedAt)
+  for (const step of documentStepsFor(request)) {
+    if (step.flaggedAt) times.push(step.flaggedAt)
+  }
+  for (const file of requestDocuments(state, request)) {
+    if (file.flaggedAt) times.push(file.flaggedAt)
+  }
+  return times.sort()[0] || null
+}
+
+export function flagIsStale(state, request, now = Date.now()) {
+  const started = flagStartedAt(state, request)
+  if (!started || request?.archived) return false
+  const age = now - new Date(started).getTime()
+  return Number.isFinite(age) && age >= FLAG_ARCHIVE_DAYS * 24 * 60 * 60 * 1000
+}
+
+export function canSeeFlaggedRequest(state, user, request) {
+  if (!user || !request) return false
+  if (user.role === 'management' || user.role === 'admin' || user.role === 'finance') return true
+  if (request.requesterId === user.id) return true
+  const project = (state.projects || []).find((item) => item.id === request.projectId)
+  if (project?.ownerId === user.id) return true
+  if ((request.documentFlow || []).some((step) => step.approverId === user.id)) return true
+  const levels = [...(request.approval?.levels || []), ...(request.quoteApproval?.levels || [])]
+  return levels.some((level) => level.designatedUserId === user.id)
+}
+
+export function flaggedRequests(state, user, { archived = false } = {}) {
+  return (state.requests || []).filter((request) => {
+    if (!canSeeFlaggedRequest(state, user, request)) return false
+    if (archived) return Boolean(request.archived)
+    return requestHasFlag(state, request)
+  })
+}
+
+export function sweepFlaggedArchive(state, now = Date.now()) {
+  if (!state?.requests) return state
+  let changed = false
+  const requests = state.requests.map((request) => {
+    if (!flagIsStale(state, request, now)) return request
+    changed = true
+    return {
+      ...request,
+      archived: true,
+      archivedAt: new Date(now).toISOString(),
+      archivedBy: null,
+      archiveNote: 'Flagged for more than 30 days.',
+    }
+  })
+  return changed ? { ...state, requests } : state
+}

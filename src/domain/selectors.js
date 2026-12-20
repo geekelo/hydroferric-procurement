@@ -1,5 +1,14 @@
 import { roleLabel } from './constants.js'
 import { todayISO } from '../lib/format.js'
+import { documentStepsFor, documentsForRequest, stageSettled, stepLock } from './documents.js'
+import {
+  canOpenRequest,
+  openableRequests,
+  requestAssignedTo,
+  seesAllRecords,
+  visibleProjects as scopedProjects,
+  visibleRequests as scopedRequests,
+} from './visibility.js'
 import {
   alreadyActed,
   disbursed,
@@ -49,37 +58,15 @@ export function requestById(state, id) {
   return state.requests.find((request) => request.id === id) || null
 }
 
-function requestAssignedTo(request, userId) {
-  const levels = [...(request.approval?.levels || []), ...(request.quoteApproval?.levels || [])]
-  if (levels.some((level) => level.designatedUserId === userId || level.actorId === userId)) return true
-  return (request.documentFlow || []).some((step) => step.approverId === userId)
-}
-
 export function visibleRequests(state, user) {
-  if (!user) return []
-  if (user.role === 'requester') {
-    return state.requests.filter((request) => (
-      request.department === user.department
-      || request.requesterId === user.id
-      || requestAssignedTo(request, user.id)
-    ))
-  }
-  return state.requests
+  return scopedRequests(state, user)
 }
 
 export function visibleProjects(state, user) {
-  if (!user) return []
-  if (user.role === 'finance') {
-    const ids = new Set([
-      ...state.payments.map((payment) => payment.projectId),
-      ...state.invoices.map((invoice) => invoice.projectId),
-    ])
-    return state.projects.filter((project) => ids.has(project.id))
-  }
-  if (user.role !== 'requester') return state.projects
-  const linked = new Set(visibleRequests(state, user).map((request) => request.projectId))
-  return state.projects.filter((project) => project.department === user.department || linked.has(project.id))
+  return scopedProjects(state, user)
 }
+
+export { canOpenRequest, openableRequests, requestAssignedTo, seesAllRecords }
 
 export function quotesFor(state, requestId) {
   return state.quotations
@@ -174,7 +161,7 @@ export function requestStage(state, request) {
 
 export function flowCounts(state, user) {
   const counts = { request: 0, quotation: 0, po: 0, verify: 0, pay: 0, close: 0 }
-  for (const request of visibleRequests(state, user)) {
+  for (const request of openableRequests(state, user)) {
     if (['rejected', 'cancelled'].includes(request.status)) continue
     counts[requestStage(state, request)] += 1
   }
@@ -190,7 +177,7 @@ export function myTasks(state, user) {
   const tasks = []
   const today = todayISO()
 
-  for (const request of visibleRequests(state, user)) {
+  for (const request of openableRequests(state, user)) {
     if (request.requesterId === user.id && request.status === 'draft') {
       tasks.push({ id: `draft-${request.id}`, kind: 'work', type: 'draft', recordId: request.id, title: `Finish ${request.number}`, detail: request.title, href: `#/requests/${request.id}/edit` })
     }
@@ -282,8 +269,42 @@ export function myTasks(state, user) {
   return tasks
 }
 
+function assignedStageReviews(state, user) {
+  if (!user) return []
+  const rows = []
+  for (const request of openableRequests(state, user)) {
+    const files = documentsForRequest(state, request)
+    for (const step of documentStepsFor(request)) {
+      if (step.approverId !== user.id) continue
+      const stepFiles = files.filter((file) => file.category === step.id)
+      const reviewed = ['approved', 'rejected'].includes(step.decision) || stageSettled(request, step.id, stepFiles)
+      const waiting = stepLock(state, request, step.id)
+      rows.push({
+        id: `stage-${request.id}-${step.id}`,
+        kind: 'decision',
+        type: 'document',
+        recordId: request.id,
+        stepId: step.id,
+        title: `${request.number} · ${step.label}`,
+        detail: reviewed
+          ? `${step.decision === 'rejected' ? 'Disapproved' : 'Reviewed'} · ${request.title}`
+          : waiting
+            ? `Waiting for ${waiting} · ${request.title}`
+            : `Review this stage · ${request.title}`,
+        href: `#/requests/${request.id}`,
+        at: step.decidedAt || request.updatedAt || request.createdAt,
+        settled: reviewed,
+        waiting: Boolean(waiting),
+      })
+    }
+  }
+  return rows
+}
+
 export function pendingItems(state, user) {
-  return myTasks(state, user).filter((task) => task.kind === 'decision' || task.type === 'verify')
+  const decisions = myTasks(state, user).filter((task) => task.kind === 'decision' || task.type === 'verify')
+  const reviews = assignedStageReviews(state, user).filter((row) => !row.settled && !row.waiting)
+  return [...reviews, ...decisions]
 }
 
 export function decidedItems(state, user) {
@@ -326,6 +347,16 @@ export function decidedItems(state, user) {
       title: verification.number,
       detail: verification.status === 'approved' ? 'Delivery accepted' : 'Delivery refused',
       href: `#/projects/${verification.projectId}?verification=${verification.id}`,
+    })
+  }
+  for (const row of assignedStageReviews(state, user)) {
+    if (!row.settled) continue
+    push({
+      id: row.id,
+      at: row.at,
+      title: row.title,
+      detail: row.detail,
+      href: row.href,
     })
   }
   return rows.sort((a, b) => String(b.at).localeCompare(String(a.at)))
@@ -372,7 +403,7 @@ export function searchRecords(state, query) {
 }
 
 export function dashboardStats(state, user) {
-  const requests = visibleRequests(state, user)
+  const requests = openableRequests(state, user)
   const open = requests.filter((request) => !['closed', 'rejected', 'cancelled', 'draft'].includes(request.status)).length
   const tasks = myTasks(state, user)
   const quotesWaiting = state.requests.filter((request) => request.status === 'recommended').length

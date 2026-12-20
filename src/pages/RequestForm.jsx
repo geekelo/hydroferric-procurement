@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { DEPARTMENTS, UNITS, URGENCIES } from '../domain/constants.js'
 import { canManageRequest } from '../domain/desk.js'
 import { currentUser, requestById } from '../domain/selectors.js'
+import { requestableProjects } from '../domain/visibility.js'
 import { useStore } from '../domain/store.jsx'
 import { requestTotal } from '../domain/workflow.js'
 import { money } from '../lib/format.js'
@@ -15,7 +16,8 @@ export function RequestForm({ id, projectId: preferredProject = '' }) {
   const existing = id ? requestById(state, id) : null
   const [title, setTitle] = useState(existing?.title || '')
   const [department, setDepartment] = useState(existing?.department || user.department)
-  const [projectId, setProjectId] = useState(existing?.projectId || preferredProject || state.projects[0]?.id || '')
+  const projects = requestableProjects(state, user)
+  const [projectId, setProjectId] = useState(existing?.projectId || preferredProject || projects[0]?.id || '')
   const [urgency, setUrgency] = useState(existing?.urgency || 'normal')
   const [vessel, setVessel] = useState(existing?.vessel || '')
   const [justification, setJustification] = useState(existing?.justification || '')
@@ -92,7 +94,7 @@ export function RequestForm({ id, projectId: preferredProject = '' }) {
           </Field>
           <Field label="Project">
             <select value={projectId} onChange={(event) => setProjectId(event.target.value)}>
-              {state.projects.map((project) => <option key={project.id} value={project.id}>{project.code} · {project.name}</option>)}
+              {projects.map((project) => <option key={project.id} value={project.id}>{project.code} · {project.name}</option>)}
             </select>
           </Field>
           <Field label="Urgency">

@@ -19,7 +19,7 @@ export const PRIVILEGES = [
   { id: 'act_source', group: 'act', label: 'Source Quotations', hint: 'Record offers and recommend a supplier.' },
   { id: 'act_issue_po', group: 'act', label: 'Issue Purchase Orders', hint: 'Generate and revise purchase orders.' },
   { id: 'act_file_documents', group: 'act', label: 'File Documents', hint: 'Upload into the document flow.' },
-  { id: 'act_approve_documents', group: 'act', label: 'Review Documents', hint: 'Accept or reject filed documents, then approve or disapprove the stage.' },
+  { id: 'act_approve_documents', group: 'act', label: 'Review Documents', hint: 'Accept or reject filed documents, then approve or disapprove the stage. A rejected document does not block the stage.' },
   { id: 'act_edit_document_flow', group: 'act', label: 'Edit Document Flow', hint: 'Add or remove stages on a request.' },
   { id: 'act_designate_stage', group: 'act', label: 'Designate Approvers', hint: 'Name who decides each approval stage.' },
   { id: 'act_manage_suppliers', group: 'act', label: 'Manage Suppliers', hint: 'Add and edit supplier profiles.' },
@@ -36,6 +36,7 @@ export const PRIVILEGE_KEYS = PRIVILEGES.map((item) => item.id)
 const SEE = {
   pending: 'see_pending',
   done: 'see_done',
+  desk: 'see_pending',
   projects: 'see_projects',
   requests: 'see_requests',
   reports: 'see_reports',
@@ -59,19 +60,19 @@ const PAYMENT_SEE = ['see_schedules', 'see_disbursements']
 
 export const ROLE_PRIVILEGES = {
   requester: pack([
-    'see_projects', 'see_requests', 'see_reports', 'see_suppliers', 'see_orders', 'see_invoices',
+    'see_pending', 'see_done', 'see_projects', 'see_requests', 'see_reports', 'see_suppliers', 'see_orders', 'see_invoices',
     'act_create_request', 'act_file_documents', 'act_edit_document_flow', 'act_designate_stage',
   ]),
   reviewer: pack([
-    'see_pending', 'see_done', 'see_requests', 'see_orders', 'see_invoices',
+    'see_pending', 'see_done', 'see_projects', 'see_requests', 'see_orders', 'see_invoices',
     'act_create_request', 'act_decide_approvals', 'act_approve_documents',
   ]),
   approver: pack([
-    'see_pending', 'see_done', 'see_requests', 'see_schedules', 'see_disbursements', 'see_orders', 'see_invoices',
+    'see_pending', 'see_done', 'see_projects', 'see_requests', 'see_schedules', 'see_disbursements', 'see_orders', 'see_invoices',
     'act_create_request', 'act_decide_approvals', 'act_approve_documents',
   ]),
   procurement: pack([
-    'see_projects', 'see_requests', 'see_reports', 'see_suppliers', 'see_orders', 'see_invoices',
+    'see_pending', 'see_done', 'see_projects', 'see_requests', 'see_reports', 'see_suppliers', 'see_orders', 'see_invoices',
     'see_schedules', 'see_disbursements',
     'act_create_request', 'act_source', 'act_issue_po', 'act_file_documents', 'act_edit_document_flow',
     'act_designate_stage', 'act_manage_suppliers', 'act_record_invoice',
@@ -81,13 +82,13 @@ export const ROLE_PRIVILEGES = {
     'act_create_request', 'act_approve_documents', 'act_verify_delivery',
   ]),
   finance: pack([
-    'see_projects', 'see_requests', 'see_schedules', 'see_disbursements', 'see_reports',
+    'see_pending', 'see_done', 'see_projects', 'see_requests', 'see_schedules', 'see_disbursements', 'see_reports',
     'see_suppliers', 'see_orders', 'see_invoices',
     'act_create_request', 'act_file_documents', 'act_edit_document_flow', 'act_manage_suppliers',
     'act_record_invoice', 'act_create_schedule', 'act_confirm_payment', 'act_notify_supplier', 'act_decide_approvals',
   ]),
   management: pack([
-    'see_activity', 'see_projects', 'see_requests', 'see_schedules', 'see_disbursements', 'see_reports',
+    'see_pending', 'see_done', 'see_activity', 'see_projects', 'see_requests', 'see_schedules', 'see_disbursements', 'see_reports',
     'see_suppliers', 'see_orders', 'see_invoices',
     'act_create_request', 'act_decide_approvals', 'act_file_documents', 'act_approve_documents', 'act_edit_document_flow',
   ]),
@@ -153,6 +154,9 @@ export function canSeePayments(user) {
 
 export function canSeeSection(user, section) {
   if (section === 'payments') return canSeePayments(user)
+  if (section === 'desk' || section === 'pending' || section === 'done') {
+    return hasPrivilege(user, 'see_pending') || hasPrivilege(user, 'see_done')
+  }
   const key = sectionPrivilege(section)
   if (!key) return true
   return hasPrivilege(user, key)

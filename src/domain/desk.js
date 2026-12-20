@@ -29,7 +29,7 @@ export function deskOf(user) {
 
 export function homeHash(user) {
   const desk = deskOf(user)
-  if (desk === 'approving') return '#/pending'
+  if (desk === 'approving') return '#/desk'
   if (desk === 'accounts') return canSeePayments(user) ? '#/payments' : '#/reports'
   if (desk === 'executive' || desk === 'admin') return '#/reports'
   return '#/projects'
@@ -47,18 +47,20 @@ export function deskLabel(user) {
 
 const NAV = {
   approving: [
-    { href: '#/pending', label: 'Pending', icon: 'check', badge: 'pending' },
-    { href: '#/done', label: 'Done', icon: 'audit' },
+    { href: '#/desk', label: 'Desk', icon: 'check', badge: 'pending' },
+    { href: '#/projects', label: 'Projects', icon: 'project' },
     { href: '#/requests', label: 'Requests', icon: 'file' },
     { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
   ],
   department: [
+    { href: '#/desk', label: 'Desk', icon: 'check', badge: 'pending' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
     { href: '#/requests', label: 'Requests', icon: 'file' },
     { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
     { href: '#/reports', label: 'Reports', icon: 'chart' },
   ],
   accounts: [
+    { href: '#/desk', label: 'Desk', icon: 'check', badge: 'pending' },
     { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
     { href: '#/payments', label: 'Payments', icon: 'pay' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
@@ -66,6 +68,7 @@ const NAV = {
     { href: '#/reports', label: 'Reports', icon: 'chart' },
   ],
   executive: [
+    { href: '#/desk', label: 'Desk', icon: 'check', badge: 'pending' },
     { href: '#/activity', label: 'Activity', icon: 'audit' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
     { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
@@ -77,14 +80,15 @@ const NAV = {
 
 function withComments(items) {
   const comments = { href: '#/comments', label: 'Comments', icon: 'comment', badge: 'comments' }
+  const flagged = { href: '#/flagged', label: 'Flagged', icon: 'flag', badge: 'flagged' }
   const index = items.findIndex((item) => item.href === '#/notifications')
-  if (index < 0) return [comments, ...items]
-  return [...items.slice(0, index + 1), comments, ...items.slice(index + 1)]
+  const withNotes = index < 0 ? [comments, ...items] : [...items.slice(0, index + 1), comments, ...items.slice(index + 1)]
+  const flaggedAt = withNotes.findIndex((item) => item.href === '#/comments')
+  if (flaggedAt < 0) return [flagged, ...withNotes]
+  return [...withNotes.slice(0, flaggedAt + 1), flagged, ...withNotes.slice(flaggedAt + 1)]
 }
 
 const NAV_PRIVILEGE = {
-  '#/pending': 'see_pending',
-  '#/done': 'see_done',
   '#/projects': 'see_projects',
   '#/requests': 'see_requests',
   '#/reports': 'see_reports',
@@ -97,6 +101,7 @@ export function navFor(user) {
   const items = desk === 'admin' ? [...NAV.executive, { href: '#/admin', label: 'Users and Roles', icon: 'admin' }] : NAV[desk] || NAV.department
   const allowed = withComments(items).filter((item) => {
     if (item.href === '#/payments') return canSeePayments(user)
+    if (item.href === '#/desk') return hasPrivilege(user, 'see_pending') || hasPrivilege(user, 'see_done')
     const key = NAV_PRIVILEGE[item.href]
     return !key || hasPrivilege(user, key)
   })

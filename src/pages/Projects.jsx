@@ -4,6 +4,7 @@ import { navFor } from '../domain/desk.js'
 import { hasPrivilege } from '../domain/privileges.js'
 import { Icon } from '../components/Icons.jsx'
 import { currentUser, personName, projectFigures, visibleProjects } from '../domain/selectors.js'
+import { canSeeProject } from '../domain/visibility.js'
 import { useStore } from '../domain/store.jsx'
 import { RequestList } from '../components/Documents.jsx'
 import { VerificationCard } from '../components/Verification.jsx'
@@ -15,7 +16,7 @@ export function Projects() {
   const projects = visibleProjects(state, user)
   return (
     <>
-      <PageHead kicker={user.role === 'finance' ? 'Accounts' : user.department} title="Projects" lead="Each project lists the requisitions raised against it.">
+      <PageHead kicker={user.role === 'finance' ? 'Accounts' : user.department} title="Projects" lead={['admin', 'finance', 'management'].includes(user.role) ? 'Each project lists the requisitions raised against it.' : 'Projects you created, and projects where you raised a request.'}>
         {user.role === 'admin' ? <a className="btn btn-ghost" href="#/projects/new">New project</a> : null}
       </PageHead>
       <div className="stack">
@@ -95,6 +96,7 @@ export function ProjectDetail({ id, verificationId, requestId = '' }) {
   const user = currentUser(state)
   const project = state.projects.find((item) => item.id === id)
   if (!project) return <Empty title="Project not found" />
+  if (!canSeeProject(state, user, project)) return <Empty title="This project is not on your desk" />
   const verifications = state.verifications.filter((item) => item.projectId === id)
   const namedVerification = verifications.find((item) => item.id === verificationId)
   const focus = namedVerification || verifications.find((item) => item.status === 'assigned')

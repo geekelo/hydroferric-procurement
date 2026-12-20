@@ -21,7 +21,9 @@ import {
 import { canDelegateStage, canManageRequest } from '../domain/desk.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
 import { CostFigures, DocumentWorkflow, RequestComments, StepDocuments } from '../components/Documents.jsx'
-import { approvalBlock, canFileDocuments, canFileOnProject } from '../domain/documents.js'
+import { approvalBlock, canFileDocuments, canFileOnProject, documentStepsFor, documentsForRequest, stageSettled } from '../domain/documents.js'
+import { canOpenRequest } from '../domain/visibility.js'
+import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canSetJobStatus, displayStatus, requestActionsLocked, requestHasFlag } from '../domain/flags.js'
 import { Icon } from '../components/Icons.jsx'
 import { Chain, DecisionForm, Empty, Field, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
@@ -31,9 +33,7 @@ export function RequestDetail({ id }) {
   const user = currentUser(state)
   const request = state.requests.find((item) => item.id === id)
   if (!request) return <Empty title="Request not found" />
-  const assignedHere = [...(request.approval?.levels || []), ...(request.quoteApproval?.levels || [])].some((item) => item.designatedUserId === user.id)
-    || (request.documentFlow || []).some((step) => step.approverId === user.id)
-  if (user.role === 'requester' && request.requesterId !== user.id && request.department !== user.department && !assignedHere) {
+  if (!canOpenRequest(state, user, request)) {
     return <Empty title="This request is not on your desk" />
   }
 
@@ -43,17 +43,16 @@ export function RequestDetail({ id }) {
   const invoices = invoicesForRequest(state, request.id)
   const level = request.status === 'in_approval' ? pendingLevel(request.approval?.levels) : null
   const quoteLevel = request.status === 'recommended' ? pendingLevel(request.quoteApproval?.levels) : null
-  const canSource = ['procurement', 'admin'].includes(user.role) && ['approved', 'sourcing'].includes(request.status)
-  const canClose = ['procurement', 'finance', 'admin'].includes(user.role) && request.status === 'po_issued'
+  const shownStatus = displayStatus(state, request)
+  const locked = requestActionsLocked(state, request)
+  const canSource = !locked && ['procurement', 'admin'].includes(user.role) && ['approved', 'sourcing'].includes(request.status)
+  const canClose = !locked && ['procurement', 'finance', 'admin'].includes(user.role) && request.status === 'po_issued'
 
-  const steps = [
-    { label: 'Submit', done: request.status !== 'draft' },
-    { label: 'Initial approval', done: !['draft', 'returned', 'in_approval', 'rejected'].includes(request.status) },
-    { label: 'Quotation approved', done: ['po_issued', 'closed'].includes(request.status) },
-    { label: 'Order issued', done: Boolean(order) && order?.status !== 'cancelled' },
-    { label: 'Verified and paid', done: request.status === 'closed' || invoices.some((invoice) => invoice.status === 'paid') },
-    { label: 'Closed', done: request.status === 'closed' },
-  ]
+  const filed = documentsForRequest(state, request)
+  const steps = documentStepsFor(request).map((step) => ({
+    label: step.label,
+    done: stageSettled(request, step.id, filed.filter((file) => file.category === step.id)),
+  }))
   const urgency = URGENCIES.find((item) => item.id === request.urgency)
   const urgencyTone = request.urgency === 'critical' || request.urgency === 'high' ? 'bad' : 'info'
   const related = [
@@ -71,23 +70,34 @@ export function RequestDetail({ id }) {
       </nav>
       <header className="rq-head">
         <div>
-          <h1>{request.title}</h1>
+          <h1>{shownStatus === 'flagged' ? <><Icon name="flag" size={20} /> </> : null}{request.title}</h1>
           <p className="lead">{request.justification}</p>
           <p className="hint">Creator: {personName(state, request.requesterId)}</p>
         </div>
         <div className="head-actions">
           <div className="rq-mark">
             <small>Request status</small>
-            <span className={`rq-status tone-${statusMeta(REQUEST_STATUS, request.status).tone}`}>
-              {['approved', 'closed', 'po_issued'].includes(request.status) ? <Icon name="check" size={16} /> : null}
-              {statusMeta(REQUEST_STATUS, request.status).label}
+            <span className={`rq-status tone-${statusMeta(REQUEST_STATUS, shownStatus).tone}`}>
+              {shownStatus === 'flagged' ? <Icon name="flag" size={16} /> : null}
+              {['approved', 'closed', 'po_issued', 'paid_completed'].includes(shownStatus) ? <Icon name="check" size={16} /> : null}
+              {statusMeta(REQUEST_STATUS, shownStatus).label}
             </span>
           </div>
-          {['draft', 'returned'].includes(request.status) && canManageRequest(user, request) ? (
+          {canFlag(user) && !request.archived ? (
+            request.flagged
+              ? <button className="btn btn-ghost" type="button" onClick={() => store.unflagRecord({ requestId: request.id, target: 'request' })}>Unflag request</button>
+              : <button className="btn btn-ghost" type="button" onClick={() => store.flagRecord({ requestId: request.id, target: 'request' })}>Flag request</button>
+          ) : null}
+          {requestHasFlag(state, request) && canArchiveFlagged(user, request) ? (
+            <button className="btn btn-ghost" type="button" onClick={() => store.archiveFlaggedRequest(request.id)}>Move to archive</button>
+          ) : null}
+          {['draft', 'returned'].includes(request.status) && canManageRequest(user, request) && !locked ? (
             <a className="btn btn-primary" href={`#/requests/${request.id}/edit`}>Edit</a>
           ) : null}
         </div>
       </header>
+      {locked ? <Notice tone="warn">{request.archived ? 'This flagged request is archived. Actions stay locked.' : 'This request is flagged. Every action stays locked until it is unflagged.'}</Notice> : null}
+      {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
       <CostFigures figures={requestFigures(state, request)} colorful />
       <article className="card rq-card rq-progress">
         <Progress steps={steps} />
@@ -131,13 +141,13 @@ export function RequestDetail({ id }) {
             <Chain links={related} />
           </div>
         ) : null}
-        <ApprovalTrail state={state} request={request} />
+        <ApprovalTrail state={state} request={request} locked={locked} />
       </article>
-      {level ? <RequestDecision request={request} level={level} user={user} state={state} store={store} /> : null}
+      {level && !locked ? <RequestDecision request={request} level={level} user={user} state={state} store={store} /> : null}
       {request.status === 'returned' ? <Notice tone="warn">Returned. Edit the request and resubmit so the approval chain can start again.</Notice> : null}
       {request.status === 'approved' && canSource ? <Notice>Approved. Collect at least two supplier quotations, then recommend one.</Notice> : null}
-      <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={quoteLevel} />
-      {canClose ? (
+      <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={locked ? null : quoteLevel} />
+      {canClose && !locked ? (
         <article className="card rq-card">
           <h2 className="rq-h2">Close-out</h2>
           <p className="hint">Close the request once the invoice is paid and any required verification is approved.</p>
@@ -157,11 +167,41 @@ export function RequestDetail({ id }) {
             meta: `${personName(state, item.actorId)} · ${formatWhen(item.at)}`,
             comment: item.comment,
           }))} />
-          <CommentBox requestId={request.id} />
+          {locked ? null : <CommentBox requestId={request.id} />}
         </article>
         <RequestComments request={request} />
       </section>
     </div>
+  )
+}
+
+function JobStatusCard({ request, user, store }) {
+  const canJob = canSetJobStatus(user, request) && request.operationalStatus && request.operationalStatus !== 'paid_completed'
+  const canPaid = canMarkPaidCompleted(user) && request.operationalStatus && request.operationalStatus !== 'paid_completed'
+  if (!canJob && !canPaid) return null
+  const labels = {
+    unpaid_in_progress: 'Unpaid in progress',
+    partly_paid_in_progress: 'Partly paid in progress',
+    unpaid_done: 'Unpaid done',
+    partly_paid_done: 'Partly paid done',
+  }
+  return (
+    <article className="card rq-card">
+      <h2 className="rq-h2">Job status</h2>
+      <p className="hint">The creator sets the job status while the work is underway. Accounts marks the request paid and completed when disbursement is made in full. Each change is recorded in history.</p>
+      {canJob ? (
+        <div className="btn-row">
+          {JOB_STATUSES.map((status) => (
+            <button key={status} className={`btn btn-small ${request.operationalStatus === status ? 'btn-primary' : 'btn-ghost'}`} type="button" onClick={() => store.setOperationalStatus(request.id, status)}>
+              {labels[status]}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {canPaid ? (
+        <button className="btn btn-primary" type="button" onClick={() => store.setOperationalStatus(request.id, 'paid_completed')}>Paid and completed</button>
+      ) : null}
+    </article>
   )
 }
 
@@ -188,7 +228,7 @@ function trailSummary(request) {
   return { label: 'In approval', tone: 'info' }
 }
 
-function ApprovalTrail({ state, request }) {
+function ApprovalTrail({ state, request, locked = false }) {
   const summary = trailSummary(request)
   return (
     <section className="rq-trail" aria-label="Approval trail">
@@ -196,13 +236,13 @@ function ApprovalTrail({ state, request }) {
         <small>Approval trail</small>
         <span className={`rq-status tone-${summary.tone}`}>{summary.label}</span>
       </div>
-      <LevelList state={state} request={request} chain="approval" levels={request.approval?.levels} emptyLabel={trailEmptyLabel(request)} />
+      <LevelList state={state} request={request} chain="approval" levels={request.approval?.levels} emptyLabel={trailEmptyLabel(request)} locked={locked} />
       {request.quoteApproval ? (
         <>
           <div className="rq-mark">
             <small>Quotation approval</small>
           </div>
-          <LevelList state={state} request={request} chain="quoteApproval" levels={request.quoteApproval.levels} />
+          <LevelList state={state} request={request} chain="quoteApproval" levels={request.quoteApproval.levels} locked={locked} />
         </>
       ) : null}
     </section>
@@ -245,10 +285,10 @@ const LEVEL_STATUS = {
   returned: { label: 'Returned', tone: 'warn' },
 }
 
-function LevelList({ state, request, chain, levels, emptyLabel = 'Not in approval.' }) {
+function LevelList({ state, request, chain, levels, emptyLabel = 'Not in approval.', locked = false }) {
   const store = useStore()
   const user = currentUser(state)
-  const canDelegate = canDelegateStage(user, request)
+  const canDelegate = !locked && canDelegateStage(user, request)
   if (!levels?.length) return <p className="hint">{emptyLabel}</p>
   return (
     <ol className="trail">

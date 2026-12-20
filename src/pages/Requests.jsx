@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { DEPARTMENTS, REQUEST_STATUS, URGENCIES } from '../domain/constants.js'
 import { hasPrivilege } from '../domain/privileges.js'
+import { displayStatus } from '../domain/flags.js'
 import { currentUser, projectById, visibleRequests } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { requestDates, requestMatches, vesselsOf } from '../domain/filters.js'
 import { requestTotal } from '../domain/workflow.js'
 import { formatDate, money } from '../lib/format.js'
+import { Icon } from '../components/Icons.jsx'
 import { Badge, Empty, PageHead, StatusBadge } from '../components/ui.jsx'
 
 export function Requests({ department: initialDepartment = '' }) {
@@ -18,21 +20,19 @@ export function Requests({ department: initialDepartment = '' }) {
   const [vessel, setVessel] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const wide = user.role === 'management' || user.role === 'admin'
+  const wide = user.role === 'management' || user.role === 'admin' || user.role === 'finance'
   const canCreate = hasPrivilege(user, 'act_create_request')
   const visible = useMemo(() => visibleRequests(state, user), [state, user])
   const vessels = useMemo(() => vesselsOf(visible), [visible])
   const rows = useMemo(() => visible
-    .filter((request) => !status || request.status === status)
+    .filter((request) => !status || displayStatus(state, request) === status)
     .filter((request) => !department || request.department === department)
     .filter((request) => requestMatches(state, request, { keyword: query, from, to, vessel, vendor }))
     .sort((a, b) => b.number.localeCompare(a.number)), [state, visible, query, status, department, vendor, vessel, from, to])
 
-  const lead = user.role === 'procurement'
-    ? 'Requisitions sent in for sourcing, comparison and purchase orders.'
-    : wide
-      ? 'Every department. Open a row to follow that requisition.'
-      : `Requisitions for ${user.department}.`
+  const lead = wide
+    ? 'Every department. Open a row to follow that requisition.'
+    : 'Requests you created. Open a row to follow that requisition.'
 
   return (
     <>
@@ -89,14 +89,14 @@ export function Requests({ department: initialDepartment = '' }) {
                 const dates = requestDates(state, request)
                 return (
                   <tr key={request.id}>
-                    <td data-label="Number"><a className="link" href={`#/requests/${request.id}`}>{request.number}</a></td>
+                    <td data-label="Number"><a className="link" href={`#/requests/${request.id}`}>{displayStatus(state, request) === 'flagged' ? <Icon name="flag" size={14} /> : null} {request.number}</a></td>
                     <td data-label="Request">
                       <strong>{request.title}</strong>
                       <span className="muted">{request.department}{request.vessel ? ` · ${request.vessel}` : ''}</span>
                     </td>
                     <td data-label="Project">{projectById(state, request.projectId)?.code}</td>
                     <td data-label="Urgency"><Badge tone={request.urgency === 'critical' || request.urgency === 'high' ? 'warn' : 'neutral'}>{URGENCIES.find((item) => item.id === request.urgency)?.label}</Badge></td>
-                    <td data-label="Status"><StatusBadge map={REQUEST_STATUS} status={request.status} /></td>
+                    <td data-label="Status"><StatusBadge map={REQUEST_STATUS} status={displayStatus(state, request)} /></td>
                     <td data-label="Start">{formatDate(dates.start)}</td>
                     <td data-label="End">{formatDate(dates.end)}</td>
                     <td data-label="Closed (paid)">{formatDate(dates.paid)}</td>

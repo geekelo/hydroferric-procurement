@@ -44,6 +44,10 @@ export function normalizeDocumentStep(step) {
     decidedBy: step?.decidedBy || null,
     decidedAt: step?.decidedAt || null,
     decisionNote: String(step?.decisionNote || '').trim(),
+    flagged: Boolean(step?.flagged),
+    flaggedBy: step?.flaggedBy || null,
+    flaggedAt: step?.flaggedAt || null,
+    flagNote: String(step?.flagNote || '').trim(),
   }
 }
 
