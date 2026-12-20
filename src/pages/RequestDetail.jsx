@@ -47,6 +47,7 @@ export function RequestDetail({ id }) {
   const quoteLevel = request.status === 'recommended' ? pendingLevel(request.quoteApproval?.levels) : null
   const shownStatus = displayStatus(state, request)
   const locked = requestActionsLocked(state, request)
+  const focus = requestFocus()
   const canSource = !locked && ['procurement', 'admin'].includes(user.role) && ['approved', 'sourcing'].includes(request.status)
   const canClose = !locked && ['procurement', 'finance', 'admin'].includes(user.role) && request.status === 'po_issued'
 
@@ -172,7 +173,7 @@ export function RequestDetail({ id }) {
       ) : null}
       <article className="card rq-card">
         <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow</h2>
-        <DocumentWorkflow request={request} allowed={canFileOnProject(user, project)} />
+        <DocumentWorkflow request={request} allowed={canFileOnProject(user, project)} focusStage={focus.stage} focusDocument={focus.document} focusComment={focus.comment} />
       </article>
       <section className="rq-pair">
         <article className="card rq-card rq-history">
@@ -556,6 +557,15 @@ function FlagRequestPanel({ request, state, store }) {
       ))}
     </article>
   )
+}
+
+function requestFocus() {
+  const search = new URLSearchParams((window.location.hash.split('?')[1] || ''))
+  return {
+    stage: search.get('stage') || '',
+    document: search.get('document') || '',
+    comment: search.get('comment') || '',
+  }
 }
 
 function CommentBox({ requestId }) {

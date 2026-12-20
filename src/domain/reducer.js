@@ -2,7 +2,7 @@ import { monthKey, uid } from '../lib/format.js'
 import { roleLabel } from './constants.js'
 import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privileges.js'
 import { canDelegateStage, canManageRequest } from './desk.js'
-import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stageSettled, stepLock } from './documents.js'
+import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
 import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canRequestFlag, canSetJobStatus, requestActionsLocked, requestHasFlag, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
 import { createSeed } from './seed.js'
 import { PAYMENT_TERMS } from './filters.js'
@@ -266,10 +266,10 @@ function approveDocument(state, { projectId, documentId }) {
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!document) return deny(state, 'Document not found.')
   const request = requestForDocument(state, document)
-  if (!canApproveAssignedDocument(state, user, request, filedCategory(document.category))) {
+  if (!canApproveAssignedDocument(state, user, request, visibleDocumentCategory(request, document.category))) {
     return deny(state, 'Only the assigned officer can accept this document.')
   }
-  const step = request ? documentStepsFor(request).find((item) => item.id === filedCategory(document.category)) : null
+  const step = request ? documentStepsFor(request).find((item) => item.id === visibleDocumentCategory(request, document.category)) : null
   if (step?.decision === 'approved') return deny(state, 'This stage is already approved.')
   if (document.status === 'approved') return deny(state, 'An accepted document cannot be changed.')
   if (document.status === 'rejected') return deny(state, 'A rejected document cannot be accepted. Upload a replacement instead.')
@@ -290,10 +290,10 @@ function rejectDocument(state, { projectId, documentId, reason }) {
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!document) return deny(state, 'Document not found.')
   const request = requestForDocument(state, document)
-  if (!canApproveAssignedDocument(state, user, request, filedCategory(document.category))) {
+  if (!canApproveAssignedDocument(state, user, request, visibleDocumentCategory(request, document.category))) {
     return deny(state, 'Only the assigned officer can reject this document.')
   }
-  const step = request ? documentStepsFor(request).find((item) => item.id === filedCategory(document.category)) : null
+  const step = request ? documentStepsFor(request).find((item) => item.id === visibleDocumentCategory(request, document.category)) : null
   if (step?.decision === 'approved') return deny(state, 'This stage is already approved.')
   if (document.status === 'approved') return deny(state, 'An accepted document cannot be rejected.')
   if (document.status === 'rejected') return state
@@ -315,12 +315,6 @@ function rejectDocument(state, { projectId, documentId, reason }) {
     'good',
     `${document.name} rejected.`,
   )
-}
-
-function filedCategory(category) {
-  if (category === 'invoice') return 'mobilization'
-  if (category === 'uploaded_invoice') return 'vendor_invoice'
-  return category
 }
 
 function approveFlowStep(state, { projectId, requestId, stepId }) {
@@ -449,7 +443,7 @@ function resolveDocumentComment(state, { projectId, documentId, commentId, resol
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!document) return deny(state, 'Document not found.')
   const request = state.requests.find((item) => item.id === document.requestId)
-  if (!canResolveRequestComments(user, request)) return deny(state, 'The HOD resolves comments on this requisition.')
+  if (!canResolveRequestComments(user, request)) return deny(state, 'The creator closes comments on this requisition.')
   const comment = (document.comments || []).find((item) => item.id === commentId)
   if (!comment) return deny(state, 'Comment not found.')
   if (comment.resolved) return state
@@ -468,9 +462,9 @@ function resolveDocumentComment(state, { projectId, documentId, commentId, resol
     } : item),
   }
   return flash(
-    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Comment resolved', 'project', projectId, document.name),
+    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Comment closed', 'project', projectId, document.name),
     'good',
-    'Comment resolved.',
+    'Comment closed.',
   )
 }
 
@@ -479,9 +473,9 @@ function hideDocumentComment(state, { projectId, documentId, commentId }) {
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!document) return deny(state, 'Document not found.')
   const request = state.requests.find((item) => item.id === document.requestId)
-  if (!canResolveRequestComments(user, request)) return deny(state, 'The HOD hides a resolved comment.')
+  if (!canResolveRequestComments(user, request)) return deny(state, 'The creator hides a closed comment.')
   const comment = (document.comments || []).find((item) => item.id === commentId)
-  if (!comment?.resolved) return deny(state, 'Resolve the comment before hiding it.')
+  if (!comment?.resolved) return deny(state, 'Close the comment before hiding it.')
   const next = {
     ...project,
     documents: project.documents.map((item) => item.id === documentId ? {
@@ -492,7 +486,7 @@ function hideDocumentComment(state, { projectId, documentId, commentId }) {
   return flash(
     audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Comment hidden', 'project', projectId, document.name),
     'good',
-    'Resolved comment hidden from the comments list.',
+    'Closed comment hidden from the comments list.',
   )
 }
 
@@ -501,9 +495,9 @@ function archiveDocumentComment(state, { projectId, documentId, commentId, archi
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!document) return deny(state, 'Document not found.')
   const request = state.requests.find((item) => item.id === document.requestId)
-  if (!canResolveRequestComments(user, request)) return deny(state, 'The HOD archives resolved comments on this requisition.')
+  if (!canResolveRequestComments(user, request)) return deny(state, 'The creator archives closed comments on this requisition.')
   const comment = (document.comments || []).find((item) => item.id === commentId)
-  if (!comment?.resolved) return deny(state, 'Resolve the comment before archiving it.')
+  if (!comment?.resolved) return deny(state, 'Close the comment before archiving it.')
   const next = {
     ...project,
     documents: project.documents.map((item) => item.id === documentId ? {
@@ -514,7 +508,7 @@ function archiveDocumentComment(state, { projectId, documentId, commentId, archi
   return flash(
     audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, archived ? 'Comment archived' : 'Comment restored', 'project', projectId, document.name),
     'good',
-    archived ? 'Comment archived by year and month.' : 'Comment restored to Resolved.',
+    archived ? 'Comment archived by year and month.' : 'Comment restored to Closed.',
   )
 }
 
@@ -539,11 +533,11 @@ function archiveCommentMonth(state, { month }) {
       }
     }),
   }))
-  if (!count) return deny(state, 'No resolved comments to archive for that month.')
+  if (!count) return deny(state, 'No closed comments to archive for that month.')
   return flash(
     audit({ ...state, projects }, 'Comments archived', 'project', 'comments', `${count} resolved ${count === 1 ? 'comment' : 'comments'} from ${month}`),
     'good',
-    `${count} resolved ${count === 1 ? 'comment' : 'comments'} archived.`,
+    `${count} closed ${count === 1 ? 'comment' : 'comments'} archived.`,
   )
 }
 
@@ -2386,7 +2380,7 @@ function restore(state, data) {
 }
 
 export function reducer(state, action) {
-  state = sweepFlaggedArchive(state)
+  state = sweepClosedCommentArchive(sweepFlaggedArchive(state))
   const blocked = flagBlock(state, action)
   if (blocked) return deny(state, blocked)
   switch (action.type) {

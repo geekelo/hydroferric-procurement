@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { REQUEST_STATUS, URGENCIES, statusMeta } from '../domain/constants.js'
 import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
 import { canFlag, commentIsLeadership, displayStatus, documentActionsLocked, requestActionsLocked, stageActionsLocked, stageAllowsFlaggedUpload } from '../domain/flags.js'
@@ -269,7 +269,7 @@ function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
 }
 
 // Full document flow: visible to everyone who can open the request. Uploads stay with non-approval roles.
-export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
+export function DocumentWorkflow({ request, allowed = false, onFile = null, focusStage = '', focusDocument = '', focusComment = '' }) {
   const { state, addProjectDocument, addRequestFlowStep, removeRequestFlowStep, reorderRequestFlowStep, assignDocumentApprover, approveDocument, rejectDocument, approveFlowStep, rejectFlowStep, deleteDocument, setMobilizationPayment, addMobilizationReceipt } = useStore()
   const user = currentUser(state)
   const project = state.projects.find((item) => item.id === request.projectId)
@@ -295,7 +295,23 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
   const steps = documentStepsFor(request)
   const files = documentsForRequest(state, request)
   const firstOpen = steps.find((step) => !stageSettled(request, step.id, files.filter((file) => file.category === step.id)))
-  const [selected, setSelected] = useState(firstOpen?.id || steps[0]?.id || '')
+  const focusedFile = files.find((file) => file.id === focusDocument)
+  const focusedStage = focusedFile?.category || (steps.some((item) => item.id === focusStage) ? focusStage : '')
+  const [selected, setSelected] = useState(focusedStage || firstOpen?.id || steps[0]?.id || '')
+  useEffect(() => {
+    if (focusedStage) setSelected(focusedStage)
+  }, [focusedStage])
+  useEffect(() => {
+    if (!focusDocument) return undefined
+    const timer = window.setTimeout(() => {
+      const commentNodes = focusComment ? [...document.querySelectorAll(`[id="cmt-${CSS.escape(focusComment)}"]`)] : []
+      const commentNode = commentNodes.find((item) => item.getClientRects().length > 0)
+      const nodes = [...document.querySelectorAll(`[id="doc-${CSS.escape(focusDocument)}"]`)]
+      const node = commentNode || nodes.find((item) => item.getClientRects().length > 0) || nodes[0]
+      node?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 320)
+    return () => window.clearTimeout(timer)
+  }, [focusDocument, focusComment, selected])
   const canAssign = canAssignDocumentApprover(user, request, state)
   const approvalChoices = documentApprovalCandidates(state, request, user)
   const canMarkPaid = canMarkMobilizationPaid(user, project)
@@ -310,6 +326,8 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
       waiting={stepLock(state, request, item.id)}
       allowed={canUpload}
       canApprove={!locked && canApproveAssignedDocument(state, user, request, item.id)}
+      focusDocument={focusDocument}
+      focusComment={focusComment}
       canAssign={!locked && canAssign && !stepLock(state, request, item.id)}
       approvalChoices={approvalChoices}
       onAssign={(approverId) => assignDocumentApprover(request.id, item.id, approverId)}
@@ -519,7 +537,7 @@ function RequestProgress({ request, state }) {
   )
 }
 
-function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprove, canAssign = false, approvalChoices = [], onAssign, canMarkPaid, canRemove = false, onRemove, onFile, onApprove, onReject, onApproveStage, onRejectStage, onDelete, onPayment, onReceipt }) {
+function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprove, canAssign = false, approvalChoices = [], onAssign, canMarkPaid, canRemove = false, onRemove, onFile, onApprove, onReject, onApproveStage, onRejectStage, onDelete, onPayment, onReceipt, focusDocument = '', focusComment = '' }) {
   const { flagRecord, unflagRecord } = useStore()
   const user = currentUser(state)
   const settled = stageSettled(request, step.id, rows)
@@ -623,6 +641,8 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           onDelete={() => onDelete(file.id)}
           onPayment={(paymentStatus) => onPayment(file.id, paymentStatus)}
           onReceipt={(receipt, description) => onReceipt(file.id, receipt, description)}
+          focusDocument={focusDocument}
+          focusComment={focusComment}
         />
       )) : <p className="hint">{waiting ? 'Nothing to show until the previous stage is approved.' : 'Nothing filed yet.'}</p>}
       {canApprove && !waiting && pending.length ? <StageNotice tone="wait" icon="file" title="Documents waiting for review">Accept or reject every filed document before deciding this stage.</StageNotice> : null}
@@ -726,7 +746,7 @@ export function CostFigures({ figures, colorful = false }) {
   )
 }
 
-function DocumentRow({ state, request, file, canApprove, canMarkPaid, canUpload, onApprove, onReject, onDelete, onPayment, onReceipt }) {
+function DocumentRow({ state, request, file, canApprove, canMarkPaid, canUpload, onApprove, onReject, onDelete, onPayment, onReceipt, focusDocument = '', focusComment = '' }) {
   const { flagRecord, unflagRecord } = useStore()
   const user = currentUser(state)
   const mobilization = file.category === 'mobilization'
@@ -736,7 +756,7 @@ function DocumentRow({ state, request, file, canApprove, canMarkPaid, canUpload,
   const tone = file.status === 'approved' ? 'good' : file.status === 'rejected' ? 'bad' : 'wait'
   const kind = (file.name.split('.').pop() || 'file').slice(0, 4).toUpperCase()
   return (
-    <div className={`doc-file tone-${tone}`}>
+    <div className={`doc-file tone-${tone} ${file.id === focusDocument ? 'focus' : ''}`} id={`doc-${file.id}`}>
       <div className="doc-main">
         <span className={`doc-chip tone-${tone}`} aria-hidden="true">{kind}</span>
         <span>
@@ -810,7 +830,7 @@ function DocumentRow({ state, request, file, canApprove, canMarkPaid, canUpload,
       {mobilization && file.stored && file.status === 'approved' && file.paymentStatus === 'paid' && canUpload ? (
         <UploadBox label={`Upload receipt for ${file.name}`} button="Upload receipt" onUpload={({ file: receipt, description }) => onReceipt(receipt, description)} />
       ) : null}
-      {file.stored ? <CommentThread state={state} request={request} file={file} locked={frozen} /> : null}
+      {file.stored ? <CommentThread state={state} request={request} file={file} locked={frozen} expand={file.id === focusDocument} focusComment={file.id === focusDocument ? focusComment : ''} /> : null}
     </div>
   )
 }
@@ -852,12 +872,15 @@ function UploadBox({ label, button = 'Upload', onUpload }) {
   )
 }
 
-function CommentThread({ state, request, file, locked = false }) {
+function CommentThread({ state, request, file, locked = false, expand = false, focusComment = '' }) {
   const { addDocumentComment } = useStore()
   const user = currentUser(state)
   const comments = [...(file.comments || [])].sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
   const canComment = !locked && canCommentOnRequest(user, state, request)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(expand)
+  useEffect(() => {
+    if (expand) setOpen(true)
+  }, [expand])
   const latest = comments[comments.length - 1]
   const earlier = comments.slice(0, -1)
   const visible = open || earlier.length === 0 ? comments : (latest ? [latest] : [])
@@ -884,7 +907,7 @@ function CommentThread({ state, request, file, locked = false }) {
       {visible.length ? (
         <div className="comment-list">
           {visible.map((comment) => (
-            <CommentEntry key={comment.id} state={state} request={request} projectId={file.projectId} documentId={file.id} comment={comment} />
+            <CommentEntry key={comment.id} state={state} request={request} projectId={file.projectId} documentId={file.id} comment={comment} focused={comment.id === focusComment} />
           ))}
         </div>
       ) : <p className="hint">No comments on this document yet.</p>}
@@ -895,7 +918,7 @@ function CommentThread({ state, request, file, locked = false }) {
   )
 }
 
-export function CommentEntry({ state, request, projectId, documentId, comment, openResolve = false }) {
+export function CommentEntry({ state, request, projectId, documentId, comment, openResolve = false, focused = false }) {
   const { resolveDocumentComment, hideDocumentComment } = useStore()
   const user = currentUser(state)
   const canResolve = canResolveRequestComments(user, request)
@@ -904,7 +927,7 @@ export function CommentEntry({ state, request, projectId, documentId, comment, o
   const leadership = commentIsLeadership(state, comment.authorId)
   const author = (state.users || []).find((item) => item.id === comment.authorId)
   return (
-    <article className={`comment ${comment.resolved ? 'resolved' : ''} ${leadership ? 'lead' : ''}`}>
+    <article id={`cmt-${comment.id}`} className={`comment ${comment.resolved ? 'resolved' : ''} ${leadership ? 'lead' : ''} ${focused ? 'focus' : ''}`}>
       <span className={`avatar tone-${tone}`} aria-hidden="true">{initials(name)}</span>
       <div className="cm-body">
         <div className="cm-meta">
@@ -912,7 +935,7 @@ export function CommentEntry({ state, request, projectId, documentId, comment, o
           {leadership ? <span className="cm-lead-tag">{author?.role === 'admin' ? 'Site admin' : 'MD'}</span> : null}
           <time>{formatWhen(comment.at)}</time>
           {comment.resolved
-            ? <span className="cm-tag done"><Icon name="check" size={12} /> Resolved</span>
+            ? <span className="cm-tag done"><Icon name="check" size={12} /> Closed</span>
             : <span className="cm-tag new">New</span>}
         </div>
         <p>{comment.text}</p>
@@ -920,12 +943,12 @@ export function CommentEntry({ state, request, projectId, documentId, comment, o
       {comment.resolved ? (
         <span className="cm-state done">
           <Icon name="check" size={14} />
-          <span>Resolved{comment.resolvedBy ? ` by ${personName(state, comment.resolvedBy)}` : ''}{comment.resolutionNote ? ` · ${comment.resolutionNote}` : ''}{comment.archived ? ` · Archived to ${monthLabel(monthKey(comment.resolvedAt || comment.at), true)}` : ''}{comment.hidden ? ' · Hidden from the comments list' : ''}</span>
+          <span>Closed{comment.resolvedBy ? ` by ${personName(state, comment.resolvedBy)}` : ''}{comment.resolutionNote ? ` · ${comment.resolutionNote}` : ''}{comment.archived ? ` · Archived to ${monthLabel(monthKey(comment.resolvedAt || comment.at), true)}` : ''}{comment.hidden ? ' · Hidden from the comments list' : ''}</span>
         </span>
       ) : canResolve ? (
         <ResolveForm startOpen={openResolve} onResolve={(note) => resolveDocumentComment(projectId, documentId, comment.id, note)} />
       ) : (
-        <span className="cm-state open">Waiting for the HOD</span>
+        <span className="cm-state open">OPEN</span>
       )}
       {comment.resolved && !comment.hidden && canResolve ? (
         <button className="cm-hide" type="button" onClick={() => hideDocumentComment(projectId, documentId, comment.id)}>
@@ -948,12 +971,12 @@ export function ResolveNoteForm({ onResolve, onCancel }) {
       }}
     >
       <label className="cm-resolve-field">
-        <span>Resolution note <small>Optional</small></span>
-        <textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} placeholder="How this was resolved" />
+        <span>Close note <small>Optional</small></span>
+        <textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} placeholder="How this was closed" />
       </label>
       <div className="cm-resolve-actions">
         <button className="btn btn-small btn-ghost" type="button" onClick={() => { setNote(''); onCancel() }}>Cancel</button>
-        <button className="btn btn-small btn-primary" type="submit"><Icon name="check" size={16} /> Resolve</button>
+        <button className="btn btn-small btn-primary" type="submit"><Icon name="check" size={16} /> Close</button>
       </div>
     </form>
   )
@@ -964,7 +987,7 @@ function ResolveForm({ onResolve, startOpen = false }) {
   if (!open) {
     return (
       <button className="btn btn-small btn-primary cm-open-resolve" type="button" onClick={() => setOpen(true)}>
-        <Icon name="check" size={16} /> Resolve
+        <Icon name="check" size={16} /> Close
       </button>
     )
   }

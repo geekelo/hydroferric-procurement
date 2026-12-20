@@ -124,7 +124,7 @@ function Workspace() {
     if (part === 'activity') return <Activity />
     if (part === 'requests' && key === 'new') return <RequestForm key={query.get('project') || 'new'} projectId={query.get('project') || ''} />
     if (part === 'requests' && verb === 'edit') return <RequestForm key={key} id={key} />
-    if (part === 'requests' && key) return <RequestDetail key={key} id={key} />
+    if (part === 'requests' && key) return <RequestDetail key={`${key}?${query.toString()}`} id={key} />
     if (part === 'requests') return <Requests key={query.get('department') || 'all'} department={query.get('department') || ''} />
     if (part === 'orders' && key) return <OrderDetail key={key} id={key} />
     if (part === 'suppliers' && key === 'new') return <SupplierForm key="new" />

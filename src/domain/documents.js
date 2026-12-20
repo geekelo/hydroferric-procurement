@@ -151,12 +151,54 @@ export function canCommentOnRequest(user, state, request) {
   return state.verifications.some((item) => item.requestId === request.id && item.assigneeId === user.id)
 }
 
+export const COMMENT_ARCHIVE_DAYS = 30
+
 export function canResolveRequestComments(user, request) {
-  return user?.role === 'requester' && (request?.requesterId === user.id || request?.department === user.department)
+  if (!user || !request || user.active === false) return false
+  if (request.requesterId === user.id) return true
+  return user.role === 'requester' && request.department === user.department
+}
+
+export function commentRequestHref(comment) {
+  const requestId = comment?.request?.id || comment?.requestId
+  if (!requestId) return '#/comments'
+  const params = new URLSearchParams()
+  if (comment.category) params.set('stage', comment.category)
+  if (comment.documentId) params.set('document', comment.documentId)
+  if (comment.id) params.set('comment', comment.id)
+  const query = params.toString()
+  return `#/requests/${requestId}${query ? `?${query}` : ''}`
+}
+
+export function sweepClosedCommentArchive(state, now = Date.now()) {
+  if (!state?.projects) return state
+  let changed = false
+  const cutoff = COMMENT_ARCHIVE_DAYS * 24 * 60 * 60 * 1000
+  const projects = state.projects.map((project) => {
+    let projectChanged = false
+    const documents = (project.documents || []).map((document) => {
+      if (!document.comments?.length) return document
+      let documentChanged = false
+      const comments = document.comments.map((comment) => {
+        if (!comment.resolved || comment.hidden || comment.archived) return comment
+        const closedAt = comment.resolvedAt || comment.at
+        const age = now - new Date(closedAt).getTime()
+        if (!Number.isFinite(age) || age < cutoff) return comment
+        documentChanged = true
+        projectChanged = true
+        changed = true
+        return { ...comment, archived: true, archivedAt: new Date(now).toISOString() }
+      })
+      return documentChanged ? { ...document, comments } : document
+    })
+    return projectChanged ? { ...project, documents } : project
+  })
+  return changed ? { ...state, projects } : state
 }
 
 export function commentsForRequest(state, requestId) {
   const rows = []
+  const request = (state.requests || []).find((item) => item.id === requestId)
   for (const project of state.projects || []) {
     for (const document of project.documents || []) {
       if (document.requestId !== requestId) continue
@@ -166,6 +208,7 @@ export function commentsForRequest(state, requestId) {
           documentId: document.id,
           documentName: document.name,
           projectId: project.id,
+          category: visibleDocumentCategory(request, document.category),
           description: document.description || '',
         })
       }
@@ -187,6 +230,7 @@ export function menuComments(state, user) {
           documentId: document.id,
           documentName: document.name,
           projectId: project.id,
+          category: visibleDocumentCategory(request, document.category),
           request,
           description: document.description || '',
         })
@@ -211,6 +255,14 @@ function filedCategory(category) {
   if (category === 'invoice') return 'mobilization'
   if (category === 'uploaded_invoice') return 'vendor_invoice'
   return category
+}
+
+export function visibleDocumentCategory(request, category) {
+  const filed = filedCategory(category)
+  const steps = documentStepsFor(request)
+  if (steps.some((step) => step.id === filed)) return filed
+  if (steps.some((step) => step.id === 'request')) return 'request'
+  return steps[0]?.id || filed
 }
 
 export function documentsForRequest(state, request) {
@@ -276,8 +328,7 @@ export function documentsForRequest(state, request) {
   }
   for (const file of project?.documents || []) {
     if (file.requestId !== request.id) continue
-    const category = filedCategory(file.category)
-    if (!documentStepsFor(request).some((step) => step.id === category)) continue
+    const category = visibleDocumentCategory(request, file.category)
     push(rows, {
       ...file,
       projectId: project.id,

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { canResolveRequestComments, menuComments } from '../domain/documents.js'
+import { canResolveRequestComments, commentRequestHref, menuComments } from '../domain/documents.js'
 import { commentIsLeadership } from '../domain/flags.js'
 import { currentUser, personName } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
@@ -29,7 +29,7 @@ export function Comments() {
 
   const tabs = [
     { id: 'new', label: 'New comments', short: 'New', icon: 'comment', count: open.length },
-    { id: 'resolved', label: 'Resolved', icon: 'check', count: resolved.length },
+    { id: 'resolved', label: 'Closed', icon: 'check', count: resolved.length },
     { id: 'archive', label: 'Archive', icon: 'archive', count: archived.length },
   ]
 
@@ -38,7 +38,7 @@ export function Comments() {
       <PageHead
         kicker="Comments"
         title="Comments"
-        lead="New comments are the ones still unresolved. A resolved comment stays on this list until the HOD hides or archives it."
+        lead="New comments stay open until the creator closes them. Closed comments move to archive after 30 days, grouped by year and month."
       />
 
       <div className="cm-tabs" role="tablist" aria-label="Comment lists">
@@ -73,13 +73,13 @@ export function Comments() {
         {tab === 'resolved' ? (
           <>
             <header className="cm-panel-head">
-              <h2><span className="cm-head-ico"><Icon name="check" size={16} /></span> Resolved ({resolved.length})</h2>
+              <h2><span className="cm-head-ico"><Icon name="check" size={16} /></span> Closed ({resolved.length})</h2>
               {months.length ? (
                 <div className="cm-archive-tool">
                   <Menu
                     trigger={<><Icon name="archive" size={16} /> Archive <Icon name="chevron" size={14} /></>}
                     triggerClass="cm-menu-btn"
-                    label="Archive resolved comments by month"
+                    label="Archive closed comments by month"
                   >
                     <p className="cm-menu-title">Archive a month</p>
                     {months.map(([key, count]) => (
@@ -96,7 +96,7 @@ export function Comments() {
             </header>
             {resolved.length
               ? resolved.map((comment) => <CommentItem key={comment.id} state={state} user={user} store={store} comment={comment} mode="resolved" />)
-              : <p className="hint">Resolved comments stay here until they are hidden or archived.</p>}
+              : <p className="hint">Closed comments stay here until they are hidden, archived, or 30 days have passed.</p>}
           </>
         ) : null}
 
@@ -108,7 +108,7 @@ export function Comments() {
 
 function ArchiveList({ state, user, store, rows }) {
   if (!rows.length) {
-    return <Empty icon="archive" title="Nothing archived yet" text="Archive resolved comments to keep them here, grouped by year and month." />
+    return <Empty icon="archive" title="Nothing archived yet" text="Closed comments older than 30 days appear here, grouped by year and month." />
   }
   const years = new Map()
   for (const comment of rows) {
@@ -152,7 +152,7 @@ function CommentItem({ state, user, store, comment, mode }) {
             <span className="cm-doc-desc">{comment.description}</span>
           </>
         ) : null}
-        <a className="cm-ext" href={`#/requests/${comment.request.id}`} aria-label={`Open ${comment.request.number}`}>
+        <a className="cm-ext" href={commentRequestHref(comment)} aria-label={`Open ${comment.request.number} at this document`}>
           <Icon name="external" size={16} />
         </a>
       </div>
@@ -171,7 +171,7 @@ function CommentItem({ state, user, store, comment, mode }) {
             <span className="cm-state done">
               <Icon name="check" size={14} />
               <span>
-                Resolved{comment.resolvedBy ? ` by ${personName(state, comment.resolvedBy)}` : ''}
+                Closed{comment.resolvedBy ? ` by ${personName(state, comment.resolvedBy)}` : ''}
                 {comment.resolutionNote ? ` · ${comment.resolutionNote}` : ''}
               </span>
             </span>
@@ -182,9 +182,9 @@ function CommentItem({ state, user, store, comment, mode }) {
           {mode === 'new' ? (
             canManage ? (
               <button className="btn btn-primary cm-resolve-btn" type="button" aria-expanded={resolving} onClick={() => setResolving((value) => !value)}>
-                <Icon name="check" size={16} /> Resolve
+                <Icon name="check" size={16} /> Close
               </button>
-            ) : <span className="cm-state open">Waiting for the HOD</span>
+            ) : <span className="cm-state open">OPEN</span>
           ) : null}
 
           {mode === 'resolved' && canManage ? (
