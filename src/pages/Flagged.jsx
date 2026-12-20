@@ -14,15 +14,17 @@ export function Flagged() {
   const user = currentUser(state)
   const seeRequests = canSeeFlagRequests(user)
   const [tab, setTab] = useState(seeRequests ? 'requests' : 'flagged')
-  const rows = flaggedRequests(state, user, { archived: tab === 'archive' })
+  const flagged = flaggedRequests(state, user)
+  const archived = flaggedRequests(state, user, { archived: true })
+  const rows = tab === 'archive' ? archived : flagged
   const requests = pendingFlagRequests(state, user)
   return (
     <>
       <PageHead kicker="Oversight" title="Flagged" lead="The creator or anyone assigned to a request can ask for a flag. Only the MD and the site admin see those requests, then ignore them or flag with a compulsory comment. Flagged stages can still take uploads. The MD or the site admin can unflag. A flagged request moves to archive after 30 days, or sooner if the creator, the MD or the site admin archives it." />
       <div className="cm-tabs" role="tablist" aria-label="Flagged requests">
         {seeRequests ? <button className={`cm-tab ${tab === 'requests' ? 'on' : ''}`} type="button" onClick={() => setTab('requests')}>Flag requests ({requests.length})</button> : null}
-        <button className={`cm-tab ${tab === 'flagged' ? 'on' : ''}`} type="button" onClick={() => setTab('flagged')}>Flagged</button>
-        <button className={`cm-tab ${tab === 'archive' ? 'on' : ''}`} type="button" onClick={() => setTab('archive')}>Archive</button>
+        <button className={`cm-tab ${tab === 'flagged' ? 'on' : ''}`} type="button" onClick={() => setTab('flagged')}>Flagged ({flagged.length})</button>
+        <button className={`cm-tab ${tab === 'archive' ? 'on' : ''}`} type="button" onClick={() => setTab('archive')}>Archive ({archived.length})</button>
       </div>
       {tab === 'requests' && seeRequests ? (
         requests.length ? (
