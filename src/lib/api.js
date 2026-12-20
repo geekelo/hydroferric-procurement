@@ -87,6 +87,7 @@ export const api = {
   login: (email, password) => request('/api/v1/session', { method: 'POST', body: { email, password }, token: '' }),
   logout: () => request('/api/v1/session', { method: 'DELETE' }),
   workspace: () => request('/api/v1/workspace'),
+  cableTicket: () => request('/api/v1/cable_tickets', { method: 'POST' }),
   command: (command) => request('/api/v1/commands', { method: 'POST', body: { command } }),
   restore: (workspace) => request('/api/v1/workspace', { method: 'PUT', body: { workspace } }),
   resetDemo: () => request('/api/v1/workspace/reset', { method: 'POST' }),

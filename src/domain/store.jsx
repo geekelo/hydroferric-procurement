@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { api, apiEnabled, getToken, setToken } from '../lib/api.js'
+import { connectWorkspaceLive } from '../lib/live.js'
 import { createSeed } from './seed.js'
 import { reducer } from './reducer.js'
 
@@ -154,6 +155,7 @@ function ApiStoreProvider({ children }) {
   const [state, setState] = useState(() => deskOnlyState([]))
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
+  const revision = useRef(0)
 
   const fail = useCallback((error) => {
     setState((current) => ({
@@ -171,8 +173,21 @@ function ApiStoreProvider({ children }) {
   }, [])
 
   const applyWorkspace = useCallback((workspace) => {
+    revision.current += 1
     setState({ ...workspace, flash: workspace.flash || null })
   }, [])
+
+  const refreshWorkspace = useCallback(async () => {
+    if (!getToken()) return
+    const seen = revision.current
+    try {
+      const data = await api.workspace()
+      if (revision.current !== seen) return
+      setState((current) => ({ ...data.workspace, flash: current.flash || null }))
+    } catch (error) {
+      if (error?.status === 401) await signOutLocally(error)
+    }
+  }, [signOutLocally])
 
   useEffect(() => {
     let cancelled = false
@@ -207,6 +222,11 @@ function ApiStoreProvider({ children }) {
     }, 5200)
     return () => window.clearTimeout(timer)
   }, [state.flash])
+
+  useEffect(() => {
+    if (!ready || !state.sessionUserId || !getToken()) return undefined
+    return connectWorkspaceLive(() => { void refreshWorkspace() })
+  }, [ready, state.sessionUserId, refreshWorkspace])
 
   const run = useCallback(async (command) => {
     setBusy(true)
@@ -247,6 +267,7 @@ function ApiStoreProvider({ children }) {
           /* Session may already be gone. */
         } finally {
           setToken('')
+          revision.current += 1
           setState(deskOnlyState([]))
           setBusy(false)
         }
