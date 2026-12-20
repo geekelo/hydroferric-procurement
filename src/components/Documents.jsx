@@ -10,7 +10,9 @@ import { fileSize, formatDate, formatWhen, money, monthKey, monthLabel } from '.
 import { AVATAR_TONES, initials } from '../lib/people.js'
 import { Icon } from './Icons.jsx'
 import { PAYMENT_TERMS, requestDates, requestMatches, requestTermMatches, requestVendorIds, vesselsOf } from '../domain/filters.js'
-import { ConfirmDialog, Drawer, Field, StatusBadge } from './ui.jsx'
+import { ConfirmDialog, Drawer, Field, Modal, StatusBadge } from './ui.jsx'
+import { FileActions } from './FileActions.jsx'
+import { fileAccept, storeUploadedFile } from '../lib/files.js'
 
 const STATUS_ICON = {
   closed: 'check',
@@ -123,14 +125,19 @@ export function RequestList({ project, openRequestId = '' }) {
             request={openRequest}
             allowed={allowed}
             onOpenRequest={() => setOpenId('')}
-            onFile={(category, file, description) => addProjectDocument({
-              projectId: project.id,
-              category,
-              requestId: openRequest.id,
-              name: file.name,
-              size: file.size,
-              description,
-            })}
+            onFile={async (category, file, description) => {
+              const stored = await storeUploadedFile(file)
+              addProjectDocument({
+                projectId: project.id,
+                category,
+                requestId: openRequest.id,
+                name: stored.name,
+                size: stored.size,
+                mimeType: stored.type,
+                fileId: stored.id,
+                description,
+              })
+            }}
           />
         </Drawer>
       ) : null}
@@ -271,14 +278,20 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
   const canEditFlow = !locked && canEditDocumentFlow(user, request, state)
   const [stageName, setStageName] = useState('')
   const [stageDescription, setStageDescription] = useState('')
-  const fileHandler = onFile || ((category, file, description) => addProjectDocument({
-    projectId: project.id,
-    category,
-    requestId: request.id,
-    name: file.name,
-    size: file.size,
-    description,
-  }))
+  const [stageFormOpen, setStageFormOpen] = useState(false)
+  const fileHandler = onFile || (async (category, file, description) => {
+    const stored = await storeUploadedFile(file)
+    addProjectDocument({
+      projectId: project.id,
+      category,
+      requestId: request.id,
+      name: stored.name,
+      size: stored.size,
+      mimeType: stored.type,
+      fileId: stored.id,
+      description,
+    })
+  })
   const steps = documentStepsFor(request)
   const files = documentsForRequest(state, request)
   const firstOpen = steps.find((step) => !stageSettled(request, step.id, files.filter((file) => file.category === step.id)))
@@ -313,13 +326,18 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
       onRejectStage={(reason) => rejectFlowStep(project.id, request.id, item.id, reason)}
       onDelete={(id) => deleteDocument(project.id, id)}
       onPayment={(id, paymentStatus) => setMobilizationPayment(project.id, id, paymentStatus)}
-      onReceipt={(id, receipt, description) => addMobilizationReceipt({
-        projectId: project.id,
-        documentId: id,
-        name: receipt.name,
-        size: receipt.size,
-        description,
-      })}
+      onReceipt={async (id, receipt, description) => {
+        const stored = await storeUploadedFile(receipt)
+        addMobilizationReceipt({
+          projectId: project.id,
+          documentId: id,
+          name: stored.name,
+          size: stored.size,
+          mimeType: stored.type,
+          fileId: stored.id,
+          description,
+        })
+      }}
     />
   )
   if (!step) return <p className="hint">No document stages on this request yet.</p>
@@ -356,20 +374,7 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
               </div>
             )
           })}
-          {canEditFlow ? (
-            <StageCreateForm
-              name={stageName}
-              description={stageDescription}
-              nameLabel="New stage name"
-              onName={setStageName}
-              onDescription={setStageDescription}
-              onCreate={() => {
-                addRequestFlowStep(request.id, stageName.trim(), stageDescription.trim())
-                setStageName('')
-                setStageDescription('')
-              }}
-            />
-          ) : null}
+          {canEditFlow ? <NewStageButton onClick={() => setStageFormOpen(true)} /> : null}
         </aside>
         <section className="stack doc-panel">
           {panel(step)}
@@ -406,43 +411,76 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null }) {
             </section>
           )
         })}
-        {canEditFlow ? (
-          <StageCreateForm
-            name={stageName}
-            description={stageDescription}
-            nameLabel="New stage name mobile"
-            onName={setStageName}
-            onDescription={setStageDescription}
-            onCreate={() => {
-              addRequestFlowStep(request.id, stageName.trim(), stageDescription.trim())
-              setStageName('')
-              setStageDescription('')
-            }}
-          />
-        ) : null}
+        {canEditFlow ? <NewStageButton onClick={() => setStageFormOpen(true)} /> : null}
       </div>
+      {canEditFlow && stageFormOpen ? (
+        <StageCreateForm
+          name={stageName}
+          description={stageDescription}
+          onName={setStageName}
+          onDescription={setStageDescription}
+          onClose={() => {
+            setStageFormOpen(false)
+            setStageName('')
+            setStageDescription('')
+          }}
+          onCreate={() => {
+            addRequestFlowStep(request.id, stageName.trim(), stageDescription.trim())
+            setStageName('')
+            setStageDescription('')
+            setStageFormOpen(false)
+          }}
+        />
+      ) : null}
     </>
   )
 }
 
-function StageCreateForm({ name, description, nameLabel, onName, onDescription, onCreate }) {
+function StageNotice({ tone = 'info', icon, title, children }) {
   return (
-    <form
-      className="doc-flow-add"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (name.trim().length < 3 || description.trim().length < 3) return
-        onCreate()
-      }}
-    >
-      <Field label="Stage name">
-        <input value={name} onChange={(event) => onName(event.target.value)} placeholder="Name this stage" aria-label={nameLabel} />
-      </Field>
-      <Field label="Description">
-        <textarea value={description} onChange={(event) => onDescription(event.target.value)} placeholder="What this stage is for" aria-label={`${nameLabel} description`} rows={2} />
-      </Field>
-      <button className="btn btn-small btn-ghost" type="submit">Create stage</button>
-    </form>
+    <div className={`doc-notice doc-notice-${tone}`} role="status">
+      <span className="doc-notice-mark"><Icon name={icon} size={15} /></span>
+      <div>
+        <strong>{title}</strong>
+        {children ? <div className="doc-notice-body">{children}</div> : null}
+      </div>
+    </div>
+  )
+}
+
+function NewStageButton({ onClick }) {
+  return (
+    <button className="doc-new-stage" type="button" onClick={onClick}>
+      <Icon name="plus" size={16} />
+      NEW STAGE
+    </button>
+  )
+}
+
+function StageCreateForm({ name, description, onName, onDescription, onClose, onCreate }) {
+  const ready = name.trim().length >= 3 && description.trim().length >= 3
+  return (
+    <Modal title="New stage" onClose={onClose}>
+      <form
+        className="doc-stage-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!ready) return
+          onCreate()
+        }}
+      >
+        <Field label="Stage name">
+          <input value={name} onChange={(event) => onName(event.target.value)} placeholder="Name this stage" aria-label="New stage name" autoFocus />
+        </Field>
+        <Field label="Description">
+          <textarea value={description} onChange={(event) => onDescription(event.target.value)} placeholder="What this stage is for" aria-label="New stage description" rows={3} />
+        </Field>
+        <div className="btn-row">
+          <button className="btn btn-ghost" type="button" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" type="submit" disabled={!ready}>Create stage</button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -516,7 +554,7 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           onUnflag={() => unflagRecord({ requestId: request.id, target: 'stage', stepId: step.id })}
         />
       ) : null}
-      {frozen ? <p className="doc-lock">This request is flagged. Actions stay locked until it is unflagged.</p> : null}
+      {frozen ? <StageNotice tone="lock" icon="flag" title="Request flagged">Actions stay locked until this request is unflagged.</StageNotice> : null}
       <section className="doc-stage-notes" aria-label="Stage instructions">
         <p className="doc-stage-notes-label">Instructions</p>
         <ul>
@@ -534,11 +572,24 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           <button className="btn btn-small btn-ghost" type="button" onClick={onRemove}>Remove stage</button>
         </div>
       ) : null}
-      {waiting ? <p className="doc-lock">LOCKED (Waiting for approval of {waiting})</p> : null}
-      {step.decision === 'rejected' && step.decisionNote ? <p className="hint">Disapproved: {step.decisionNote}</p> : null}
+      {waiting ? <StageNotice tone="lock" icon="lock" title="Stage locked">Waiting for approval of {waiting}.</StageNotice> : null}
+      {step.decision === 'rejected' ? (
+        <StageNotice tone="bad" icon="close" title="Stage disapproved">
+          {step.decisionNote ? <p>{step.decisionNote}</p> : null}
+          <p>Upload a replacement, then review the documents again.</p>
+        </StageNotice>
+      ) : null}
       {!waiting && !settled && !frozen ? (
         <div className="doc-assign">
-          {assignedName ? <p className="hint">Assigned to {assignedName} for document review and the stage decision.</p> : <p className="hint">Assign an officer from any department to review documents and decide this stage.</p>}
+          <StageNotice
+            tone={assignedName ? 'info' : 'wait'}
+            icon="admin"
+            title={assignedName ? `Assigned to ${assignedName}` : 'Approval not assigned'}
+          >
+            {assignedName
+              ? 'This officer reviews the documents and decides this stage.'
+              : 'Assign an officer from any department to review documents and decide this stage.'}
+          </StageNotice>
           {canAssign ? (
             <label className="rq-delegate">
               <span>Assign for approval</span>
@@ -572,10 +623,10 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           onReceipt={(receipt, description) => onReceipt(file.id, receipt, description)}
         />
       )) : <p className="hint">{waiting ? 'Nothing to show until the previous stage is approved.' : 'Nothing filed yet.'}</p>}
-      {canApprove && !waiting && pending.length ? <p className="hint">Accept or reject every filed document before deciding this stage.</p> : null}
+      {canApprove && !waiting && pending.length ? <StageNotice tone="wait" icon="file" title="Documents waiting for review">Accept or reject every filed document before deciding this stage.</StageNotice> : null}
       {canDecideStage ? (
         <div className="doc-stage-review">
-          <p className="hint">Every filed document has been reviewed. A rejected document does not block this stage. Approve or disapprove it.</p>
+          <StageNotice tone="info" icon="check" title="Ready for a stage decision">Every filed document has been reviewed. A rejected document does not block this stage. Approve or disapprove it.</StageNotice>
           <div className="btn-row">
             <button className="btn btn-primary btn-small" type="button" onClick={() => setConfirm('approve')}>Approve stage</button>
             <button className="btn btn-ghost btn-small" type="button" onClick={() => setRejectingStage((open) => !open)}>Disapprove stage</button>
@@ -705,7 +756,8 @@ function DocumentRow({ state, request, file, canApprove, canMarkPaid, canUpload,
           onUnflag={() => unflagRecord({ requestId: request.id, target: 'document', documentId: file.id })}
         />
       ) : null}
-      {file.rejectionNote ? <span>{file.rejectionNote}</span> : null}
+      {file.rejectionNote ? <p className="doc-reject-note">{file.rejectionNote}</p> : null}
+      {file.fileId ? <FileActions fileId={file.fileId} name={file.name} type={file.type} /> : null}
       <div className="pay-row">
         {file.stored && file.status === 'pending' && canApprove && !frozen ? (
           <button className="btn btn-primary btn-small" type="button" onClick={onApprove}>Accept</button>
@@ -750,6 +802,7 @@ function DocumentRow({ state, request, file, canApprove, canMarkPaid, canUpload,
           ) : null}
         </div>
       ) : null}
+      {file.receiptFileId ? <FileActions fileId={file.receiptFileId} name={file.receiptName} type={file.receiptType} /> : null}
       {mobilization && file.stored && file.status === 'approved' && file.paymentStatus === 'paid' && canUpload ? (
         <UploadBox label={`Upload receipt for ${file.name}`} button="Upload receipt" onUpload={({ file: receipt, description }) => onReceipt(receipt, description)} />
       ) : null}
@@ -761,23 +814,36 @@ function DocumentRow({ state, request, file, canApprove, canMarkPaid, canUpload,
 function UploadBox({ label, button = 'Upload', onUpload }) {
   const [description, setDescription] = useState('')
   const [file, setFile] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   return (
     <form
       className="upload-form upload-zone"
-      onSubmit={(event) => {
+      onSubmit={async (event) => {
         event.preventDefault()
-        if (!file || !description.trim()) return
-        onUpload({ file, description: description.trim() })
-        setDescription('')
-        setFile(null)
-        event.currentTarget.reset()
+        if (!file || !description.trim() || busy) return
+        const form = event.currentTarget
+        setBusy(true)
+        setError('')
+        try {
+          await onUpload({ file, description: description.trim() })
+          setDescription('')
+          setFile(null)
+          form.reset()
+        } catch (err) {
+          setError(err.message || 'The file could not be uploaded.')
+        } finally {
+          setBusy(false)
+        }
       }}
     >
       <Field label="Description">
         <textarea required rows={2} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What this document is about" />
       </Field>
-      <input required type="file" aria-label={label} onChange={(event) => setFile(event.target.files?.[0] || null)} />
-      <button className="btn btn-small btn-primary" type="submit">{button}</button>
+      <input required type="file" accept={fileAccept()} aria-label={label} onChange={(event) => setFile(event.target.files?.[0] || null)} />
+      {file ? <p className="hint">{file.name}</p> : null}
+      {error ? <p className="hint file-error">{error}</p> : null}
+      <button className="btn btn-small btn-primary" type="submit" disabled={busy}>{busy ? 'Uploading…' : button}</button>
     </form>
   )
 }
@@ -991,6 +1057,7 @@ function FileList({ state, files }) {
             {file.uploadedBy ? ` · ${personName(state, file.uploadedBy)}` : ''}
             {file.uploadedAt ? ` · ${formatWhen(file.uploadedAt)}` : ''}
           </span>
+          {file.fileId ? <FileActions fileId={file.fileId} name={file.name} type={file.type} compact /> : null}
         </li>
       ))}
     </ul>

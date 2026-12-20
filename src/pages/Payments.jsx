@@ -6,6 +6,8 @@ import { useStore } from '../domain/store.jsx'
 import { disbursed, invoiceOutstanding, lockedAmount, pendingLevel, userMayDecide, alreadyActed } from '../domain/workflow.js'
 import { formatDate, formatWhen, money, todayISO } from '../lib/format.js'
 import { PAYMENT_TERMS, paymentTermLabel, supplierTermMatches } from '../domain/filters.js'
+import { FileActions } from '../components/FileActions.jsx'
+import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { DecisionForm, Empty, Field, Notice, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
 
 function shift(days) {
@@ -219,7 +221,8 @@ function PaymentDetail({ payment }) {
   const invoice = state.invoices.find((item) => item.id === payment.invoiceId)
   const supplier = supplierById(state, payment.supplierId)
   const remaining = Number(payment.approvedAmount) - disbursed(payment)
-  const [form, setForm] = useState({ date: todayISO(), reference: '', amount: remaining > 0 ? remaining : '', receiptName: '' })
+  const [form, setForm] = useState({ date: todayISO(), reference: '', amount: remaining > 0 ? remaining : '', receiptName: '', fileId: '', mimeType: '' })
+  const [fileError, setFileError] = useState('')
   const canConfirm = hasPrivilege(user, 'act_confirm_payment')
   const canNotify = hasPrivilege(user, 'act_notify_supplier')
   const failed = [...payment.notifications].reverse().find((item) => item.status === 'failed')
@@ -248,7 +251,10 @@ function PaymentDetail({ payment }) {
                 <tr key={item.id}>
                   <td data-label="Date">{formatDate(item.date)}</td>
                   <td data-label="Reference">{item.reference}</td>
-                  <td data-label="Receipt">{item.receiptName}</td>
+                  <td data-label="Receipt">
+                    {item.receiptName}
+                    {item.fileId ? <FileActions fileId={item.fileId} name={item.receiptName} type={item.type || item.mimeType} compact /> : null}
+                  </td>
                   <td data-label="By">{personName(state, item.recordedBy)}</td>
                   <td className="num" data-label="Amount">{money(item.amount)}</td>
                 </tr>
@@ -268,10 +274,33 @@ function PaymentDetail({ payment }) {
             <Field label="Bank Reference"><input value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} required /></Field>
             <Field label="Amount"><input type="number" min="1" max={remaining} value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} required /></Field>
             <Field label="Transaction Receipt">
-              <input type="file" onChange={(event) => setForm({ ...form, receiptName: event.target.files?.[0]?.name || '' })} />
+              <input
+                type="file"
+                accept={fileAccept()}
+                onChange={async (event) => {
+                  const file = event.target.files?.[0]
+                  if (!file) {
+                    setForm({ ...form, receiptName: '', fileId: '', mimeType: '' })
+                    return
+                  }
+                  try {
+                    const stored = await storeUploadedFile(file)
+                    setFileError('')
+                    setForm({ ...form, receiptName: stored.name, fileId: stored.id, mimeType: stored.type })
+                  } catch (err) {
+                    setFileError(err.message || 'The file could not be uploaded.')
+                  }
+                }}
+              />
             </Field>
           </div>
-          {form.receiptName ? <p className="hint">Receipt on file: {form.receiptName}</p> : <p className="hint">Upload the receipt before saving. A full or partial amount is allowed.</p>}
+          {form.receiptName ? (
+            <>
+              <p className="hint">Receipt on file: {form.receiptName}</p>
+              {form.fileId ? <FileActions fileId={form.fileId} name={form.receiptName} type={form.mimeType} compact /> : null}
+            </>
+          ) : <p className="hint">Upload the receipt before saving. A full or partial amount is allowed.</p>}
+          {fileError ? <p className="hint file-error">{fileError}</p> : null}
           <button className="btn btn-primary" type="submit">Record Confirmation</button>
         </form>
       ) : null}

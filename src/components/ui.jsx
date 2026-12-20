@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { statusMeta } from '../domain/constants.js'
+import { fileAccept, storeUploadedFile } from '../lib/files.js'
+import { FileActions } from './FileActions.jsx'
 import { Icon } from './Icons.jsx'
 
 export function Badge({ tone = 'neutral', children }) {
@@ -43,7 +45,9 @@ export function Drawer({ title, onClose, children, head = null, mobile = 'page',
   })
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === 'Escape') closer.current()
+      if (event.key !== 'Escape') return
+      if (document.querySelector('.modal-back')) return
+      closer.current()
     }
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -88,10 +92,12 @@ export function Drawer({ title, onClose, children, head = null, mobile = 'page',
 export function Modal({ title, onClose, children, wide = false, className = '', head = null }) {
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Escape') return
+      event.stopImmediatePropagation()
+      onClose()
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
 
   return (
@@ -248,33 +254,57 @@ export function DecisionForm({
 }
 
 export function FilesField({ label, files, onChange }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   return (
     <div className="field">
       <span>{label}</span>
       <input
         type="file"
         multiple
-        onChange={(event) => {
-          const picked = [...event.target.files].map((file) => ({
-            id: `${file.name}-${file.size}-${file.lastModified}`,
-            name: file.name,
-            size: file.size,
-            type: file.type,
-          }))
-          onChange([...(files || []), ...picked])
+        accept={fileAccept()}
+        disabled={busy}
+        onChange={async (event) => {
+          const picked = [...event.target.files]
           event.target.value = ''
+          if (!picked.length) return
+          setBusy(true)
+          setError('')
+          try {
+            const stored = []
+            for (const file of picked) {
+              const saved = await storeUploadedFile(file)
+              stored.push({
+                id: saved.id,
+                fileId: saved.id,
+                name: saved.name,
+                size: saved.size,
+                type: saved.type,
+              })
+            }
+            onChange([...(files || []), ...stored])
+          } catch (err) {
+            setError(err.message || 'The file could not be uploaded.')
+          } finally {
+            setBusy(false)
+          }
         }}
       />
-      <div className="chips">
+      {busy ? <small className="hint">Uploading…</small> : null}
+      {error ? <small className="hint file-error">{error}</small> : null}
+      <div className="file-pick-list">
         {(files || []).map((file) => (
-          <button
-            key={file.id}
-            type="button"
-            className="chip"
-            onClick={() => onChange(files.filter((item) => item.id !== file.id))}
-          >
-            {file.name} ×
-          </button>
+          <div key={file.id} className="file-pick">
+            <span>{file.name}</span>
+            {file.fileId ? <FileActions fileId={file.fileId} name={file.name} type={file.type} compact /> : null}
+            <button
+              type="button"
+              className="chip"
+              onClick={() => onChange(files.filter((item) => item.id !== file.id))}
+            >
+              Remove
+            </button>
+          </div>
         ))}
       </div>
     </div>

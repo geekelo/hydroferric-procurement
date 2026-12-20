@@ -7,6 +7,8 @@ import { invoiceOutstanding } from '../domain/workflow.js'
 import { formatDate, formatWhen, money, todayISO } from '../lib/format.js'
 import { downloadCsv, downloadExcel } from '../lib/export.js'
 import { Icon } from '../components/Icons.jsx'
+import { FileActions } from '../components/FileActions.jsx'
+import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { Empty, Field, Notice, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
 
 export function Invoices() {
@@ -85,7 +87,10 @@ export function InvoiceForm({ poId }) {
     amount: '',
     description: '',
     attachmentName: '',
+    fileId: '',
+    fileType: '',
   })
+  const [fileError, setFileError] = useState('')
   const order = state.orders.find((item) => item.id === form.poId)
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
   return (
@@ -105,7 +110,26 @@ export function InvoiceForm({ poId }) {
           <Field label="Description" className="span-2"><textarea rows={2} value={form.description} onChange={set('description')} /></Field>
           {canFileDocuments(user) ? (
             <Field label="Supporting document" className="span-2">
-              <input type="file" onChange={(event) => setForm({ ...form, attachmentName: event.target.files?.[0]?.name || '' })} />
+              <input
+                type="file"
+                accept={fileAccept()}
+                onChange={async (event) => {
+                  const file = event.target.files?.[0]
+                  if (!file) {
+                    setForm({ ...form, attachmentName: '', fileId: '', fileType: '' })
+                    return
+                  }
+                  try {
+                    const stored = await storeUploadedFile(file)
+                    setFileError('')
+                    setForm({ ...form, attachmentName: stored.name, fileId: stored.id, fileType: stored.type })
+                  } catch (err) {
+                    setFileError(err.message || 'The file could not be uploaded.')
+                  }
+                }}
+              />
+              {form.attachmentName ? <FileActions fileId={form.fileId} name={form.attachmentName} type={form.fileType} compact /> : null}
+              {fileError ? <p className="hint file-error">{fileError}</p> : null}
             </Field>
           ) : <p className="hint span-2">The invoice file is added on the request by the HOD, procurement, accounts, the MD or the site admin.</p>}
         </div>
@@ -181,6 +205,7 @@ export function InvoiceDetail({ id }) {
                   <span className="invoice-doc">
                     <Icon name="file" size={16} />
                     <span>{invoice.attachmentName}</span>
+                    {invoice.fileId ? <FileActions fileId={invoice.fileId} name={invoice.attachmentName} compact /> : null}
                   </span>
                 ) : '—'}
               </dd>

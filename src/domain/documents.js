@@ -223,6 +223,8 @@ export function documentsForRequest(state, request) {
       category: 'request',
       name: file.name,
       size: file.size,
+      type: file.type || '',
+      fileId: file.fileId || '',
       requestId: request.id,
       uploadedBy: request.requesterId,
       uploadedAt: request.createdAt,
@@ -236,6 +238,7 @@ export function documentsForRequest(state, request) {
       id: `quote-${quote.id}`,
       category: 'quotation',
       name: quote.attachmentName,
+      fileId: quote.fileId || '',
       requestId: request.id,
       uploadedBy: quote.createdBy,
       uploadedAt: quote.createdAt,
@@ -249,6 +252,7 @@ export function documentsForRequest(state, request) {
       id: `uploaded-${invoice.id}`,
       category: 'vendor_invoice',
       name: invoice.attachmentName,
+      fileId: invoice.fileId || '',
       requestId: request.id,
       uploadedBy: invoice.createdBy,
       uploadedAt: invoice.createdAt,
@@ -286,6 +290,8 @@ export function documentsForRequest(state, request) {
       paymentStatus: category === 'mobilization' ? (file.paymentStatus === 'paid' ? 'paid' : 'pending') : undefined,
       receiptName: file.receiptName || '',
       receiptDescription: file.receiptDescription || '',
+      receiptFileId: file.receiptFileId || '',
+      receiptType: file.receiptType || '',
     })
   }
   for (const invoice of state.invoices.filter((item) => item.requestId === request.id && item.attachmentName && !['rejected', 'duplicate', 'submitted', 'mismatch'].includes(item.status))) {
@@ -298,6 +304,7 @@ export function documentsForRequest(state, request) {
       id: `mob-${invoice.id}`,
       category: 'mobilization',
       name: invoice.attachmentName,
+      fileId: invoice.fileId || '',
       requestId: request.id,
       uploadedBy: invoice.createdBy,
       uploadedAt: invoice.createdAt,
@@ -306,6 +313,8 @@ export function documentsForRequest(state, request) {
       stored: false,
       paymentStatus: paid ? 'paid' : 'pending',
       receiptName: paid && receipt ? receipt.receiptName : '',
+      receiptFileId: paid && receipt ? receipt.fileId || '' : '',
+      receiptType: paid && receipt ? receipt.type || '' : '',
     })
   }
   return rows

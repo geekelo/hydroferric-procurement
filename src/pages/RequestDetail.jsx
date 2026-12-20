@@ -25,6 +25,8 @@ import { approvalBlock, canFileDocuments, canFileOnProject, documentStepsFor, do
 import { canOpenRequest } from '../domain/visibility.js'
 import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canSetJobStatus, displayStatus, requestActionsLocked, requestHasFlag } from '../domain/flags.js'
 import { Icon } from '../components/Icons.jsx'
+import { FileActions } from '../components/FileActions.jsx'
+import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { Chain, DecisionForm, Empty, Field, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
 export function RequestDetail({ id }) {
@@ -132,7 +134,13 @@ export function RequestDetail({ id }) {
         </div>
         {request.attachments?.length ? (
           <div className="chips">
-            {request.attachments.map((file) => <span key={file.id} className="chip rq-file"><Icon name="clip" size={16} />{file.name} · {fileSize(file.size)}</span>)}
+            {request.attachments.map((file) => (
+              <span key={file.id} className="chip rq-file">
+                <Icon name="clip" size={16} />
+                {file.name} · {fileSize(file.size)}
+                {file.fileId ? <FileActions fileId={file.fileId} name={file.name} type={file.type} compact /> : null}
+              </span>
+            ))}
           </div>
         ) : null}
         {related.length ? (
@@ -358,7 +366,8 @@ function RequestDecision({ request, level, user, state, store }) {
 }
 
 function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel }) {
-  const [form, setForm] = useState({ supplierId: state.suppliers[0]?.id || '', reference: '', amount: '', deliveryTerms: '', leadDays: '', validity: '', warranty: '', notes: '', attachmentName: '', priceNote: '', deliveryNote: '', qualityNote: '', complianceNote: '' })
+  const [form, setForm] = useState({ supplierId: state.suppliers[0]?.id || '', reference: '', amount: '', deliveryTerms: '', leadDays: '', validity: '', warranty: '', notes: '', attachmentName: '', fileId: '', fileType: '', priceNote: '', deliveryNote: '', qualityNote: '', complianceNote: '' })
+  const [fileError, setFileError] = useState('')
   const [chosen, setChosen] = useState(quotes.find((quote) => quote.status === 'received')?.id || '')
   const [justification, setJustification] = useState('')
   const [comment, setComment] = useState('')
@@ -383,7 +392,12 @@ function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel
                 <span>Warranty {quote.warranty || '—'} · valid {quote.validity || '—'}</span>
                 <span>{[quote.priceNote, quote.deliveryNote, quote.qualityNote, quote.complianceNote].filter(Boolean).join(' · ')}</span>
                 {quote.justification ? <p>{quote.justification}</p> : null}
-                {quote.attachmentName ? <em className="chip">{quote.attachmentName}</em> : null}
+                {quote.attachmentName ? (
+                  <em className="chip quote-file">
+                    {quote.attachmentName}
+                    {quote.fileId ? <FileActions fileId={quote.fileId} name={quote.attachmentName} compact /> : null}
+                  </em>
+                ) : null}
               </label>
             )
           })}
@@ -413,7 +427,26 @@ function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel
             <Field label="Compliance note"><input value={form.complianceNote} onChange={(event) => setForm({ ...form, complianceNote: event.target.value })} /></Field>
             {canFileDocuments(user) ? (
               <Field label="Quotation file" className="span-2">
-                <input type="file" onChange={(event) => setForm({ ...form, attachmentName: event.target.files?.[0]?.name || '' })} />
+                <input
+                  type="file"
+                  accept={fileAccept()}
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0]
+                    if (!file) {
+                      setForm({ ...form, attachmentName: '', fileId: '', fileType: '' })
+                      return
+                    }
+                    try {
+                      const stored = await storeUploadedFile(file)
+                      setFileError('')
+                      setForm({ ...form, attachmentName: stored.name, fileId: stored.id, fileType: stored.type })
+                    } catch (err) {
+                      setFileError(err.message || 'The file could not be uploaded.')
+                    }
+                  }}
+                />
+                {form.attachmentName ? <FileActions fileId={form.fileId} name={form.attachmentName} type={form.fileType} compact /> : null}
+                {fileError ? <p className="hint file-error">{fileError}</p> : null}
               </Field>
             ) : <p className="hint span-2">The quotation file is added on the request by the HOD, procurement, accounts, the MD or the site admin.</p>}
           </div>

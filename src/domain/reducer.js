@@ -56,7 +56,7 @@ function scheduleDocumentBlock(state, schedule, stepId) {
   return ''
 }
 
-function addProjectDocument(state, { projectId, category, requestId, name, size, description }) {
+function addProjectDocument(state, { projectId, category, requestId, name, size, description, fileId, mimeType, type }) {
   const user = actor(state)
   const project = state.projects.find((item) => item.id === projectId)
   if (!project) return deny(state, 'Project not found.')
@@ -78,6 +78,8 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
     requestId,
     name: fileName,
     size: Number(size) || 0,
+    type: String(mimeType || (type && type !== 'add-project-document' ? type : '') || '').trim(),
+    fileId: String(fileId || '').trim(),
     uploadedBy: user.id,
     uploadedAt: nowIso(),
     status: 'pending',
@@ -544,7 +546,7 @@ function archiveCommentMonth(state, { month }) {
   )
 }
 
-function addMobilizationReceipt(state, { projectId, documentId, name, size, description }) {
+function addMobilizationReceipt(state, { projectId, documentId, name, size, description, fileId, mimeType, type }) {
   const user = actor(state)
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!project) return deny(state, 'Project not found.')
@@ -563,6 +565,8 @@ function addMobilizationReceipt(state, { projectId, documentId, name, size, desc
       receiptName: fileName,
       receiptDescription: about,
       receiptSize: Number(size) || 0,
+      receiptType: String(mimeType || (type && type !== 'add-mobilization-receipt' ? type : '') || '').trim(),
+      receiptFileId: String(fileId || '').trim(),
       receiptUploadedBy: user.id,
       receiptUploadedAt: nowIso(),
     } : item),
@@ -637,7 +641,13 @@ function normaliseRequest(payload) {
       unit: item.unit || 'pcs',
       unitCost: Number(item.unitCost),
     })),
-    attachments: payload.attachments || [],
+    attachments: (payload.attachments || []).map((file) => ({
+      id: file.id || uid('att'),
+      name: String(file.name || '').trim(),
+      size: Number(file.size) || 0,
+      type: String(file.type || '').trim(),
+      fileId: String(file.fileId || '').trim(),
+    })).filter((file) => file.name),
   }
 }
 
@@ -869,6 +879,7 @@ function addQuotation(state, payload) {
     qualityNote: payload.qualityNote || '',
     complianceNote: payload.complianceNote || '',
     attachmentName: payload.attachmentName && canFileDocuments(user) ? payload.attachmentName : '',
+    fileId: payload.attachmentName && canFileDocuments(user) ? String(payload.fileId || '').trim() : '',
     status: 'received',
     recommended: false,
     justification: '',
@@ -1290,6 +1301,7 @@ function saveInvoice(state, payload) {
     amount,
     description: payload.description || '',
     attachmentName: payload.attachmentName && canFileDocuments(user) ? payload.attachmentName : '',
+    fileId: payload.attachmentName && canFileDocuments(user) ? String(payload.fileId || '').trim() : '',
     status,
     matchNote,
     duplicateOf,
@@ -1751,7 +1763,7 @@ function decideSchedule(state, { id, decision, comment }) {
   return flash(nextState, 'good', `${schedule.number} authorised. Record the bank confirmation and receipt. It does not move the money.`)
 }
 
-function confirmPayment(state, { id, date, reference, amount, receiptName }) {
+function confirmPayment(state, { id, date, reference, amount, receiptName, fileId, mimeType, type }) {
   const user = actor(state)
   if (!hasPrivilege(user, 'act_confirm_payment') || !can(user, ['finance'])) return deny(state, 'You do not have privilege to record payment confirmation.')
   const payment = state.payments.find((item) => item.id === id)
@@ -1766,7 +1778,7 @@ function confirmPayment(state, { id, date, reference, amount, receiptName }) {
   if (room <= 0) return deny(state, 'This authorisation is already fully recorded.')
   if (value > room + 0.01) return deny(state, 'The amount is above the authorised balance.')
   if (value > invoiceOutstanding(invoice) + 0.01) return deny(state, 'The amount is above the invoice balance.')
-  const entry = { id: uid('dis'), date, reference: referenceText, amount: value, receiptName: receipt, recordedBy: user.id, at: nowIso() }
+  const entry = { id: uid('dis'), date, reference: referenceText, amount: value, receiptName: receipt, fileId: String(fileId || '').trim(), type: String(mimeType || (type && type !== 'confirm-payment' ? type : '') || '').trim(), recordedBy: user.id, at: nowIso() }
   const paidOnPayment = disbursed(payment) + value
   const nextPayment = {
     ...payment,
