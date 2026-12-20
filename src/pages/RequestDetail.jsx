@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { QUOTE_STATUS, REQUEST_STATUS, URGENCIES, roleLabel, statusMeta } from '../domain/constants.js'
 import {
   currentUser,
@@ -64,28 +65,17 @@ export function RequestDetail({ id }) {
     invoices[0] ? { href: `#/invoices/${invoices[0].id}`, label: invoices[0].reference } : null,
   ].filter(Boolean)
 
+  const canEdit = ['draft', 'returned'].includes(request.status) && canManageRequest(user, request) && !locked
+
   return (
     <div className="rq-page">
-      <nav className="crumbs" aria-label="Breadcrumb">
-        <a href={`#/projects/${project?.id}`}>{project?.name || 'Project'}</a>
-        <span aria-hidden="true">›</span>
-        <strong>{request.number}</strong>
-      </nav>
-      <header className="rq-head">
-        <div>
-          <h1>{shownStatus === 'flagged' ? <><Icon name="flag" size={20} /> </> : null}{request.title}</h1>
-          <p className="lead">{request.justification}</p>
-          <p className="hint">Creator: {personName(state, request.requesterId)}</p>
-        </div>
-        <div className="head-actions">
-          <div className="rq-mark">
-            <small>Request status</small>
-            <span className={`rq-status tone-${statusMeta(REQUEST_STATUS, shownStatus).tone}`}>
-              {shownStatus === 'flagged' ? <Icon name="flag" size={16} /> : null}
-              {['approved', 'closed', 'po_issued', 'paid_completed'].includes(shownStatus) ? <Icon name="check" size={16} /> : null}
-              {statusMeta(REQUEST_STATUS, shownStatus).label}
-            </span>
-          </div>
+      <RequestDrawerBar>
+        <nav className="crumbs" aria-label="Breadcrumb">
+          <a href={`#/projects/${project?.id}`}>{project?.name || 'Project'}</a>
+          <span aria-hidden="true">›</span>
+          <strong>{request.number}</strong>
+        </nav>
+        <div className="rq-drawer-actions">
           {canFlag(user) && !request.archived ? (
             <FlagControl
               flagged={request.flagged}
@@ -101,9 +91,24 @@ export function RequestDetail({ id }) {
           {requestHasFlag(state, request) && canArchiveFlagged(user, request) ? (
             <button className="btn btn-ghost" type="button" onClick={() => store.archiveFlaggedRequest(request.id)}>Move to archive</button>
           ) : null}
-          {['draft', 'returned'].includes(request.status) && canManageRequest(user, request) && !locked ? (
-            <a className="btn btn-primary" href={`#/requests/${request.id}/edit`}>Edit</a>
+          {canEdit ? (
+            <a className="btn btn-primary" href={`#/requests/${request.id}/edit`}><Icon name="edit" size={16} /> Edit request</a>
           ) : null}
+        </div>
+      </RequestDrawerBar>
+      <header className="rq-head">
+        <div>
+          <h1>{shownStatus === 'flagged' ? <><Icon name="flag" size={20} /> </> : null}{request.title}</h1>
+          <p className="lead">{request.justification}</p>
+          <p className="rq-creator"><Icon name="admin" size={16} /> Created by <strong>{personName(state, request.requesterId)}</strong></p>
+        </div>
+        <div className="rq-mark">
+          <small>Request status</small>
+          <span className={`rq-status tone-${statusMeta(REQUEST_STATUS, shownStatus).tone}`}>
+            {shownStatus === 'flagged' ? <Icon name="flag" size={16} /> : <i className="rq-status-dot" aria-hidden="true" />}
+            {['approved', 'closed', 'po_issued', 'paid_completed'].includes(shownStatus) ? <Icon name="check" size={16} /> : null}
+            {statusMeta(REQUEST_STATUS, shownStatus).label}
+          </span>
         </div>
       </header>
       {locked ? <Notice tone="warn">{request.archived ? 'This flagged request is archived. Actions stay locked.' : 'This request is flagged. Review stays locked until it is unflagged. Uploads stay open on a flagged stage.'}</Notice> : null}
@@ -501,11 +506,30 @@ function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel
   )
 }
 
+function RequestDrawerBar({ children }) {
+  const [slot, setSlot] = useState(null)
+  useLayoutEffect(() => {
+    const bar = document.querySelector('.request-drawer .drawer-bar')
+    if (!bar) return undefined
+    const node = document.createElement('div')
+    node.className = 'rq-drawer-bar'
+    bar.insertBefore(node, bar.firstChild)
+    bar.classList.add('has-request-bar')
+    setSlot(node)
+    return () => {
+      node.remove()
+      bar.classList.remove('has-request-bar')
+    }
+  }, [])
+  if (!slot) return null
+  return createPortal(children, slot)
+}
+
 function RequestFlagForm({ onSubmit }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   if (!open) {
-    return <button className="btn btn-ghost" type="button" onClick={() => setOpen(true)}>Request flag</button>
+    return <button className="btn btn-ghost" type="button" onClick={() => setOpen(true)}><Icon name="flag" size={16} /> Request flag</button>
   }
   return (
     <form
