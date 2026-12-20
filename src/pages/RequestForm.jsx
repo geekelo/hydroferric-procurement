@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { DEPARTMENTS, UNITS, URGENCIES } from '../domain/constants.js'
 import { canManageRequest } from '../domain/desk.js'
+import { canDirectlyEditRequest, canRequestEdit } from '../domain/edits.js'
 import { currentUser, requestById } from '../domain/selectors.js'
 import { requestableProjects } from '../domain/visibility.js'
 import { useStore } from '../domain/store.jsx'
@@ -10,10 +11,12 @@ import { Empty, Field, FilesField, Notice, PageHead } from '../components/ui.jsx
 
 const emptyLine = (id) => ({ id, description: '', qty: 1, unit: 'pcs', unitCost: '' })
 
-export function RequestForm({ id, projectId: preferredProject = '' }) {
-  const { state, saveRequest, submitRequest } = useStore()
+export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit' }) {
+  const store = useStore()
+  const { state, saveRequest, submitRequest, requestEdit } = store
   const user = currentUser(state)
   const existing = id ? requestById(state, id) : null
+  const editingRequest = mode === 'edit-request'
   const [title, setTitle] = useState(existing?.title || '')
   const [department, setDepartment] = useState(existing?.department || user.department)
   const projects = requestableProjects(state, user)
@@ -23,14 +26,21 @@ export function RequestForm({ id, projectId: preferredProject = '' }) {
   const [justification, setJustification] = useState(existing?.justification || '')
   const [items, setItems] = useState(existing?.items?.map((item) => ({ ...item, unitCost: item.unitCost })) || [emptyLine('line-1')])
   const [attachments, setAttachments] = useState(existing?.attachments || [])
+  const [reason, setReason] = useState('')
   const [error, setError] = useState('')
 
   if (id && !existing) return <Empty title="Request not found" text="It may have been removed with a backup restore." />
-  if (existing && !['draft', 'returned'].includes(existing.status)) {
-    return <Empty title="This request can no longer be edited" action={<a className="btn btn-primary" href={`#/requests/${id}`}>Back to the request</a>} />
+  if (existing && editingRequest && !canRequestEdit(state, user, existing)) {
+    return <Empty title="This request can still be edited directly" action={<a className="btn btn-primary" href={`#/requests/${id}/edit`}>Edit request</a>} />
+  }
+  if (existing && !editingRequest && !canDirectlyEditRequest(state, user, existing)) {
+    return <Empty title="This request can no longer be edited" text="Send an Edit Request. The MD and the site admin can approve it, and the new details then replace the current ones." action={<a className="btn btn-primary" href={`#/requests/${id}/edit-request`}>Edit Request</a>} />
   }
   if (existing && !canManageRequest(user, existing)) {
-    return <Empty title="This draft belongs to another requester" />
+    return <Empty title="This request belongs to another requester" />
+  }
+  if (!existing && !projects.length) {
+    return <Empty title="No project is available" text="Create a project before raising a request." action={user.role === 'admin' ? <a className="btn btn-primary" href="#/projects/new">New project</a> : null} />
   }
 
   const preview = {
@@ -59,6 +69,7 @@ export function RequestForm({ id, projectId: preferredProject = '' }) {
     if (body.items.some((item) => String(item.description || '').trim().length < 2 || !(item.qty > 0) || Number.isNaN(item.unitCost) || item.unitCost < 0)) {
       return 'Each line needs a description, a quantity and a cost.'
     }
+    if (editingRequest && reason.trim().length < 3) return 'Give a reason for this Edit Request.'
     return ''
   }
 
@@ -67,6 +78,10 @@ export function RequestForm({ id, projectId: preferredProject = '' }) {
     const message = problem(body)
     setError(message)
     if (message) return
+    if (editingRequest) {
+      requestEdit({ requestId: existing.id, request: body, reason: reason.trim() })
+      return
+    }
     saveRequest(body)
     if (andSubmit && existing) submitRequest(existing.id)
   }
@@ -75,12 +90,18 @@ export function RequestForm({ id, projectId: preferredProject = '' }) {
     setItems((current) => current.map((item) => (item.id === itemId ? { ...item, ...patch } : item)))
   }
 
+  const lead = editingRequest
+    ? 'Propose the new details. The MD and the site admin see this Edit Request. If they approve it, the new details replace the current ones.'
+    : existing?.status === 'returned'
+      ? 'Update the request from the comments, then resubmit. The approval chain starts again.'
+      : 'Save the request, then add the initiating documents and submit it for approval.'
+
   return (
     <>
       <PageHead
         kicker="02 / Procurement"
-        title={existing ? `Edit ${existing.number}` : 'New Request'}
-        lead={existing?.status === 'returned' ? 'Update the request from the comments, then resubmit. The approval chain starts again.' : 'Save a draft until the scope and estimate are ready to review.'}
+        title={editingRequest ? `Edit Request · ${existing.number}` : existing ? `Edit ${existing.number}` : 'New Request'}
+        lead={lead}
       />
       <form className="card card-pad stack" onSubmit={(event) => { event.preventDefault(); save(false) }}>
         <div className="form-grid">
@@ -106,6 +127,11 @@ export function RequestForm({ id, projectId: preferredProject = '' }) {
           <Field label="Justification" className="span-2">
             <textarea rows={3} value={justification} onChange={(event) => setJustification(event.target.value)} required />
           </Field>
+          {editingRequest ? (
+            <Field label="Reason for this Edit Request" className="span-2">
+              <textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} required minLength={3} placeholder="Why these details need to change" />
+            </Field>
+          ) : null}
         </div>
         <div className="card-head"><h2>Lines</h2><span className="num">{money(requestTotal(preview))}</span></div>
         {items.map((item) => (
@@ -123,8 +149,8 @@ export function RequestForm({ id, projectId: preferredProject = '' }) {
         <FilesField label="Attachments" files={attachments} onChange={setAttachments} />
         {error ? <Notice tone="bad">{error}</Notice> : null}
         <div className="btn-row">
-          <button className="btn btn-ghost" type="submit">Save draft</button>
-          {existing ? <button className="btn btn-primary" type="button" onClick={() => save(true)}>Save and submit</button> : null}
+          <button className="btn btn-primary" type="submit">{editingRequest ? 'Send Edit Request' : 'Save'}</button>
+          {existing && !editingRequest ? <button className="btn btn-ghost" type="button" onClick={() => save(true)}>Save and submit</button> : null}
         </div>
       </form>
     </>

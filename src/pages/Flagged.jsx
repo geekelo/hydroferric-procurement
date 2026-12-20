@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { REQUEST_STATUS, statusMeta } from '../domain/constants.js'
 import { canArchiveFlagged, canFlag, canSeeFlagRequests, displayStatus, flaggedRequests, pendingFlagRequests, requestHasFlag } from '../domain/flags.js'
+import { canSeeEditRequests, pendingEditRequests } from '../domain/edits.js'
 import { currentUser, personName, projectById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { formatWhen } from '../lib/format.js'
@@ -13,20 +14,42 @@ export function Flagged() {
   const { state } = store
   const user = currentUser(state)
   const seeRequests = canSeeFlagRequests(user)
+  const seeEdits = canSeeEditRequests(user)
   const [tab, setTab] = useState(seeRequests ? 'requests' : 'flagged')
   const flagged = flaggedRequests(state, user)
   const archived = flaggedRequests(state, user, { archived: true })
   const rows = tab === 'archive' ? archived : flagged
   const requests = pendingFlagRequests(state, user)
+  const edits = pendingEditRequests(state, user)
   return (
     <>
-      <PageHead kicker="Oversight" title="Flagged" lead="The creator or anyone assigned to a request can ask for a flag. Only the MD and the site admin see those requests, then ignore them or flag with a compulsory comment. Flagged stages can still take uploads. The MD or the site admin can unflag. A flagged request moves to archive after 30 days, or sooner if the creator, the MD or the site admin archives it." />
+      <PageHead kicker="Oversight" title="Flagged" lead="The creator or anyone assigned to a request can ask for a flag. After a request can no longer be edited, the creator sends an Edit Request. Only the MD and the site admin see those requests. A flag freezes approval, stages and new stages, and still allows uploads on a flagged stage. Request details stay locked. An approved Edit Request replaces the current details. The MD or the site admin can unflag. A flagged request moves to archive after 30 days, or sooner if the creator, the MD or the site admin archives it." />
       <div className="cm-tabs" role="tablist" aria-label="Flagged requests">
         {seeRequests ? <button className={`cm-tab ${tab === 'requests' ? 'on' : ''}`} type="button" onClick={() => setTab('requests')}>Flag requests ({requests.length})</button> : null}
+        {seeEdits ? <button className={`cm-tab ${tab === 'edits' ? 'on' : ''}`} type="button" onClick={() => setTab('edits')}>Edit requests ({edits.length})</button> : null}
         <button className={`cm-tab ${tab === 'flagged' ? 'on' : ''}`} type="button" onClick={() => setTab('flagged')}>Flagged ({flagged.length})</button>
         <button className={`cm-tab ${tab === 'archive' ? 'on' : ''}`} type="button" onClick={() => setTab('archive')}>Archive ({archived.length})</button>
       </div>
-      {tab === 'requests' && seeRequests ? (
+      {tab === 'edits' && seeEdits ? (
+        edits.length ? (
+          <div className="stack">
+            {edits.map((item) => (
+              <article key={item.id} className="card flag-request-row">
+                <div>
+                  <a className="link" href={`#/requests/${item.request.id}`}><Icon name="edit" size={14} /> {item.request.number}</a>
+                  <strong>{personName(state, item.requestedBy)}</strong>
+                  <span className="muted">{formatWhen(item.requestedAt)} · {item.proposed?.title || item.request.title}</span>
+                  <p>{item.reason}</p>
+                </div>
+                <div className="btn-row">
+                  <button className="btn btn-small btn-ghost" type="button" onClick={() => store.ignoreEditRequest(item.request.id, item.id)}>Ignore</button>
+                  <button className="btn btn-small btn-primary" type="button" onClick={() => store.approveEditRequest(item.request.id, item.id)}>Approve</button>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : <Empty title="No edit requests" text="Edit Requests from creators appear here for the MD and the site admin." />
+      ) : tab === 'requests' && seeRequests ? (
         requests.length ? (
           <div className="stack">
             {requests.map((item) => (

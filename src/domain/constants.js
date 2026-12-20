@@ -44,7 +44,7 @@ export const FLOW = [
 ]
 
 export const REQUEST_STATUS = {
-  draft: { label: 'Draft', tone: 'neutral' },
+  saved: { label: 'Saved', tone: 'neutral' },
   returned: { label: 'Returned', tone: 'warn' },
   rejected: { label: 'Rejected', tone: 'bad' },
   in_approval: { label: 'In approval', tone: 'info' },

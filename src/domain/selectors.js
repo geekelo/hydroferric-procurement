@@ -145,7 +145,7 @@ export function effectiveInvoiceStatus(invoice, today = todayISO()) {
 }
 
 export function requestStage(state, request) {
-  if (['draft', 'returned', 'in_approval'].includes(request.status)) return 'request'
+  if (['saved', 'draft', 'returned', 'in_approval'].includes(request.status)) return 'request'
   if (['approved', 'sourcing', 'recommended'].includes(request.status)) return 'quotation'
   if (['rejected', 'cancelled'].includes(request.status)) return 'closed'
   if (request.status === 'closed') return 'close'
@@ -178,8 +178,8 @@ export function myTasks(state, user) {
   const today = todayISO()
 
   for (const request of openableRequests(state, user)) {
-    if (request.requesterId === user.id && request.status === 'draft') {
-      tasks.push({ id: `draft-${request.id}`, kind: 'work', type: 'draft', recordId: request.id, title: `Finish ${request.number}`, detail: request.title, href: `#/requests/${request.id}/edit` })
+    if (request.requesterId === user.id && (request.status === 'saved' || request.status === 'draft')) {
+      tasks.push({ id: `saved-${request.id}`, kind: 'work', type: 'saved', recordId: request.id, title: `Submit ${request.number}`, detail: request.title, href: `#/requests/${request.id}` })
     }
     if (request.requesterId === user.id && request.status === 'returned') {
       tasks.push({ id: `return-${request.id}`, kind: 'work', type: 'returned', recordId: request.id, title: `Revise ${request.number}`, detail: 'Returned with comments. Update it and resubmit.', href: `#/requests/${request.id}/edit` })
@@ -369,7 +369,7 @@ export function departmentRollup(state) {
   ])
   return [...names].sort().map((department) => {
     const requests = state.requests.filter((request) => request.department === department)
-    const open = requests.filter((request) => !['closed', 'rejected', 'cancelled', 'draft'].includes(request.status)).length
+    const open = requests.filter((request) => !['closed', 'rejected', 'cancelled'].includes(request.status)).length
     const projects = state.projects.filter((project) => project.department === department)
     const figures = projects.map((project) => projectFigures(state, project.id))
     return {
@@ -404,7 +404,7 @@ export function searchRecords(state, query) {
 
 export function dashboardStats(state, user) {
   const requests = openableRequests(state, user)
-  const open = requests.filter((request) => !['closed', 'rejected', 'cancelled', 'draft'].includes(request.status)).length
+  const open = requests.filter((request) => !['closed', 'rejected', 'cancelled'].includes(request.status)).length
   const tasks = myTasks(state, user)
   const quotesWaiting = state.requests.filter((request) => request.status === 'recommended').length
   const openOrders = state.orders.filter((order) => order.status === 'issued').length

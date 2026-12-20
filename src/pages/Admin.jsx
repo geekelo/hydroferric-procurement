@@ -242,13 +242,13 @@ function Backup() {
             reader.readAsText(file)
           }} />
         </label>
-        <button className="btn btn-danger" type="button" onClick={() => setConfirm(true)}>Restore Demonstration Data</button>
+        <button className="btn btn-danger" type="button" onClick={() => setConfirm(true)}>Clear Workspace Data</button>
       </div>
       {confirm ? (
-        <Modal title="Restore Demonstration Data" onClose={() => setConfirm(false)}>
-          <p>This replaces the current workspace with the original Hydroferric records.</p>
+        <Modal title="Clear Workspace Data" onClose={() => setConfirm(false)}>
+          <p>This removes projects, requests, comments, suppliers, quotations, orders, invoices and payments. Officer accounts stay in place.</p>
           <div className="btn-row">
-            <button className="btn btn-danger" type="button" onClick={() => { resetDemo(); setConfirm(false) }}>Restore</button>
+            <button className="btn btn-danger" type="button" onClick={() => { resetDemo(); setConfirm(false) }}>Clear</button>
             <button className="btn btn-ghost" type="button" onClick={() => setConfirm(false)}>Keep Current Data</button>
           </div>
         </Modal>

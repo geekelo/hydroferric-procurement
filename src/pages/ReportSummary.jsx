@@ -14,7 +14,7 @@ function Chip({ label, value, note }) {
   )
 }
 
-const CLOSED = ['closed', 'rejected', 'cancelled', 'draft']
+const CLOSED = ['closed', 'rejected', 'cancelled']
 const sum = (list, pick) => list.reduce((total, item) => total + Number(pick(item) || 0), 0)
 
 function strip(state, user, kind, filters) {
@@ -60,10 +60,10 @@ function strip(state, user, kind, filters) {
     const procurement = user.role === 'procurement'
     const mine = procurement
       ? requests.filter((request) => ['approved', 'sourcing', 'recommended'].includes(request.status)).length
-      : requests.filter((request) => request.status === 'draft' || request.status === 'returned').length
+      : requests.filter((request) => request.status === 'saved' || request.status === 'draft' || request.status === 'returned').length
     return [
       { label: 'Open', value: open.length },
-      { label: procurement ? 'To source' : 'Drafts and returns', value: mine },
+      { label: procurement ? 'To source' : 'Saved and returns', value: mine },
       { label: 'Projects', value: new Set(requests.map((request) => request.projectId)).size },
       { label: 'Closed', value: closed.length },
     ]

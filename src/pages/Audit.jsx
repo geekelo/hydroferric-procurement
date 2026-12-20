@@ -37,21 +37,23 @@ export function Audit() {
           {['request', 'quotation', 'order', 'invoice', 'payment', 'verification', 'schedule', 'supplier', 'project', 'user', 'policy'].map((item) => <option key={item}>{item}</option>)}
         </select>
       </div>
-      <div className="table-wrap card">
-        <table className="table">
-          <thead><tr><th>When</th><th>Officer</th><th>Action</th><th>Detail</th></tr></thead>
-          <tbody>
-            {rows.map((entry) => (
-              <tr key={entry.id}>
-                <td data-label="When">{formatWhen(entry.at)}</td>
-                <td data-label="Officer">{personName(state, entry.actorId)}</td>
-                <td data-label="Action">{entry.action}<span className="muted">{entry.entityType}</span></td>
-                <td data-label="Detail">{entry.detail}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {rows.length ? (
+        <div className="table-wrap card">
+          <table className="table">
+            <thead><tr><th>When</th><th>Officer</th><th>Action</th><th>Detail</th></tr></thead>
+            <tbody>
+              {rows.map((entry) => (
+                <tr key={entry.id}>
+                  <td data-label="When">{formatWhen(entry.at)}</td>
+                  <td data-label="Officer">{personName(state, entry.actorId)}</td>
+                  <td data-label="Action">{entry.action}<span className="muted">{entry.entityType}</span></td>
+                  <td data-label="Detail">{entry.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <Empty title="No audit records yet" />}
     </>
   )
 }

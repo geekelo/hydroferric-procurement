@@ -108,6 +108,7 @@ export function displayStatus(state, request) {
   if (request.archived) return 'archived'
   if (requestHasFlag(state, request)) return 'flagged'
   if (request.operationalStatus) return request.operationalStatus
+  if (request.status === 'draft') return 'saved'
   return request.status
 }
 
@@ -153,7 +154,8 @@ export function flaggedNavCount(state, user) {
   const flagged = flaggedRequests(state, user).length
   if (!canSeeFlagRequests(user)) return flagged
   const open = (state.requests || []).reduce((sum, request) => sum + openFlagRequests(request).length, 0)
-  return flagged + open
+  const edits = (state.requests || []).reduce((sum, request) => sum + (request.editRequests || []).filter((item) => item.status === 'open').length, 0)
+  return flagged + open + edits
 }
 
 export function pendingFlagRequests(state, user) {

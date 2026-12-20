@@ -4,8 +4,17 @@ import { connectWorkspaceLive } from '../lib/live.js'
 import { createSeed } from './seed.js'
 import { reducer } from './reducer.js'
 
-const KEY = 'hydroferric.procurement.v1'
+const KEY = 'hydroferric.procurement.v2'
 const StoreContext = createContext(null)
+
+function withSavedRequests(state) {
+  return {
+    ...state,
+    requests: (state.requests || []).map((request) => (
+      request.status === 'draft' ? { ...request, status: 'saved' } : request
+    )),
+  }
+}
 
 function withSupplierAccounts(state, seedSuppliers) {
   const seeded = Object.fromEntries((seedSuppliers || []).map((supplier) => [supplier.id, supplier]))
@@ -31,11 +40,11 @@ function loadLocalState() {
       const parsed = JSON.parse(raw)
       if (parsed?.version === 1 && Array.isArray(parsed.users) && Array.isArray(parsed.requests) && parsed.policy) {
         const seed = createSeed()
-        return { ...withSupplierAccounts(parsed, seed.suppliers), flash: null }
+        return { ...withSavedRequests(withSupplierAccounts(parsed, seed.suppliers)), flash: null }
       }
     }
   } catch {
-    /* A damaged local record falls back to the demonstration workspace. */
+    /* A damaged local record falls back to an empty workspace. */
   }
   return { ...createSeed(), flash: null }
 }
@@ -137,6 +146,9 @@ function LocalStoreProvider({ children }) {
       unflagRecord: (payload) => dispatch({ type: 'unflag-record', ...payload }),
       requestFlag: (payload) => dispatch({ type: 'request-flag', ...payload }),
       ignoreFlagRequest: (requestId, flagRequestId) => dispatch({ type: 'ignore-flag-request', requestId, flagRequestId }),
+      requestEdit: (payload) => dispatch({ type: 'request-edit', ...payload }),
+      approveEditRequest: (requestId, editRequestId) => dispatch({ type: 'approve-edit-request', requestId, editRequestId }),
+      ignoreEditRequest: (requestId, editRequestId) => dispatch({ type: 'ignore-edit-request', requestId, editRequestId }),
       archiveFlaggedRequest: (requestId, note = '') => dispatch({ type: 'archive-flagged-request', requestId, note }),
       setOperationalStatus: (requestId, status, note = '') => dispatch({ type: 'set-operational-status', requestId, status, note }),
       saveUser: (user) => dispatch({ type: 'save-user', user }),
@@ -174,7 +186,7 @@ function ApiStoreProvider({ children }) {
 
   const applyWorkspace = useCallback((workspace) => {
     revision.current += 1
-    setState({ ...workspace, flash: workspace.flash || null })
+    setState({ ...withSavedRequests(workspace), flash: workspace.flash || null })
   }, [])
 
   const refreshWorkspace = useCallback(async () => {
@@ -183,7 +195,7 @@ function ApiStoreProvider({ children }) {
     try {
       const data = await api.workspace()
       if (revision.current !== seen) return
-      setState((current) => ({ ...data.workspace, flash: current.flash || null }))
+      setState((current) => ({ ...withSavedRequests(data.workspace), flash: current.flash || null }))
     } catch (error) {
       if (error?.status === 401) await signOutLocally(error)
     }
@@ -327,6 +339,9 @@ function ApiStoreProvider({ children }) {
       unflagRecord: (payload) => { void run({ type: 'unflag-record', ...payload }) },
       requestFlag: (payload) => { void run({ type: 'request-flag', ...payload }) },
       ignoreFlagRequest: (requestId, flagRequestId) => { void run({ type: 'ignore-flag-request', requestId, flagRequestId }) },
+      requestEdit: (payload) => { void run({ type: 'request-edit', ...payload }) },
+      approveEditRequest: (requestId, editRequestId) => { void run({ type: 'approve-edit-request', requestId, editRequestId }) },
+      ignoreEditRequest: (requestId, editRequestId) => { void run({ type: 'ignore-edit-request', requestId, editRequestId }) },
       archiveFlaggedRequest: (requestId, note = '') => { void run({ type: 'archive-flagged-request', requestId, note }) },
       setOperationalStatus: (requestId, status, note = '') => { void run({ type: 'set-operational-status', requestId, status, note }) },
       saveUser: (user) => { void run({ type: 'save-user', user }) },

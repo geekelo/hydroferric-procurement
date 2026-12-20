@@ -72,17 +72,26 @@ export function projectRequests(state, user, project) {
   return rows.filter((request) => request.requesterId === user.id)
 }
 
+function stripPrivateRequests(request, user) {
+  let next = request
+  if (!(user.role === 'admin' || user.role === 'management') && next.flagRequests) {
+    const { flagRequests, ...rest } = next
+    next = rest
+  }
+  if (!(user.role === 'admin' || user.role === 'management' || next.requesterId === user.id) && next.editRequests) {
+    const { editRequests, ...rest } = next
+    next = rest
+  }
+  return next
+}
+
 export function scopeWorkspace(state, user) {
   if (!state || !user) return state
   if (seesAllRecords(user)) {
     if (user.role === 'admin' || user.role === 'management') return state
     return {
       ...state,
-      requests: (state.requests || []).map((request) => {
-        if (!request.flagRequests) return request
-        const { flagRequests, ...rest } = request
-        return rest
-      }),
+      requests: (state.requests || []).map((request) => stripPrivateRequests(request, user)),
     }
   }
   const requests = openableRequests(state, user)
@@ -105,11 +114,7 @@ export function scopeWorkspace(state, user) {
   const verifications = (state.verifications || []).filter((item) => requestIds.has(item.requestId) || item.assigneeId === user.id)
   return {
     ...state,
-    requests: requests.map((request) => {
-      if (!request.flagRequests) return request
-      const { flagRequests, ...rest } = request
-      return rest
-    }),
+    requests: requests.map((request) => stripPrivateRequests(request, user)),
     projects,
     quotations,
     orders,

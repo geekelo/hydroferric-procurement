@@ -19,7 +19,8 @@ import {
   requestTotal,
   userMayDecide,
 } from '../domain/workflow.js'
-import { canDelegateStage, canManageRequest } from '../domain/desk.js'
+import { canDelegateStage, requestIsSaved } from '../domain/desk.js'
+import { canDirectlyEditRequest, canRequestEdit, canSeeEditRequests, openEditRequests } from '../domain/edits.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
 import { CostFigures, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock, canFileDocuments, canFileOnProject, documentStepsFor, documentsForRequest, stageSettled } from '../domain/documents.js'
@@ -65,7 +66,9 @@ export function RequestDetail({ id }) {
     invoices[0] ? { href: `#/invoices/${invoices[0].id}`, label: invoices[0].reference } : null,
   ].filter(Boolean)
 
-  const canEdit = ['draft', 'returned'].includes(request.status) && canManageRequest(user, request) && !locked
+  const canEdit = canDirectlyEditRequest(state, user, request)
+  const canAskEdit = canRequestEdit(state, user, request)
+  const canSubmit = canEdit
 
   return (
     <div className="rq-page">
@@ -92,7 +95,15 @@ export function RequestDetail({ id }) {
             <button className="btn btn-ghost" type="button" onClick={() => store.archiveFlaggedRequest(request.id)}>Move to archive</button>
           ) : null}
           {canEdit ? (
-            <a className="btn btn-primary" href={`#/requests/${request.id}/edit`}><Icon name="edit" size={16} /> Edit request</a>
+            <a className="btn btn-ghost" href={`#/requests/${request.id}/edit`}><Icon name="edit" size={16} /> Edit request</a>
+          ) : null}
+          {canAskEdit ? (
+            <a className="btn btn-ghost" href={`#/requests/${request.id}/edit-request`}><Icon name="edit" size={16} /> Edit Request</a>
+          ) : null}
+          {canSubmit ? (
+            <button className="btn btn-primary" type="button" onClick={() => store.submitRequest(request.id)}>
+              {request.status === 'returned' ? 'Resubmit' : 'Submit'}
+            </button>
           ) : null}
         </div>
       </RequestDrawerBar>
@@ -111,8 +122,10 @@ export function RequestDetail({ id }) {
           </span>
         </div>
       </header>
-      {locked ? <Notice tone="warn">{request.archived ? 'This flagged request is archived. Actions stay locked.' : 'This request is flagged. Review stays locked until it is unflagged. Uploads stay open on a flagged stage.'}</Notice> : null}
+      {locked ? <Notice tone="warn">{request.archived ? 'This flagged request is archived. Actions stay locked.' : 'This request is flagged. Approval, stages and new stages stay locked until it is unflagged. Uploads stay open on a flagged stage. Request details stay locked.'}</Notice> : null}
       {canSeeFlagRequests(user) ? <FlagRequestPanel request={request} state={state} store={store} /> : null}
+      {canSeeEditRequests(user) ? <EditRequestPanel request={request} state={state} store={store} /> : null}
+      {openEditRequests(request).length && !canSeeEditRequests(user) ? <Notice>An Edit Request is waiting for the MD and the site admin. The current details stay in place until it is approved.</Notice> : null}
       {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
       <CostFigures figures={requestFigures(state, request)} colorful />
       <article className="card rq-card rq-progress">
@@ -166,6 +179,7 @@ export function RequestDetail({ id }) {
         <ApprovalTrail state={state} request={request} locked={locked} />
       </article>
       {level && !locked ? <RequestDecision request={request} level={level} user={user} state={state} store={store} /> : null}
+      {requestIsSaved(request) ? <Notice>Saved. Approve the initiating documents, then submit this request for approval.</Notice> : null}
       {request.status === 'returned' ? <Notice tone="warn">Returned. Edit the request and resubmit so the approval chain can start again.</Notice> : null}
       {request.status === 'approved' && canSource ? <Notice>Approved. Collect at least two supplier quotations, then recommend one.</Notice> : null}
       <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={locked ? null : quoteLevel} />
@@ -234,7 +248,7 @@ function JobStatusCard({ request, user, store }) {
 }
 
 function trailEmptyLabel(request) {
-  if (request.status === 'draft') return 'This request has not been submitted for approval.'
+  if (requestIsSaved(request)) return 'This request is saved. Submit it for approval after the initiating documents are approved.'
   if (request.status === 'returned') return 'This request was returned. Edit and resubmit to start the approval trail again.'
   return 'No approval trail yet.'
 }
@@ -242,7 +256,7 @@ function trailEmptyLabel(request) {
 function trailSummary(request) {
   const levels = [...(request.approval?.levels || []), ...(request.quoteApproval?.levels || [])]
   if (!levels.length) {
-    if (request.status === 'draft') return { label: 'Not submitted', tone: 'neutral' }
+    if (requestIsSaved(request)) return { label: 'Saved', tone: 'neutral' }
     if (request.status === 'returned') return { label: 'Returned', tone: 'warn' }
     return { label: 'Not in approval', tone: 'neutral' }
   }
@@ -559,6 +573,31 @@ function RequestFlagForm({ onSubmit }) {
         document.body,
       ) : null}
     </>
+  )
+}
+
+function EditRequestPanel({ request, state, store }) {
+  const rows = openEditRequests(request)
+  if (!rows.length) return null
+  return (
+    <article className="card rq-card flag-request-panel">
+      <h2 className="rq-h2"><Icon name="edit" size={20} /> Edit requests</h2>
+      <p className="hint">Only the MD and the site admin see these requests. Approve one to replace the current details, or ignore it.</p>
+      {rows.map((item) => (
+        <div key={item.id} className="flag-request-row">
+          <div>
+            <strong>{personName(state, item.requestedBy)}</strong>
+            <span>{formatWhen(item.requestedAt)} · {item.proposed?.title || request.title}</span>
+            <p>{item.reason}</p>
+            <p className="muted">{item.proposed?.justification}</p>
+          </div>
+          <div className="btn-row">
+            <button className="btn btn-small btn-ghost" type="button" onClick={() => store.ignoreEditRequest(request.id, item.id)}>Ignore</button>
+            <button className="btn btn-small btn-primary" type="button" onClick={() => store.approveEditRequest(request.id, item.id)}>Approve</button>
+          </div>
+        </div>
+      ))}
+    </article>
   )
 }
 

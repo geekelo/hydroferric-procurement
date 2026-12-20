@@ -1,7 +1,8 @@
 import { monthKey, uid } from '../lib/format.js'
 import { roleLabel } from './constants.js'
 import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privileges.js'
-import { canDelegateStage, canManageRequest } from './desk.js'
+import { canDelegateStage, canManageRequest, requestCanRevise } from './desk.js'
+import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js'
 import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
 import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canRequestFlag, canSetJobStatus, requestActionsLocked, requestHasFlag, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
 import { createSeed } from './seed.js'
@@ -667,14 +668,16 @@ function saveRequest(state, payload) {
   if (draft.id) {
     const existing = state.requests.find((item) => item.id === draft.id)
     if (!existing) return deny(state, 'Request not found.')
-    if (!['draft', 'returned'].includes(existing.status)) return deny(state, 'Only a draft or a returned request can be edited.')
+    if (!requestCanRevise(existing)) return deny(state, 'Only a saved or a returned request can be edited.')
     if (!canManageRequest(user, existing)) return deny(state, 'You can edit your own requests.')
+    if (existing.archived) return deny(state, 'This request is archived.')
+    if (requestHasFlag(state, existing)) return deny(state, 'This request is flagged. Send an Edit Request if the details need to change.')
     const next = addHistory(
       {
         ...existing,
         ...draft,
         id: existing.id,
-        status: existing.status,
+        status: existing.status === 'draft' ? 'saved' : existing.status,
         requesterId: existing.requesterId,
         number: existing.number,
         createdAt: existing.createdAt,
@@ -700,7 +703,7 @@ function saveRequest(state, payload) {
       ...draft,
       id: uid('req'),
       number: numbered.number,
-      status: 'draft',
+      status: 'saved',
       requesterId: user.id,
       createdAt: nowIso(),
       approval: null,
@@ -709,18 +712,18 @@ function saveRequest(state, payload) {
       history: [],
     },
     user.id,
-    'Draft saved',
+    'Request saved',
   )
   return flash(
     audit(
       { ...state, counters: numbered.counters, requests: [created, ...state.requests] },
-      'Draft saved',
+      'Request saved',
       'request',
       created.id,
       created.number,
     ),
     'good',
-    `${created.number} saved as a draft.`,
+    `${created.number} saved.`,
     `#/requests/${created.id}`,
   )
 }
@@ -730,7 +733,7 @@ function submitRequest(state, id) {
   const request = state.requests.find((item) => item.id === id)
   if (!request) return deny(state, 'Request not found.')
   if (!canManageRequest(user, request)) return deny(state, 'You can submit your own requests.')
-  if (!['draft', 'returned'].includes(request.status)) return deny(state, 'This request is not ready to submit.')
+  if (!requestCanRevise(request)) return deny(state, 'This request is not ready to submit.')
   const requestDocs = approvalBlock(state, request, 'request')
   if (requestDocs) return deny(state, requestDocs)
   const levels = freshLevels(requestLevels(requestTotal(request), state.policy))
@@ -2279,6 +2282,121 @@ function ignoreFlagRequest(state, { requestId, flagRequestId }) {
   return flash(audit(nextState, 'Flag request ignored', 'request', request.id, request.number), 'good', 'Flag request ignored.')
 }
 
+function closeEditRequest(request, editRequestId, status, actorId, closeOthers = false) {
+  const editRequests = (request.editRequests || []).map((item) => {
+    if (item.status !== 'open') return item
+    if (item.id === editRequestId) return { ...item, status, decidedBy: actorId, decidedAt: nowIso() }
+    if (closeOthers) return { ...item, status: 'ignored', decidedBy: actorId, decidedAt: nowIso() }
+    return item
+  })
+  return { ...request, editRequests }
+}
+
+function applyApprovedEdit(state, request, proposed) {
+  const next = {
+    ...request,
+    title: proposed.title,
+    department: proposed.department,
+    projectId: proposed.projectId,
+    urgency: proposed.urgency,
+    vessel: proposed.vessel,
+    justification: proposed.justification,
+    items: proposed.items,
+    attachments: proposed.attachments,
+  }
+  if (request.status === 'in_approval' && requestTotal(next) !== requestTotal(request)) {
+    next.approval = { levels: freshLevels(requestLevels(requestTotal(next), state.policy)) }
+  }
+  let nextState = state
+  if (proposed.projectId !== request.projectId) {
+    nextState = {
+      ...nextState,
+      projects: nextState.projects.map((project) => {
+        if (project.id === request.projectId) {
+          return { ...project, documents: (project.documents || []).filter((document) => document.requestId !== request.id) }
+        }
+        if (project.id === proposed.projectId) {
+          const moving = (state.projects.find((item) => item.id === request.projectId)?.documents || []).filter((document) => document.requestId === request.id)
+          return { ...project, documents: [...(project.documents || []), ...moving] }
+        }
+        return project
+      }),
+    }
+  }
+  return { nextState, next }
+}
+
+function requestEdit(state, { requestId, request: payload, reason }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canRequestEdit(state, user, request)) return deny(state, 'Send an Edit Request after this request can no longer be edited directly.')
+  const proposed = normaliseRequest({ ...payload, id: request.id })
+  const error = validateRequest(proposed, state)
+  if (error) return deny(state, error)
+  const note = String(reason || '').trim()
+  if (note.length < 3) return deny(state, 'Give a reason for this Edit Request.')
+  const already = openEditRequests(request).some((item) => item.requestedBy === user.id)
+  if (already) return deny(state, 'You already have an Edit Request waiting for the MD and the site admin.')
+  const item = {
+    id: uid('erq'),
+    reason: note,
+    proposed,
+    requestedBy: user.id,
+    requestedAt: nowIso(),
+    status: 'open',
+  }
+  const nextRequest = addHistory({ ...request, editRequests: [...(request.editRequests || []), item] }, user.id, 'Edit requested', `${user.name}: ${note}`)
+  let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
+  nextState = notifyFlagAdmins(nextState, `${request.number} edit requested`, `${user.name} asked to change ${request.number}.`, `#/requests/${request.id}`)
+  return flash(audit(nextState, 'Edit requested', 'request', request.id, request.number), 'good', 'Edit Request sent to the MD and the site admin.', `#/requests/${request.id}`)
+}
+
+function approveEditRequest(state, { requestId, editRequestId }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canSeeEditRequests(user)) return deny(state, 'Only the MD and the site admin can approve an Edit Request.')
+  if (request.archived) return deny(state, 'This request is archived.')
+  if (requestHasFlag(state, request)) return deny(state, 'This request is flagged. Unflag it before approving an Edit Request.')
+  const item = (request.editRequests || []).find((entry) => entry.id === editRequestId)
+  if (!item || item.status !== 'open') return deny(state, 'That Edit Request is no longer open.')
+  const proposed = normaliseRequest({ ...item.proposed, id: request.id })
+  const error = validateRequest(proposed, state)
+  if (error) return deny(state, error)
+  const applied = applyApprovedEdit(state, request, proposed)
+  const nextRequest = addHistory(
+    closeEditRequest(applied.next, item.id, 'approved', user.id, true),
+    user.id,
+    'Edit Request approved',
+    `${user.name} approved the new details.`,
+  )
+  let nextState = { ...applied.nextState, requests: mapById(applied.nextState.requests, request.id, () => nextRequest) }
+  nextState = notify(nextState, [item.requestedBy], {
+    title: `${request.number} edit approved`,
+    body: 'The MD or the site admin approved the Edit Request. The request details were replaced.',
+    href: `#/requests/${request.id}`,
+  })
+  return flash(audit(nextState, 'Edit Request approved', 'request', request.id, request.number), 'good', `${request.number} details replaced.`)
+}
+
+function ignoreEditRequest(state, { requestId, editRequestId }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canSeeEditRequests(user)) return deny(state, 'Only the MD and the site admin can ignore an Edit Request.')
+  const item = (request.editRequests || []).find((entry) => entry.id === editRequestId)
+  if (!item || item.status !== 'open') return deny(state, 'That Edit Request is no longer open.')
+  const nextRequest = addHistory(closeEditRequest(request, item.id, 'ignored', user.id), user.id, 'Edit Request ignored', `${user.name} ignored an Edit Request.`)
+  let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
+  nextState = notify(nextState, [item.requestedBy], {
+    title: `${request.number} edit ignored`,
+    body: 'The MD or the site admin looked at the Edit Request and left the current details in place.',
+    href: `#/requests/${request.id}`,
+  })
+  return flash(audit(nextState, 'Edit Request ignored', 'request', request.id, request.number), 'good', 'Edit Request ignored.')
+}
+
 function archiveFlaggedRequest(state, { requestId, note }) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === requestId)
@@ -2337,6 +2455,7 @@ function setOperationalStatus(state, { requestId, status, note }) {
 
 function requestIdForAction(state, action) {
   if (action.requestId) return action.requestId
+  if (action.request?.id) return action.request.id
   if (action.id && state.requests.some((item) => item.id === action.id)) return action.id
   if (action.documentId || action.projectId) {
     const project = state.projects.find((item) => item.id === action.projectId)
@@ -2347,7 +2466,7 @@ function requestIdForAction(state, action) {
 }
 
 function flagBlock(state, action) {
-  const skip = new Set(['login', 'logout', 'clear-flash', 'read-notifications', 'read-notification', 'flag-record', 'unflag-record', 'request-flag', 'ignore-flag-request', 'archive-flagged-request', 'save-user', 'save-policy', 'restore', 'reset-demo'])
+  const skip = new Set(['login', 'logout', 'clear-flash', 'read-notifications', 'read-notification', 'flag-record', 'unflag-record', 'request-flag', 'ignore-flag-request', 'archive-flagged-request', 'request-edit', 'ignore-edit-request', 'save-user', 'save-policy', 'restore', 'reset-demo'])
   if (skip.has(action.type)) return null
   const requestId = requestIdForAction(state, action)
   if (!requestId) return null
@@ -2492,6 +2611,12 @@ export function reducer(state, action) {
       return requestFlag(state, action)
     case 'ignore-flag-request':
       return ignoreFlagRequest(state, action)
+    case 'request-edit':
+      return requestEdit(state, action)
+    case 'approve-edit-request':
+      return approveEditRequest(state, action)
+    case 'ignore-edit-request':
+      return ignoreEditRequest(state, action)
     case 'archive-flagged-request':
       return archiveFlaggedRequest(state, action)
     case 'set-operational-status':
@@ -2503,7 +2628,7 @@ export function reducer(state, action) {
     case 'restore':
       return restore(state, action.data)
     case 'reset-demo':
-      return flash({ ...createSeed(), sessionUserId: state.sessionUserId }, 'good', 'Demonstration workspace restored.')
+      return flash({ ...createSeed(), sessionUserId: state.sessionUserId }, 'good', 'Workspace cleared.')
     default:
       return state
   }

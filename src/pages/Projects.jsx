@@ -20,7 +20,7 @@ export function Projects() {
         {user.role === 'admin' ? <a className="btn btn-ghost" href="#/projects/new">New project</a> : null}
       </PageHead>
       <div className="stack">
-        {projects.map((project) => {
+        {projects.length ? projects.map((project) => {
           const figures = projectFigures(state, project.id)
           const committed = figures.budget ? Math.min(100, (figures.committed / figures.budget) * 100) : 0
           const actual = figures.budget ? Math.min(100, (figures.actual / figures.budget) * 100) : 0
@@ -33,7 +33,7 @@ export function Projects() {
               <div className="bar" aria-hidden="true"><b style={{ width: `${committed}%` }} /><i style={{ width: `${actual}%` }} /></div>
             </a>
           )
-        })}
+        }) : <Empty title="No projects yet" text="Create a project before raising a request." />}
       </div>
     </>
   )

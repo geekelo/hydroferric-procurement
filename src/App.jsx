@@ -30,7 +30,7 @@ function parseRoute(hash) {
 // A request or payment record opens in a panel over the page the user came from.
 function isDetailPanel(hash) {
   const [section, id, action] = parseRoute(hash).parts
-  if (section === 'requests' && id && id !== 'new' && action !== 'edit') return true
+  if (section === 'requests' && id && id !== 'new' && action !== 'edit' && action !== 'edit-request') return true
   if (section === 'payments' && id) return true
   return false
 }
@@ -124,6 +124,7 @@ function Workspace() {
     if (part === 'activity') return <Activity />
     if (part === 'requests' && key === 'new') return <RequestForm key={query.get('project') || 'new'} projectId={query.get('project') || ''} />
     if (part === 'requests' && verb === 'edit') return <RequestForm key={key} id={key} />
+    if (part === 'requests' && verb === 'edit-request') return <RequestForm key={`${key}-edit-request`} id={key} mode="edit-request" />
     if (part === 'requests' && key) return <RequestDetail key={`${key}?${query.toString()}`} id={key} />
     if (part === 'requests') return <Requests key={query.get('department') || 'all'} department={query.get('department') || ''} />
     if (part === 'orders' && key) return <OrderDetail key={key} id={key} />

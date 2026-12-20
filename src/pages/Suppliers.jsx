@@ -22,7 +22,7 @@ export function Suppliers() {
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search suppliers" aria-label="Search suppliers" />
       </div>
       <div className="cards">
-        {rows.map((supplier) => {
+        {rows.length ? rows.map((supplier) => {
           const paid = state.payments.filter((payment) => payment.supplierId === supplier.id).reduce((sum, payment) => sum + disbursed(payment), 0)
           const open = state.invoices.filter((invoice) => invoice.supplierId === supplier.id && !['rejected', 'duplicate'].includes(invoice.status)).reduce((sum, invoice) => sum + invoiceOutstanding(invoice), 0)
           return (
@@ -34,7 +34,7 @@ export function Suppliers() {
               <em>Paid {money(paid)} · open {money(open)}</em>
             </a>
           )
-        })}
+        }) : <Empty title="No suppliers yet" text="Add a supplier before collecting quotations." />}
       </div>
     </>
   )

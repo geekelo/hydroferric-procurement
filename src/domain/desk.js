@@ -13,6 +13,14 @@ export function canManageRequest(user, request) {
   return user.role === 'admin' || request.requesterId === user.id
 }
 
+export function requestIsSaved(request) {
+  return Boolean(request && (request.status === 'saved' || request.status === 'draft'))
+}
+
+export function requestCanRevise(request) {
+  return requestIsSaved(request) || request?.status === 'returned'
+}
+
 // The creator names the officer for a stage. The site admin can do the same.
 export function canDelegateStage(user, request) {
   return canManageRequest(user, request)

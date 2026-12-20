@@ -1073,7 +1073,7 @@ p { margin: 0; }
   .request-row.status-approved, .request-row.status-po_issued, .request-row.status-sourcing { border-left-color: var(--purple); }
   .request-row.status-recommended, .request-row.status-in_approval { border-left-color: #4b7498; }
   .request-row.status-rejected, .request-row.status-cancelled, .request-row.status-returned { border-left-color: var(--magenta); }
-  .request-row.status-closed, .request-row.status-draft { border-left-color: #c5d4e4; }
+  .request-row.status-closed, .request-row.status-saved, .request-row.status-draft { border-left-color: #c5d4e4; }
   .req-ico { grid-column: 1; grid-row: 1 / span 3; }
   .req-dates { grid-column: 2 / -1; grid-row: 3; gap: 2px 12px; }
   .req-dates .req-vessel { margin-left: 0; flex-basis: 100%; }
