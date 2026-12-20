@@ -211,7 +211,6 @@ p { margin: 0; }
 .rq-drawer-bar { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .rq-drawer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; align-items: center; }
 .rq-drawer-actions .btn { border-radius: 12px; gap: 8px; height: 42px; padding: 0 14px; }
-.rq-drawer-actions .flag-form { justify-content: flex-end; }
 .request-drawer .drawer-bar.has-request-bar .drawer-title,
 .request-drawer .drawer-bar.has-request-bar .drawer-back-btn { display: none; }
 .request-drawer .drawer-bar { align-items: center; }
@@ -430,6 +429,11 @@ p { margin: 0; }
 .doc-comment-toggle .ico { flex: none; }
 .flag-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .flag-form input, .flag-form textarea { min-width: 180px; flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font: inherit; }
+.flag-popup { display: flex; flex-direction: column; gap: 14px; }
+.flag-popup-field { display: flex; flex-direction: column; gap: 6px; }
+.flag-popup-field span { color: var(--muted); font-size: 0.82rem; font-weight: 700; }
+.flag-popup textarea { width: 100%; min-height: 110px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font: inherit; resize: vertical; }
+.flag-popup .btn-row { justify-content: flex-end; }
 .rq-head h1 .ico, .doc-stage-head h3 .ico, .doc-file strong .ico, .table .link .ico { color: #d12323; margin-right: 4px; }
 .comment-list { display: flex; flex-direction: column; gap: 10px; }
 .comment { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: start; background: white; border: 1px solid var(--line); border-left: 3px solid #d12323; border-radius: 12px; padding: 12px 14px; }

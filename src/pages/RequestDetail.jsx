@@ -28,7 +28,7 @@ import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canRequ
 import { Icon } from '../components/Icons.jsx'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
-import { Chain, DecisionForm, Empty, Field, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
+import { Chain, DecisionForm, Empty, Field, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
 export function RequestDetail({ id }) {
   const store = useStore()
@@ -528,24 +528,37 @@ function RequestDrawerBar({ children }) {
 function RequestFlagForm({ onSubmit }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
-  if (!open) {
-    return <button className="btn btn-ghost" type="button" onClick={() => setOpen(true)}><Icon name="flag" size={16} /> Request flag</button>
+  const close = () => {
+    setOpen(false)
+    setReason('')
   }
   return (
-    <form
-      className="flag-form"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (reason.trim().length < 3) return
-        onSubmit(reason.trim())
-        setReason('')
-        setOpen(false)
-      }}
-    >
-      <textarea required minLength={3} rows={2} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Reason for requesting flag" aria-label="Reason for requesting flag" />
-      <button className="btn btn-small btn-primary" type="submit">Send flag request</button>
-      <button className="btn btn-small btn-ghost" type="button" onClick={() => { setOpen(false); setReason('') }}>Cancel</button>
-    </form>
+    <>
+      <button className="btn btn-ghost" type="button" onClick={() => setOpen(true)}><Icon name="flag" size={16} /> Request flag</button>
+      {open ? createPortal(
+        <Modal title="Request flag" onClose={close}>
+          <form
+            className="flag-popup"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (reason.trim().length < 3) return
+              onSubmit(reason.trim())
+              close()
+            }}
+          >
+            <label className="flag-popup-field">
+              <span>Reason for requesting flag</span>
+              <textarea required minLength={3} rows={4} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Why this request should be flagged" aria-label="Reason for requesting flag" />
+            </label>
+            <div className="btn-row">
+              <button className="btn btn-ghost" type="button" onClick={close}>Cancel</button>
+              <button className="btn btn-primary" type="submit">Send flag request</button>
+            </div>
+          </form>
+        </Modal>,
+        document.body,
+      ) : null}
+    </>
   )
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { REQUEST_STATUS, URGENCIES, statusMeta } from '../domain/constants.js'
 import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
 import { canFlag, commentIsLeadership, displayStatus, documentActionsLocked, requestActionsLocked, stageActionsLocked, stageAllowsFlaggedUpload } from '../domain/flags.js'
@@ -1051,27 +1052,40 @@ export function RequestComments({ request }) {
 export function FlagControl({ flagged, onFlag, onUnflag, flagLabel = 'Flag', unflagLabel = 'Unflag' }) {
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState('')
+  const close = () => {
+    setOpen(false)
+    setNote('')
+  }
   if (flagged) {
     return <button className="btn btn-small btn-ghost" type="button" onClick={onUnflag}><Icon name="flag" size={14} /> {unflagLabel}</button>
   }
-  if (!open) {
-    return <button className="btn btn-small btn-ghost" type="button" onClick={() => setOpen(true)}><Icon name="flag" size={14} /> {flagLabel}</button>
-  }
   return (
-    <form
-      className="flag-form"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (note.trim().length < 3) return
-        onFlag(note.trim())
-        setNote('')
-        setOpen(false)
-      }}
-    >
-      <input required minLength={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Compulsory comment" aria-label="Flag comment" />
-      <button className="btn btn-small btn-primary" type="submit">Flag</button>
-      <button className="btn btn-small btn-ghost" type="button" onClick={() => { setOpen(false); setNote('') }}>Cancel</button>
-    </form>
+    <>
+      <button className="btn btn-small btn-ghost" type="button" onClick={() => setOpen(true)}><Icon name="flag" size={14} /> {flagLabel}</button>
+      {open ? createPortal(
+        <Modal title={flagLabel} onClose={close}>
+          <form
+            className="flag-popup"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (note.trim().length < 3) return
+              onFlag(note.trim())
+              close()
+            }}
+          >
+            <label className="flag-popup-field">
+              <span>Compulsory comment</span>
+              <textarea required minLength={3} rows={4} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Why this is being flagged" aria-label="Flag comment" />
+            </label>
+            <div className="btn-row">
+              <button className="btn btn-ghost" type="button" onClick={close}>Cancel</button>
+              <button className="btn btn-primary" type="submit">Flag</button>
+            </div>
+          </form>
+        </Modal>,
+        document.body,
+      ) : null}
+    </>
   )
 }
 
