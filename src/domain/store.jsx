@@ -3,17 +3,18 @@ import { api, apiEnabled, getToken, setToken } from '../lib/api.js'
 import { connectWorkspaceLive } from '../lib/live.js'
 import { createSeed } from './seed.js'
 import { reducer } from './reducer.js'
+import { ensureUncategorizedProject } from './projects.js'
 
 const KEY = 'hydroferric.procurement.v2'
 const StoreContext = createContext(null)
 
 function withSavedRequests(state) {
-  return {
+  return ensureUncategorizedProject({
     ...state,
     requests: (state.requests || []).map((request) => (
       request.status === 'draft' ? { ...request, status: 'saved' } : request
     )),
-  }
+  })
 }
 
 function withSupplierAccounts(state, seedSuppliers) {
@@ -123,6 +124,8 @@ function LocalStoreProvider({ children }) {
       notifySupplier: (id) => dispatch({ type: 'notify-supplier', id }),
       closeRequest: (id) => dispatch({ type: 'close-request', id }),
       saveProject: (project) => dispatch({ type: 'save-project', project }),
+      deleteProject: (projectId) => dispatch({ type: 'delete-project', projectId }),
+      deleteRequest: (requestId) => dispatch({ type: 'delete-request', requestId }),
       projectUpdate: (id, text) => dispatch({ type: 'project-update', id, text }),
       addProjectDocument: (payload) => dispatch({ ...payload, type: 'add-project-document' }),
       addRequestFlowStep: (requestId, label, description) => dispatch({ type: 'add-request-flow-step', requestId, label, description }),
@@ -310,6 +313,8 @@ function ApiStoreProvider({ children }) {
       notifySupplier: (id) => { void run({ type: 'notify-supplier', id }) },
       closeRequest: (id) => { void run({ type: 'close-request', id }) },
       saveProject: (project) => { void run({ type: 'save-project', project }) },
+      deleteProject: (projectId) => { void run({ type: 'delete-project', projectId }) },
+      deleteRequest: (requestId) => { void run({ type: 'delete-request', requestId }) },
       projectUpdate: (id, text) => { void run({ type: 'project-update', id, text }) },
       addProjectDocument: (payload) => run({ ...payload, type: 'add-project-document' }),
       addRequestFlowStep: (requestId, label, description) => { void run({ type: 'add-request-flow-step', requestId, label, description }) },

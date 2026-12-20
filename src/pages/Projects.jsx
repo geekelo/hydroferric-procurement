@@ -5,10 +5,11 @@ import { hasPrivilege } from '../domain/privileges.js'
 import { Icon } from '../components/Icons.jsx'
 import { currentUser, personName, projectFigures, visibleProjects } from '../domain/selectors.js'
 import { canSeeProject } from '../domain/visibility.js'
+import { canCreateProject, canDeleteProject, canEditProject, isUncategorizedProject, projectRequestCount } from '../domain/projects.js'
 import { useStore } from '../domain/store.jsx'
 import { RequestList } from '../components/Documents.jsx'
 import { VerificationCard } from '../components/Verification.jsx'
-import { Empty, Field, PageHead } from '../components/ui.jsx'
+import { ConfirmDialog, Empty, Field, PageHead } from '../components/ui.jsx'
 
 export function Projects() {
   const { state } = useStore()
@@ -16,8 +17,8 @@ export function Projects() {
   const projects = visibleProjects(state, user)
   return (
     <>
-      <PageHead kicker={user.role === 'finance' ? 'Accounts' : user.department} title="Projects" lead={['admin', 'finance', 'management'].includes(user.role) ? 'Each project lists the requisitions raised against it.' : 'Projects you created, and projects where you raised a request.'}>
-        {user.role === 'admin' ? <a className="btn btn-ghost" href="#/projects/new">New project</a> : null}
+      <PageHead kicker={user.role === 'finance' ? 'Accounts' : user.department} title="Projects" lead="Create a project, then add requests to it. Requests with no other project stay in Uncategorized Requests.">
+        {canCreateProject(user) ? <a className="btn btn-ghost" href="#/projects/new">New project</a> : null}
       </PageHead>
       <div className="stack">
         {projects.length ? projects.map((project) => {
@@ -28,12 +29,12 @@ export function Projects() {
             <a key={project.id} className="card card-pad budget-row" href={`#/projects/${project.id}`}>
               <div>
                 <strong>{project.code} · {project.name}</strong>
-                <span>{personName(state, project.ownerId)} · {project.site} · {project.paymentHold ? 'Payment hold on' : 'No payment hold'}</span>
+                <span>{personName(state, project.ownerId)} · {project.site || 'No site'} · {project.paymentHold ? 'Payment hold on' : 'No payment hold'}</span>
               </div>
               <div className="bar" aria-hidden="true"><b style={{ width: `${committed}%` }} /><i style={{ width: `${actual}%` }} /></div>
             </a>
           )
-        }) : <Empty title="No projects yet" text="Create a project before raising a request." />}
+        }) : <Empty title="No projects yet" text="Create a project, or raise a request into Uncategorized Requests." />}
       </div>
     </>
   )
@@ -44,15 +45,17 @@ export function ProjectForm({ id }) {
   const user = currentUser(state)
   const existing = state.projects.find((project) => project.id === id)
   const [form, setForm] = useState(() => existing || {
-    name: '', code: '', department: 'Projects', ownerId: user.id, budget: '', site: '', paymentHold: true, status: 'active', description: '', startDate: '', endDate: '', milestones: [{ name: '', dueDate: '', status: 'pending', verificationRequired: true }],
+    name: '', code: '', department: user.department || 'Projects', ownerId: user.id, budget: '', site: '', paymentHold: true, status: 'active', description: '', startDate: '', endDate: '', milestones: [{ name: '', dueDate: '', status: 'pending', verificationRequired: true }],
   })
-  if (user.role !== 'admin') return <Empty title="Projects are maintained by an administrator" />
+  if (!canCreateProject(user)) return <Empty title="Sign in to create a project" />
   if (id && !existing) return <Empty title="Project not found" />
+  if (existing && !canEditProject(user, existing)) return <Empty title="You can edit a project you created" />
+  if (existing && isUncategorizedProject(existing)) return <Empty title="Uncategorized Requests stays in place" text="Requests with no other project are filed here." />
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
   return (
     <>
       <PageHead kicker="04 / Delivery" title={existing ? existing.name : 'New Project'} />
-      <form className="card card-pad stack" onSubmit={(event) => { event.preventDefault(); saveProject({ ...form, id: existing?.id, budget: Number(form.budget) }) }}>
+      <form className="card card-pad stack" onSubmit={(event) => { event.preventDefault(); saveProject({ ...form, id: existing?.id, budget: Number(form.budget), ownerId: user.role === 'admin' ? form.ownerId : user.id }) }}>
         <div className="form-grid">
           <Field label="Name" className="span-2"><input value={form.name} onChange={set('name')} required /></Field>
           <Field label="Code"><input value={form.code} onChange={set('code')} required /></Field>
@@ -60,15 +63,17 @@ export function ProjectForm({ id }) {
           <Field label="Department">
             <select value={form.department} onChange={set('department')}>{DEPARTMENTS.map((item) => <option key={item}>{item}</option>)}</select>
           </Field>
-          <Field label="Owner">
-            <select value={form.ownerId} onChange={set('ownerId')}>{state.users.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-          </Field>
+          {user.role === 'admin' ? (
+            <Field label="Owner">
+              <select value={form.ownerId} onChange={set('ownerId')}>{state.users.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+            </Field>
+          ) : null}
           <Field label="Site" className="span-2"><input value={form.site} onChange={set('site')} /></Field>
           <Field label="Description" className="span-2"><textarea rows={2} value={form.description} onChange={set('description')} /></Field>
           <label className="check span-2"><input type="checkbox" checked={Boolean(form.paymentHold)} onChange={set('paymentHold')} /> Hold payment until delivery or milestone verification is approved</label>
         </div>
         <h2>Milestones</h2>
-        {form.milestones.map((milestone, index) => (
+        {(form.milestones || []).map((milestone, index) => (
           <div className="line-edit" key={milestone.id || index}>
             <input aria-label="Milestone" placeholder="Milestone" value={milestone.name} onChange={(event) => {
               const milestones = form.milestones.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item)
@@ -84,7 +89,7 @@ export function ProjectForm({ id }) {
             }} /> Verify</label>
           </div>
         ))}
-        <button className="btn btn-ghost btn-small" type="button" onClick={() => setForm({ ...form, milestones: [...form.milestones, { name: '', dueDate: '', status: 'pending', verificationRequired: true }] })}>Add milestone</button>
+        <button className="btn btn-ghost btn-small" type="button" onClick={() => setForm({ ...form, milestones: [...(form.milestones || []), { name: '', dueDate: '', status: 'pending', verificationRequired: true }] })}>Add milestone</button>
         <button className="btn btn-primary" type="submit">Save project</button>
       </form>
     </>
@@ -92,19 +97,29 @@ export function ProjectForm({ id }) {
 }
 
 export function ProjectDetail({ id, verificationId, requestId = '' }) {
-  const { state, saveVerification } = useStore()
+  const { state, saveVerification, deleteProject } = useStore()
   const user = currentUser(state)
   const project = state.projects.find((item) => item.id === id)
+  const [confirm, setConfirm] = useState(false)
   if (!project) return <Empty title="Project not found" />
   if (!canSeeProject(state, user, project)) return <Empty title="This project is not on your desk" />
   const verifications = state.verifications.filter((item) => item.projectId === id)
   const namedVerification = verifications.find((item) => item.id === verificationId)
   const focus = namedVerification || verifications.find((item) => item.status === 'assigned')
+  const requestCount = projectRequestCount(state, project.id)
+  const canDelete = canDeleteProject(state, user, project)
+  const deleteHint = user.role === 'admin' && requestCount
+    ? `Delete ${project.name}? Its requests will move to Uncategorized Requests.`
+    : `Delete ${project.name}? This project has no requests.`
   return (
     <>
       <PageHead kicker={project.department} title={project.name} lead={project.description}>
-        {user.role === 'admin' ? <a className="btn btn-ghost" href={`#/projects/${project.id}/edit`}>Edit</a> : null}
+        {canEditProject(user, project) && !isUncategorizedProject(project) ? <a className="btn btn-ghost" href={`#/projects/${project.id}/edit`}>Edit</a> : null}
+        {canDelete ? <button className="btn btn-danger" type="button" onClick={() => setConfirm(true)}>Delete project</button> : null}
       </PageHead>
+      {!canDelete && !isUncategorizedProject(project) && requestCount && user.role !== 'admin' ? (
+        <p className="hint">This project cannot be deleted while it has requests.</p>
+      ) : null}
       <nav className="phone-tabs" aria-label="Project sections">
         <span className="on"><Icon name="file" size={16} /> Requests</span>
         {navFor(user).filter((item) => item.href === '#/reports').map((item) => (
@@ -114,6 +129,15 @@ export function ProjectDetail({ id, verificationId, requestId = '' }) {
       <RequestList key={requestId || namedVerification?.requestId || 'list'} project={project} openRequestId={requestId || namedVerification?.requestId || ''} />
       {hasPrivilege(user, 'act_create_request') ? <a className="fab" href={`#/requests/new?project=${project.id}`} aria-label="New request"><Icon name="plus" size={22} /></a> : null}
       {focus?.status === 'assigned' ? <VerificationCard verification={focus} user={user} assignee={personName(state, focus.assigneeId)} saveVerification={saveVerification} /> : null}
+      {confirm ? (
+        <ConfirmDialog
+          title="Delete project"
+          text={deleteHint}
+          confirmLabel="Delete"
+          onCancel={() => setConfirm(false)}
+          onConfirm={() => { deleteProject(project.id); setConfirm(false) }}
+        />
+      ) : null}
     </>
   )
 }

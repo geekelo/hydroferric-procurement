@@ -29,12 +29,14 @@ import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canRequ
 import { Icon } from '../components/Icons.jsx'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
-import { Chain, DecisionForm, Empty, Field, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
+import { canDeleteRequest } from '../domain/projects.js'
+import { Chain, ConfirmDialog, DecisionForm, Empty, Field, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
 export function RequestDetail({ id }) {
   const store = useStore()
   const { state } = store
   const user = currentUser(state)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const request = state.requests.find((item) => item.id === id)
   if (!request) return <Empty title="Request not found" />
   if (!canOpenRequest(state, user, request)) {
@@ -69,6 +71,7 @@ export function RequestDetail({ id }) {
   const canEdit = canDirectlyEditRequest(state, user, request)
   const canAskEdit = canRequestEdit(state, user, request)
   const canSubmit = canEdit
+  const canRemove = canDeleteRequest(user)
 
   return (
     <div className="rq-page">
@@ -104,6 +107,9 @@ export function RequestDetail({ id }) {
             <button className="btn btn-primary" type="button" onClick={() => store.submitRequest(request.id)}>
               {request.status === 'returned' ? 'Resubmit' : 'Submit'}
             </button>
+          ) : null}
+          {canRemove ? (
+            <button className="btn btn-danger" type="button" onClick={() => setConfirmDelete(true)}>Delete request</button>
           ) : null}
         </div>
       </RequestDrawerBar>
@@ -213,6 +219,15 @@ export function RequestDetail({ id }) {
         </article>
         <RequestComments request={request} />
       </section>
+      {confirmDelete ? (
+        <ConfirmDialog
+          title="Delete request"
+          text={`Delete ${request.number}? This removes the request and its documents.`}
+          confirmLabel="Delete"
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => { store.deleteRequest(request.id); setConfirmDelete(false) }}
+        />
+      ) : null}
     </div>
   )
 }

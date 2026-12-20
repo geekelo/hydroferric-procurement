@@ -4,6 +4,7 @@ import { canManageRequest } from '../domain/desk.js'
 import { canDirectlyEditRequest, canRequestEdit } from '../domain/edits.js'
 import { currentUser, requestById } from '../domain/selectors.js'
 import { requestableProjects } from '../domain/visibility.js'
+import { uncategorizedProject } from '../domain/projects.js'
 import { useStore } from '../domain/store.jsx'
 import { requestTotal } from '../domain/workflow.js'
 import { money } from '../lib/format.js'
@@ -20,7 +21,8 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
   const [title, setTitle] = useState(existing?.title || '')
   const [department, setDepartment] = useState(existing?.department || user.department)
   const projects = requestableProjects(state, user)
-  const [projectId, setProjectId] = useState(existing?.projectId || preferredProject || projects[0]?.id || '')
+  const fallbackProject = uncategorizedProject(state)?.id || projects[0]?.id || ''
+  const [projectId, setProjectId] = useState(existing?.projectId || preferredProject || fallbackProject)
   const [urgency, setUrgency] = useState(existing?.urgency || 'normal')
   const [vessel, setVessel] = useState(existing?.vessel || '')
   const [justification, setJustification] = useState(existing?.justification || '')
@@ -40,7 +42,7 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
     return <Empty title="This request belongs to another requester" />
   }
   if (!existing && !projects.length) {
-    return <Empty title="No project is available" text="Create a project before raising a request." action={user.role === 'admin' ? <a className="btn btn-primary" href="#/projects/new">New project</a> : null} />
+    return <Empty title="No project is available" text="Create a project, or wait for Uncategorized Requests to be ready." action={<a className="btn btn-primary" href="#/projects/new">New project</a>} />
   }
 
   const preview = {

@@ -1,3 +1,5 @@
+import { isUncategorizedProject } from './projects.js'
+
 const ALL_RECORDS = new Set(['admin', 'finance', 'management'])
 
 export function seesAllRecords(user) {
@@ -43,6 +45,7 @@ export function visibleRequests(state, user) {
 export function canSeeProject(state, user, project) {
   if (!user || !project) return false
   if (seesAllRecords(user)) return true
+  if (isUncategorizedProject(project)) return true
   if (project.ownerId === user.id) return true
   return (state.requests || []).some((request) => request.projectId === project.id && request.requesterId === user.id)
 }
@@ -60,6 +63,7 @@ export function requestableProjects(state, user) {
   const listed = new Set(visibleProjects(state, user).map((project) => project.id))
   return (state.projects || []).filter((project) => (
     listed.has(project.id)
+    || isUncategorizedProject(project)
     || project.ownerId === user.id
     || project.department === user.department
   ))

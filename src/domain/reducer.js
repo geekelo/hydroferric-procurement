@@ -6,6 +6,7 @@ import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js
 import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
 import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canRequestFlag, canSetJobStatus, requestActionsLocked, requestHasFlag, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
 import { createSeed } from './seed.js'
+import { canCreateProject, canDeleteProject, canDeleteRequest, canEditProject, ensureUncategorizedProject, isUncategorizedProject, uncategorizedProject } from './projects.js'
 import { PAYMENT_TERMS } from './filters.js'
 import {
   alreadyActed,
@@ -659,10 +660,30 @@ function validateRequest(draft, state) {
   return ''
 }
 
+function moveRequestProject(state, requestId, fromId, toId) {
+  if (!fromId || !toId || fromId === toId) return state
+  const moving = (state.projects.find((project) => project.id === fromId)?.documents || []).filter((document) => document.requestId === requestId)
+  return {
+    ...state,
+    requests: (state.requests || []).map((request) => (request.id === requestId ? { ...request, projectId: toId } : request)),
+    projects: (state.projects || []).map((project) => {
+      if (project.id === fromId) return { ...project, documents: (project.documents || []).filter((document) => document.requestId !== requestId) }
+      if (project.id === toId) return { ...project, documents: [...(project.documents || []), ...moving] }
+      return project
+    }),
+    orders: (state.orders || []).map((item) => (item.requestId === requestId ? { ...item, projectId: toId } : item)),
+    invoices: (state.invoices || []).map((item) => (item.requestId === requestId ? { ...item, projectId: toId } : item)),
+    payments: (state.payments || []).map((item) => (item.requestId === requestId ? { ...item, projectId: toId } : item)),
+    verifications: (state.verifications || []).map((item) => (item.requestId === requestId ? { ...item, projectId: toId } : item)),
+  }
+}
+
 function saveRequest(state, payload) {
   const user = actor(state)
   if (!user) return deny(state, 'Sign in to save a request.')
-  const draft = normaliseRequest(payload)
+  state = ensureUncategorizedProject(state)
+  const fallback = uncategorizedProject(state)
+  const draft = normaliseRequest({ ...payload, projectId: payload?.projectId || fallback?.id || '' })
   const error = validateRequest(draft, state)
   if (error) return deny(state, error)
   if (draft.id) {
@@ -689,8 +710,10 @@ function saveRequest(state, payload) {
       user.id,
       'Request updated',
     )
+    const updated = { ...state, requests: mapById(state.requests, existing.id, () => next) }
+    const moved = draft.projectId !== existing.projectId ? moveRequestProject(updated, existing.id, existing.projectId, draft.projectId) : updated
     return flash(
-      audit({ ...state, requests: mapById(state.requests, existing.id, () => next) }, 'Request updated', 'request', existing.id, next.number),
+      audit(moved, 'Request updated', 'request', existing.id, next.number),
       'good',
       'Request saved.',
     )
@@ -1901,7 +1924,7 @@ function closeRequest(state, id) {
 
 function saveProject(state, payload) {
   const user = actor(state)
-  if (user?.role !== 'admin') return deny(state, 'An administrator maintains projects.')
+  if (!canCreateProject(user)) return deny(state, 'Sign in to create a project.')
   const name = String(payload.name || '').trim()
   const code = String(payload.code || '').trim()
   if (name.length < 3 || !code || !(Number(payload.budget) > 0)) return deny(state, 'Name, code and budget are required.')
@@ -1918,7 +1941,7 @@ function saveProject(state, payload) {
     name,
     code,
     department: payload.department || 'Projects',
-    ownerId: payload.ownerId || user.id,
+    ownerId: user.role === 'admin' ? (payload.ownerId || user.id) : user.id,
     budget: Number(payload.budget),
     site: payload.site || '',
     paymentHold: Boolean(payload.paymentHold),
@@ -1931,11 +1954,71 @@ function saveProject(state, payload) {
   if (payload.id) {
     const existing = state.projects.find((item) => item.id === payload.id)
     if (!existing) return deny(state, 'Project not found.')
-    const next = { ...existing, ...fields }
+    if (!canEditProject(user, existing)) return deny(state, 'You can edit a project you created.')
+    if (isUncategorizedProject(existing)) return deny(state, 'Uncategorized Requests stays in place.')
+    const next = { ...existing, ...fields, ownerId: user.role === 'admin' ? fields.ownerId : existing.ownerId }
     return flash(audit({ ...state, projects: mapById(state.projects, payload.id, () => next) }, 'Project updated', 'project', payload.id, name), 'good', 'Project updated.')
   }
   const created = { ...fields, id: uid('p'), updates: [], documents: [] }
-  return flash(audit({ ...state, projects: [created, ...state.projects] }, 'Project added', 'project', created.id, name), 'good', 'Project added.')
+  return flash(audit({ ...state, projects: [created, ...state.projects] }, 'Project added', 'project', created.id, name), 'good', 'Project added.', `#/projects/${created.id}`)
+}
+
+function deleteProject(state, { projectId }) {
+  const user = actor(state)
+  state = ensureUncategorizedProject(state)
+  const project = state.projects.find((item) => item.id === projectId)
+  if (!project) return deny(state, 'Project not found.')
+  if (isUncategorizedProject(project)) return deny(state, 'Uncategorized Requests cannot be deleted.')
+  const requests = (state.requests || []).filter((request) => request.projectId === project.id)
+  if (requests.length && user?.role !== 'admin') return deny(state, 'A project can be deleted only when it has no requests.')
+  if (!canDeleteProject(state, user, project) && !(user?.role === 'admin' && requests.length)) {
+    return deny(state, 'You can delete a project you created when it has no requests.')
+  }
+  const fallback = uncategorizedProject(state)
+  let nextState = state
+  if (requests.length) {
+    if (!fallback) return deny(state, 'Uncategorized Requests is missing.')
+    for (const request of requests) {
+      nextState = moveRequestProject(nextState, request.id, project.id, fallback.id)
+      nextState = {
+        ...nextState,
+        requests: mapById(nextState.requests, request.id, (item) => addHistory(item, user.id, 'Moved to Uncategorized Requests', `Moved from ${project.name}.`)),
+      }
+    }
+  }
+  nextState = {
+    ...nextState,
+    projects: nextState.projects.filter((item) => item.id !== project.id),
+  }
+  const moved = requests.length ? ` ${requests.length} ${requests.length === 1 ? 'request' : 'requests'} moved to Uncategorized Requests.` : ''
+  return flash(audit(nextState, 'Project deleted', 'project', project.id, project.name), 'good', `${project.name} deleted.${moved}`, '#/projects')
+}
+
+function deleteRequest(state, { requestId }) {
+  const user = actor(state)
+  if (!canDeleteRequest(user)) return deny(state, 'Only the site admin can delete a request.')
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  const invoiceIds = new Set((state.invoices || []).filter((item) => item.requestId === request.id).map((item) => item.id))
+  const nextState = {
+    ...state,
+    requests: state.requests.filter((item) => item.id !== request.id),
+    projects: (state.projects || []).map((project) => ({
+      ...project,
+      documents: (project.documents || []).filter((document) => document.requestId !== request.id),
+    })),
+    quotations: (state.quotations || []).filter((item) => item.requestId !== request.id),
+    orders: (state.orders || []).filter((item) => item.requestId !== request.id),
+    invoices: (state.invoices || []).filter((item) => item.requestId !== request.id),
+    payments: (state.payments || []).filter((item) => item.requestId !== request.id && !invoiceIds.has(item.invoiceId)),
+    verifications: (state.verifications || []).filter((item) => item.requestId !== request.id),
+    schedules: (state.schedules || []).map((schedule) => ({
+      ...schedule,
+      lines: (schedule.lines || []).filter((line) => !invoiceIds.has(line.invoiceId)),
+    })),
+    notifications: (state.notifications || []).filter((item) => item.href !== `#/requests/${request.id}`),
+  }
+  return flash(audit(nextState, 'Request deleted', 'request', request.id, request.number), 'good', `${request.number} deleted.`, '#/requests')
 }
 
 function projectUpdate(state, { id, text }) {
@@ -2309,19 +2392,7 @@ function applyApprovedEdit(state, request, proposed) {
   }
   let nextState = state
   if (proposed.projectId !== request.projectId) {
-    nextState = {
-      ...nextState,
-      projects: nextState.projects.map((project) => {
-        if (project.id === request.projectId) {
-          return { ...project, documents: (project.documents || []).filter((document) => document.requestId !== request.id) }
-        }
-        if (project.id === proposed.projectId) {
-          const moving = (state.projects.find((item) => item.id === request.projectId)?.documents || []).filter((document) => document.requestId === request.id)
-          return { ...project, documents: [...(project.documents || []), ...moving] }
-        }
-        return project
-      }),
-    }
+    nextState = moveRequestProject({ ...nextState, requests: mapById(nextState.requests, request.id, () => next) }, request.id, request.projectId, proposed.projectId)
   }
   return { nextState, next }
 }
@@ -2466,7 +2537,7 @@ function requestIdForAction(state, action) {
 }
 
 function flagBlock(state, action) {
-  const skip = new Set(['login', 'logout', 'clear-flash', 'read-notifications', 'read-notification', 'flag-record', 'unflag-record', 'request-flag', 'ignore-flag-request', 'archive-flagged-request', 'request-edit', 'ignore-edit-request', 'save-user', 'save-policy', 'restore', 'reset-demo'])
+  const skip = new Set(['login', 'logout', 'clear-flash', 'read-notifications', 'read-notification', 'flag-record', 'unflag-record', 'request-flag', 'ignore-flag-request', 'archive-flagged-request', 'request-edit', 'ignore-edit-request', 'save-user', 'save-policy', 'restore', 'reset-demo', 'delete-project', 'delete-request'])
   if (skip.has(action.type)) return null
   const requestId = requestIdForAction(state, action)
   if (!requestId) return null
@@ -2495,11 +2566,11 @@ function restore(state, data) {
   if (!data || data.version !== 1 || !Array.isArray(data.users) || !Array.isArray(data.requests) || !data.policy) {
     return deny(state, 'That file is not a Hydroferric backup.')
   }
-  return flash({ ...data, sessionUserId: user.id }, 'good', 'Backup restored.')
+  return flash({ ...ensureUncategorizedProject(data), sessionUserId: user.id }, 'good', 'Backup restored.')
 }
 
 export function reducer(state, action) {
-  state = sweepClosedCommentArchive(sweepFlaggedArchive(state))
+  state = ensureUncategorizedProject(sweepClosedCommentArchive(sweepFlaggedArchive(state)))
   const blocked = flagBlock(state, action)
   if (blocked) return deny(state, blocked)
   switch (action.type) {
@@ -2563,6 +2634,10 @@ export function reducer(state, action) {
       return closeRequest(state, action.id)
     case 'save-project':
       return saveProject(state, action.project)
+    case 'delete-project':
+      return deleteProject(state, action)
+    case 'delete-request':
+      return deleteRequest(state, action)
     case 'project-update':
       return projectUpdate(state, action)
     case 'add-project-document':
@@ -2628,7 +2703,7 @@ export function reducer(state, action) {
     case 'restore':
       return restore(state, action.data)
     case 'reset-demo':
-      return flash({ ...createSeed(), sessionUserId: state.sessionUserId }, 'good', 'Workspace cleared.')
+      return flash({ ...ensureUncategorizedProject(createSeed()), sessionUserId: state.sessionUserId }, 'good', 'Workspace cleared.')
     default:
       return state
   }
