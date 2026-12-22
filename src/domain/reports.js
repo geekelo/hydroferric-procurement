@@ -231,7 +231,7 @@ export function buildReport(state, kind, filters) {
           'Approved cost': money(figures.approved),
           'Amount committed': money(figures.committed),
           'Amount to balance': money(figures.toBalance),
-          'Extra payments': money(figures.extra),
+          'Scheduled Payments': money(figures.extra),
           'Total cost': money(figures.total),
           'Verifications open': open,
           'Verifications approved': verified,

@@ -33,6 +33,9 @@ export function normalizeDocumentStep(step) {
     : (id === 'request' ? 'Documents that start this request.' : before)
   const approverId = String(step?.approverId || '').trim() || null
   const decision = ['approved', 'rejected'].includes(step?.decision) ? step.decision : null
+  const priorApproverIds = [...new Set((Array.isArray(step?.priorApproverIds) ? step.priorApproverIds : [])
+    .map((id) => String(id || '').trim())
+    .filter((id) => id && id !== approverId))]
   return {
     id,
     label,
@@ -40,6 +43,7 @@ export function normalizeDocumentStep(step) {
     before,
     locked: true,
     approverId,
+    priorApproverIds,
     decision,
     decidedBy: step?.decidedBy || null,
     decidedAt: step?.decidedAt || null,
@@ -120,6 +124,31 @@ export function documentApprovalCandidates(state, request, actor = null) {
 export function assignedDocumentApproverId(request, stepId) {
   const step = documentStepsFor(request).find((item) => item.id === stepId)
   return step?.approverId || null
+}
+
+export function documentReviewerIds(rows) {
+  const ids = new Set()
+  for (const file of rows || []) {
+    if (file?.approvedBy) ids.add(file.approvedBy)
+    if (file?.rejectedBy) ids.add(file.rejectedBy)
+  }
+  return ids
+}
+
+export function priorApproverIdsAfterChange(step, rows, nextApproverId) {
+  const previous = Array.isArray(step?.priorApproverIds) ? step.priorApproverIds : []
+  const reviewed = documentReviewerIds(rows)
+  const next = previous.filter((id) => id && id !== nextApproverId)
+  if (step?.approverId && step.approverId !== nextApproverId && reviewed.has(step.approverId) && !next.includes(step.approverId)) {
+    next.push(step.approverId)
+  }
+  return next
+}
+
+export function listedPriorApproverIds(step, rows) {
+  const reviewed = documentReviewerIds(rows)
+  return (Array.isArray(step?.priorApproverIds) ? step.priorApproverIds : [])
+    .filter((id) => id && id !== step?.approverId && reviewed.has(id))
 }
 
 export function canApproveAssignedDocument(state, user, request, stepId) {

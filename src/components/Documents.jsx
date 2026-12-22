@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { REQUEST_STATUS, URGENCIES, statusMeta } from '../domain/constants.js'
-import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
+import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, listedPriorApproverIds, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
 import { canFlag, commentIsLeadership, displayStatus, documentActionsLocked, requestActionsLocked, stageActionsLocked, stageAllowsFlaggedUpload } from '../domain/flags.js'
 import { currentUser, personName, requestFigures } from '../domain/selectors.js'
 import { canOpenProjectRequest, projectRequests } from '../domain/visibility.js'
@@ -567,9 +567,13 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
   const canReviewDocuments = canApprove && !waiting && !frozen && step.decision !== 'approved'
   const canDecideStage = canApprove && !waiting && !frozen && decided && step.decision !== 'approved'
   const assignedName = step.approverId ? personName(state, step.approverId) : ''
+  const priorApproverNames = listedPriorApproverIds(step, rows).map((id) => personName(state, id)).filter(Boolean)
+  const approvedName = step.decision === 'approved' && step.decidedBy ? personName(state, step.decidedBy) : assignedName
+  const canChangeApproval = canAssign && !waiting && !frozen && step.decision !== 'approved'
   const [rejectingStage, setRejectingStage] = useState(false)
   const [stageReason, setStageReason] = useState('')
   const [confirm, setConfirm] = useState(null)
+  const [changingApproval, setChangingApproval] = useState(false)
   const stageDescription = step.description || (step.before ? `Required before ${step.before}.` : '')
   return (
     <>
@@ -616,31 +620,46 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           <p>Upload a replacement, then review the documents again.</p>
         </StageNotice>
       ) : null}
-      {!waiting && !settled && !frozen ? (
+      {!waiting ? (
         <div className="doc-assign">
           <StageNotice
-            tone={assignedName ? 'info' : 'wait'}
+            tone={approvedName ? 'info' : 'wait'}
             icon="admin"
-            title={assignedName ? `Assigned to ${assignedName}` : 'Approval not assigned'}
+            title={step.decision === 'approved' ? 'Stage approved' : approvedName ? 'Assigned for approval' : 'Approval not assigned'}
           >
-            {assignedName
-              ? 'This officer reviews the documents and decides this stage.'
-              : 'Assign an officer from any department to review documents and decide this stage.'}
+            {priorApproverNames.length ? (
+              <p className="doc-assign-prior">Previously reviewed by {priorApproverNames.join(', ')}</p>
+            ) : null}
+            {approvedName ? <strong className="doc-assign-name">{approvedName}</strong> : null}
+            <p>
+              {step.decision === 'approved'
+                ? 'This officer approved the stage.'
+                : approvedName
+                  ? 'This officer reviews the documents and decides this stage.'
+                  : 'Assign an officer from any department to review documents and decide this stage.'}
+            </p>
           </StageNotice>
-          {canAssign ? (
-            <label className="rq-delegate">
-              <span>Assign for approval</span>
-              <select
-                aria-label={`Assign ${step.label} for approval`}
-                value={step.approverId || ''}
-                onChange={(event) => onAssign(event.target.value)}
-              >
-                <option value="">Any approving officer</option>
-                {approvalChoices.map((person) => (
-                  <option key={person.id} value={person.id}>{person.name} · {person.department}</option>
-                ))}
-              </select>
-            </label>
+          {canChangeApproval ? (
+            changingApproval ? (
+              <label className="rq-delegate">
+                <span>Assign for approval</span>
+                <select
+                  aria-label={`Change approval for ${step.label}`}
+                  value={step.approverId || ''}
+                  onChange={(event) => {
+                    onAssign(event.target.value)
+                    setChangingApproval(false)
+                  }}
+                >
+                  <option value="">Any approving officer</option>
+                  {approvalChoices.map((person) => (
+                    <option key={person.id} value={person.id}>{person.name} · {person.department}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <button className="btn btn-small btn-ghost" type="button" onClick={() => setChangingApproval(true)}>Change approval</button>
+            )
           ) : null}
         </div>
       ) : null}
@@ -745,7 +764,7 @@ const COST_MARKS = [
   ['approved', 'Approved cost', 'purple', 'check'],
   ['committed', 'Amount committed', 'teal', 'file'],
   ['toBalance', 'Amount to balance', 'magenta', 'audit'],
-  ['extra', 'Extra payments', 'warn', 'pay'],
+  ['extra', 'Scheduled Payments', 'warn', 'pay'],
   ['total', 'Total cost', 'good', 'chart'],
 ]
 

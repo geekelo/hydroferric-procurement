@@ -31,7 +31,7 @@ import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { canDeleteRequest } from '../domain/projects.js'
 import { PaymentRequestsCard } from '../components/PaymentRequests.jsx'
-import { Chain, ConfirmDialog, DecisionForm, Empty, Field, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
+import { Badge, Chain, ConfirmDialog, DecisionForm, Empty, Field, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
 export function RequestDetail({ id }) {
   const store = useStore()
@@ -282,7 +282,7 @@ function trailSummary(request) {
   const returned = levels.find((level) => level.status === 'returned')
   if (returned) return { label: 'Returned', tone: 'warn' }
   const pending = levels.find((level) => level.status === 'pending')
-  if (pending) return { label: `Waiting for ${roleLabel(pending.role)}`, tone: 'info' }
+  if (pending) return { label: roleLabel(pending.role), tone: 'info' }
   if (levels.every((level) => level.status === 'approved')) return { label: 'Approved', tone: 'good' }
   return { label: 'In approval', tone: 'info' }
 }
@@ -348,6 +348,7 @@ function LevelList({ state, request, chain, levels, emptyLabel = 'Not in approva
   const store = useStore()
   const user = currentUser(state)
   const canDelegate = !locked && canDelegateStage(user, request)
+  const [changing, setChanging] = useState('')
   if (!levels?.length) return <p className="hint">{emptyLabel}</p>
   return (
     <ol className="trail">
@@ -355,28 +356,39 @@ function LevelList({ state, request, chain, levels, emptyLabel = 'Not in approva
         const who = level.actorId || level.designatedUserId
         const open = ['pending', 'waiting'].includes(level.status)
         const candidates = candidatesForLevel(state, level, request, user)
+        const key = `${chain}-${level.role}-${index}`
+        const badge = open
+          ? { label: roleLabel(level.role), tone: level.status === 'pending' ? 'info' : 'neutral' }
+          : (LEVEL_STATUS[level.status] || { label: roleLabel(level.role), tone: 'neutral' })
         return (
-          <li key={`${level.role}-${index}`}>
+          <li key={key}>
             <i className={`trail-dot ${level.status}`} aria-hidden="true" />
             <span className="trail-status">
-              <StatusBadge map={LEVEL_STATUS} status={level.status} />
+              <Badge tone={badge.tone}>{badge.label}</Badge>
             </span>
             <div>
-              <strong>{roleLabel(level.role)}{who ? ` — ${personName(state, who)}` : ''}</strong>
-              <span>{level.actorId ? '' : level.designatedUserId ? 'Delegated · no decision yet' : 'Not delegated yet'}</span>
+              {open ? null : <strong>{roleLabel(level.role)}</strong>}
+              {who ? <strong className="trail-approver">{personName(state, who)}</strong> : <span>No officer assigned</span>}
               {level.comment ? <p>{level.comment}</p> : null}
               {canDelegate && open ? (
-                <label className="rq-delegate">
-                  <span>Delegate to</span>
-                  <select
-                    aria-label={`Delegate ${roleLabel(level.role)} stage`}
-                    value={level.designatedUserId || ''}
-                    onChange={(event) => store.designateStage({ requestId: request.id, chain, index, designatedUserId: event.target.value })}
-                  >
-                    <option value="">Anyone for this stage</option>
-                    {candidates.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.department}</option>)}
-                  </select>
-                </label>
+                changing === key ? (
+                  <label className="rq-delegate">
+                    <span>Assign for approval</span>
+                    <select
+                      aria-label={`Change approval for ${roleLabel(level.role)}`}
+                      value={level.designatedUserId || ''}
+                      onChange={(event) => {
+                        store.designateStage({ requestId: request.id, chain, index, designatedUserId: event.target.value })
+                        setChanging('')
+                      }}
+                    >
+                      <option value="">Anyone for this stage</option>
+                      {candidates.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.department}</option>)}
+                    </select>
+                  </label>
+                ) : (
+                  <button className="btn btn-small btn-ghost" type="button" onClick={() => setChanging(key)}>Change approval</button>
+                )
               ) : null}
             </div>
             <time>{level.at ? formatWhen(level.at) : ''}</time>

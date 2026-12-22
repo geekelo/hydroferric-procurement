@@ -11,7 +11,7 @@ export function PaymentRequests({ tab = 'open' }) {
   const [status, setStatus] = useState('')
   const returnedTab = tab === 'returned'
   const rows = useMemo(() => allPaymentRequests(state)
-    .filter((item) => returnedTab ? item.status === 'returned' : OPEN_PAYMENT_REQUEST_RECORD_STATUSES.includes(item.status))
+    .filter((item) => returnedTab ? item.status === 'returned' && !item.archived : OPEN_PAYMENT_REQUEST_RECORD_STATUSES.includes(item.status) && !item.archived)
     .filter((item) => !status || item.status === status)
     .filter((item) => {
       const needle = query.trim().toLowerCase()
@@ -19,8 +19,8 @@ export function PaymentRequests({ tab = 'open' }) {
       return [item.number, item.requestNumber, item.requestTitle, item.vendorName, item.reason].join(' ').toLowerCase().includes(needle)
     })
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))), [state, returnedTab, status, query])
-  const openCount = allPaymentRequests(state).filter((item) => OPEN_PAYMENT_REQUEST_RECORD_STATUSES.includes(item.status)).length
-  const returnedCount = allPaymentRequests(state).filter((item) => item.status === 'returned').length
+  const openCount = allPaymentRequests(state).filter((item) => OPEN_PAYMENT_REQUEST_RECORD_STATUSES.includes(item.status) && !item.archived).length
+  const returnedCount = allPaymentRequests(state).filter((item) => item.status === 'returned' && !item.archived).length
   const statusOptions = returnedTab ? ['returned'] : OPEN_PAYMENT_REQUEST_RECORD_STATUSES
 
   return (
@@ -28,7 +28,7 @@ export function PaymentRequests({ tab = 'open' }) {
       <PageHead
         kicker="Account"
         title="Payment requests"
-        lead={returnedTab ? 'Payment requests accounts sent back.' : 'Payment requests waiting on accounts. These are pending, scheduled or processing.'}
+        lead={returnedTab ? 'Payment requests accounts sent back. The creator can archive or resend them.' : 'Payment requests waiting on accounts. Schedule or return a pending request from the requisition.'}
       />
       <div className="cm-tabs desk-tabs" role="tablist" aria-label="Payment requests">
         <a className={`cm-tab ${returnedTab ? '' : 'on'}`} href="#/payment-requests" role="tab" aria-selected={!returnedTab}>Open ({openCount})</a>

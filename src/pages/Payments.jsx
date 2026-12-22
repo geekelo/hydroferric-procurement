@@ -7,6 +7,7 @@ import { useStore } from '../domain/store.jsx'
 import { disbursed, invoiceOutstanding, lockedAmount, pendingLevel, userMayDecide, alreadyActed } from '../domain/workflow.js'
 import { formatDate, formatWhen, money, todayISO } from '../lib/format.js'
 import { PAYMENT_TERMS, paymentTermLabel, supplierTermMatches } from '../domain/filters.js'
+import { paymentScheduleLabel, scheduledPaymentRequests } from '../domain/paymentRequests.js'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { DecisionForm, Empty, Field, Notice, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
@@ -52,6 +53,8 @@ export function Payments({ view = 'all' }) {
   }
 
   const visibleSchedules = state.schedules.filter((schedule) => user.role !== 'requester' || schedule.lines.some((line) => own.has(state.invoices.find((invoice) => invoice.id === line.invoiceId)?.requestId)))
+  const visibleScheduledRequests = scheduledPaymentRequests(state)
+    .filter((item) => user.role !== 'requester' || item.requesterId === user.id || item.createdBy === user.id)
   const visiblePayments = state.payments
     .filter((payment) => user.role !== 'requester' || own.has(state.invoices.find((invoice) => invoice.id === payment.invoiceId)?.requestId))
     .filter((payment) => supplierTermMatches(supplierById(state, payment.supplierId), terms, days))
@@ -127,6 +130,16 @@ export function Payments({ view = 'all' }) {
       <section className={`split pay-split show-${panel}`}>
         {canSchedules ? (
           <article className="card card-pad" data-panel="schedules">
+            <h2>Scheduled payment requests</h2>
+            {visibleScheduledRequests.length ? visibleScheduledRequests.map((item) => (
+              <p key={item.id}>
+                <a href={`#/requests/${item.requestId}`}>{item.number}</a>
+                {' · '}{item.vendorName}
+                {' · '}{money(item.amount)}
+                {' · '}{item.scheduleType === 'one-off' ? `One-off · ${formatDate(item.scheduleDate)}` : paymentScheduleLabel(item)}
+                {' · '}<StatusBadge map={{ scheduled: { label: 'Scheduled', tone: 'info' }, processing: { label: 'Processing', tone: 'teal' }, disbursed: { label: 'Disbursed', tone: 'good' } }} status={item.status} />
+              </p>
+            )) : <p className="hint">No scheduled payment requests yet.</p>}
             <h2>Schedules</h2>
             {visibleSchedules.length ? visibleSchedules.map((schedule) => (
               <p key={schedule.id}><a href={`#/payments/${schedule.id}`}>{schedule.number}</a> · {formatDate(schedule.from)} – {formatDate(schedule.to)} · <StatusBadge map={SCHEDULE_STATUS} status={schedule.status} /></p>

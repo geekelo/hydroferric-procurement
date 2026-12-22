@@ -1,6 +1,7 @@
 import { roleLabel } from './constants.js'
 import { todayISO } from '../lib/format.js'
 import { documentStepsFor, documentsForRequest, stageSettled, stepLock } from './documents.js'
+import { scheduledPaymentAmount } from './paymentRequests.js'
 import {
   canOpenRequest,
   openableRequests,
@@ -102,7 +103,7 @@ export function requestFigures(state, request) {
   const actual = state.payments
     .filter((payment) => invoiceIds.has(payment.invoiceId))
     .reduce((sum, payment) => sum + disbursed(payment), 0)
-  const extra = Math.max(0, actual - committed)
+  const extra = scheduledPaymentAmount(request)
   return {
     approved,
     committed,
@@ -121,7 +122,9 @@ export function projectFigures(state, projectId) {
     .filter((payment) => payment.projectId === projectId)
     .reduce((sum, payment) => sum + disbursed(payment), 0)
   const approved = project?.budget || 0
-  const extra = Math.max(0, actual - committed)
+  const extra = (state.requests || [])
+    .filter((request) => request.projectId === projectId)
+    .reduce((sum, request) => sum + scheduledPaymentAmount(request), 0)
   return {
     budget: approved,
     approved,

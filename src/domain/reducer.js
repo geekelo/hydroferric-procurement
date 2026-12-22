@@ -3,9 +3,9 @@ import { roleLabel } from './constants.js'
 import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privileges.js'
 import { canDelegateStage, canManageRequest, requestCanRevise } from './desk.js'
 import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js'
-import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
+import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, priorApproverIdsAfterChange, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
 import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetJobStatus, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
-import { PAYMENT_REQUEST_RECORD_STATUSES, canCreatePaymentRequest, canDeletePaymentRequest, canSetPaymentRequestStatus, invoiceStagesFor, paymentRequestsOf } from './paymentRequests.js'
+import { canCreatePaymentRequest, canDeletePaymentRequest, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, invoiceStagesFor, parsePaymentSchedule, paymentRequestsOf } from './paymentRequests.js'
 import { createSeed } from './seed.js'
 import { canCreateProject, canDeleteProject, canDeleteRequest, canEditProject, ensureUncategorizedProject, isUncategorizedProject, uncategorizedProject } from './projects.js'
 import { PAYMENT_TERMS } from './filters.js'
@@ -232,7 +232,11 @@ function assignDocumentApprover(state, { requestId, stepId, approverId }) {
   if (approver && hasReviewerPrivileges(user) && approver.id === user.id) {
     return deny(state, 'You cannot assign this approval to yourself.')
   }
-  const nextFlow = flow.map((item) => (item.id === stepId ? { ...item, approverId: approver?.id || null } : item))
+  const nextFlow = flow.map((item) => (item.id === stepId ? {
+    ...item,
+    approverId: approver?.id || null,
+    priorApproverIds: priorApproverIdsAfterChange(item, rows, approver?.id || null),
+  } : item))
   const nextRequest = addHistory(
     { ...request, documentFlow: nextFlow },
     user.id,
@@ -2583,6 +2587,12 @@ function createPaymentRequest(state, action) {
     note: String(action.note || '').trim(),
     status: 'pending',
     returnNote: '',
+    archived: false,
+    archivedAt: null,
+    archivedBy: null,
+    scheduleType: '',
+    scheduleDate: '',
+    recurrence: { frequency: '', weekdays: [], monthDays: [] },
     createdBy: user.id,
     createdAt: nowIso(),
     statusBy: user.id,
@@ -2626,38 +2636,144 @@ function deletePaymentRequest(state, { requestId, paymentRequestId }) {
   )
 }
 
+function replacePaymentRequest(request, paymentRequestId, nextItem) {
+  return {
+    ...request,
+    paymentRequests: paymentRequestsOf(request).map((item) => item.id === paymentRequestId ? nextItem : item),
+  }
+}
+
+function schedulePaymentRequest(state, action) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === action.requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before scheduling a payment request.')
+  const paymentRequest = paymentRequestsOf(request).find((item) => item.id === action.paymentRequestId)
+  if (!paymentRequest) return deny(state, 'Payment request not found.')
+  if (!canSchedulePaymentRequest(user, request, paymentRequest)) return deny(state, 'Accounts schedules a pending payment request.')
+  const parsed = parsePaymentSchedule(action)
+  if (parsed.error) return deny(state, parsed.error)
+  const nextItem = {
+    ...paymentRequest,
+    status: 'scheduled',
+    returnNote: '',
+    archived: false,
+    scheduleType: parsed.schedule.scheduleType,
+    scheduleDate: parsed.schedule.scheduleDate,
+    recurrence: parsed.schedule.recurrence,
+    statusBy: user.id,
+    statusAt: nowIso(),
+  }
+  const nextRequest = addHistory(
+    replacePaymentRequest(request, paymentRequest.id, nextItem),
+    user.id,
+    'Payment request scheduled',
+    paymentRequest.number,
+  )
+  let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
+  nextState = notify(nextState, [request.requesterId, paymentRequest.createdBy].filter(Boolean), {
+    title: `${paymentRequest.number} is scheduled`,
+    body: `${request.number} payment request is on Scheduled payments.`,
+    href: '#/payments',
+  })
+  return flash(audit(nextState, 'Payment request scheduled', 'request', request.id, paymentRequest.number), 'good', `${paymentRequest.number} is scheduled.`)
+}
+
 function setPaymentRequestStatus(state, { requestId, paymentRequestId, status, note }) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
-  if (!canSetPaymentRequestStatus(user, request)) return deny(state, 'Accounts updates a payment request status.')
   if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before updating a payment request.')
   const paymentRequest = paymentRequestsOf(request).find((item) => item.id === paymentRequestId)
   if (!paymentRequest) return deny(state, 'Payment request not found.')
   const nextStatus = String(status || '')
-  if (!PAYMENT_REQUEST_RECORD_STATUSES.includes(nextStatus)) return deny(state, 'Choose pending, scheduled, returned, processing or disbursed.')
-  if (paymentRequest.status === nextStatus) return deny(state, 'That payment request already has this status.')
+  if (nextStatus !== 'returned') return deny(state, 'Schedule a pending payment request, or return it with a reason.')
+  if (!canReturnPaymentRequestRecord(user, request, paymentRequest)) return deny(state, 'Accounts returns a pending payment request.')
   const reason = String(note || '').trim()
-  if (nextStatus === 'returned' && reason.length < 3) return deny(state, 'Say why the payment request is returned.')
-  const labels = { pending: 'Pending', scheduled: 'Scheduled', returned: 'Returned', processing: 'Processing', disbursed: 'Disbursed' }
+  if (reason.length < 3) return deny(state, 'Say why the payment request is returned.')
   const nextItem = {
     ...paymentRequest,
-    status: nextStatus,
-    returnNote: nextStatus === 'returned' ? reason : '',
+    status: 'returned',
+    returnNote: reason,
     statusBy: user.id,
     statusAt: nowIso(),
   }
-  const nextRequest = addHistory({
-    ...request,
-    paymentRequests: paymentRequestsOf(request).map((item) => item.id === paymentRequest.id ? nextItem : item),
-  }, user.id, `Payment request ${labels[nextStatus].toLowerCase()}`, `${paymentRequest.number}${reason ? ` · ${reason}` : ''}`)
+  const nextRequest = addHistory(
+    replacePaymentRequest(request, paymentRequest.id, nextItem),
+    user.id,
+    'Payment request returned',
+    `${paymentRequest.number} · ${reason}`,
+  )
   let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
-  nextState = notify(nextState, [request.requesterId], {
-    title: `${paymentRequest.number} is ${labels[nextStatus].toLowerCase()}`,
-    body: reason || `${request.number} payment request updated.`,
+  nextState = notify(nextState, [request.requesterId, paymentRequest.createdBy].filter(Boolean), {
+    title: `${paymentRequest.number} is returned`,
+    body: reason,
     href: `#/requests/${request.id}`,
   })
-  return flash(audit(nextState, 'Payment request status', 'request', request.id, `${paymentRequest.number} ${labels[nextStatus]}`), 'good', `${paymentRequest.number} is ${labels[nextStatus].toLowerCase()}.`)
+  return flash(audit(nextState, 'Payment request returned', 'request', request.id, paymentRequest.number), 'good', `${paymentRequest.number} is returned.`)
+}
+
+function archivePaymentRequest(state, { requestId, paymentRequestId }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before archiving a payment request.')
+  const paymentRequest = paymentRequestsOf(request).find((item) => item.id === paymentRequestId)
+  if (!paymentRequest) return deny(state, 'Payment request not found.')
+  if (!canManageReturnedPaymentRequest(user, request, paymentRequest)) return deny(state, 'The creator can archive a returned payment request.')
+  const nextItem = {
+    ...paymentRequest,
+    archived: true,
+    archivedAt: nowIso(),
+    archivedBy: user.id,
+  }
+  const nextRequest = addHistory(
+    replacePaymentRequest(request, paymentRequest.id, nextItem),
+    user.id,
+    'Payment request archived',
+    paymentRequest.number,
+  )
+  return flash(
+    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Payment request archived', 'request', request.id, paymentRequest.number),
+    'good',
+    `${paymentRequest.number} archived.`,
+  )
+}
+
+function resendPaymentRequest(state, { requestId, paymentRequestId }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before resending a payment request.')
+  const paymentRequest = paymentRequestsOf(request).find((item) => item.id === paymentRequestId)
+  if (!paymentRequest) return deny(state, 'Payment request not found.')
+  if (!canManageReturnedPaymentRequest(user, request, paymentRequest)) return deny(state, 'The creator can resend a returned payment request.')
+  const nextItem = {
+    ...paymentRequest,
+    status: 'pending',
+    returnNote: '',
+    archived: false,
+    archivedAt: null,
+    archivedBy: null,
+    scheduleType: '',
+    scheduleDate: '',
+    recurrence: { frequency: '', weekdays: [], monthDays: [] },
+    statusBy: user.id,
+    statusAt: nowIso(),
+  }
+  const nextRequest = addHistory(
+    replacePaymentRequest(request, paymentRequest.id, nextItem),
+    user.id,
+    'Payment request resent',
+    paymentRequest.number,
+  )
+  let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
+  nextState = notify(nextState, financeIds(state), {
+    title: `${paymentRequest.number} waiting on accounts`,
+    body: `${request.number}: ${paymentRequest.reason}`,
+    href: `#/requests/${request.id}`,
+  })
+  return flash(audit(nextState, 'Payment request resent', 'request', request.id, paymentRequest.number), 'good', `${paymentRequest.number} is pending again.`)
 }
 
 function setOperationalStatus(state, { requestId, status, note }) {
@@ -2878,6 +2994,12 @@ export function reducer(state, action) {
       return deletePaymentRequest(state, action)
     case 'set-payment-request-status':
       return setPaymentRequestStatus(state, action)
+    case 'schedule-payment-request':
+      return schedulePaymentRequest(state, action)
+    case 'archive-payment-request':
+      return archivePaymentRequest(state, action)
+    case 'resend-payment-request':
+      return resendPaymentRequest(state, action)
     case 'save-user':
       return saveUser(state, action.user)
     case 'save-policy':
