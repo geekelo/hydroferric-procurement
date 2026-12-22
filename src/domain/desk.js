@@ -35,6 +35,10 @@ export function deskOf(user) {
   return 'department'
 }
 
+export function isAccountsDepartment(user) {
+  return Boolean(user && user.active !== false && (user.role === 'finance' || user.department === 'Finance' || user.department === 'Accounts'))
+}
+
 export function homeHash(user) {
   const desk = deskOf(user)
   if (desk === 'approving') return '#/desk'
@@ -104,6 +108,26 @@ const NAV_PRIVILEGE = {
   '#/admin': 'see_admin',
 }
 
+export function accountNavFor(user) {
+  if (!isAccountsDepartment(user)) return []
+  const items = []
+  if (hasPrivilege(user, 'see_requests')) {
+    items.push({ section: 'Account', href: '#/payment-requests', label: 'Payment requests', icon: 'invoice' })
+    items.push({ href: '#/account-requests', label: 'Requests', icon: 'file' })
+  }
+  if (canSeePayments(user) && hasPrivilege(user, 'see_schedules')) {
+    items.push({ href: '#/payments', label: 'Payments', icon: 'pay' })
+  }
+  if (hasPrivilege(user, 'see_disbursements')) {
+    items.push({ href: '#/disbursements', label: 'Disbursements', icon: 'pay' })
+  }
+  if (hasPrivilege(user, 'see_reports')) {
+    items.push({ href: '#/reports', label: 'Reports', icon: 'chart' })
+  }
+  if (items.length && !items[0].section) items[0] = { ...items[0], section: 'Account' }
+  return items
+}
+
 export function navFor(user) {
   const desk = deskOf(user)
   const items = desk === 'admin' ? [...NAV.executive, { href: '#/admin', label: 'Users and Roles', icon: 'admin' }] : NAV[desk] || NAV.department
@@ -113,7 +137,11 @@ export function navFor(user) {
     const key = NAV_PRIVILEGE[item.href]
     return !key || hasPrivilege(user, key)
   })
-  return allowed.length ? allowed : withComments(items).filter((item) => item.href === '#/notifications' || item.href === '#/comments')
+  const main = isAccountsDepartment(user)
+    ? allowed.filter((item) => item.href !== '#/payments' && item.href !== '#/reports')
+    : allowed
+  const next = [...main, ...accountNavFor(user)]
+  return next.length ? next : withComments(items).filter((item) => item.href === '#/notifications' || item.href === '#/comments')
 }
 
 export function reportKinds(user) {

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Shell } from './components/Shell.jsx'
 import { StoreProvider, useStore } from './domain/store.jsx'
 import { currentUser } from './domain/selectors.js'
-import { deskOf, homeHash } from './domain/desk.js'
+import { deskOf, homeHash, isAccountsDepartment } from './domain/desk.js'
 import { canSeeSection, hasPrivilege } from './domain/privileges.js'
 import { Admin } from './pages/Admin.jsx'
 import { Comments } from './pages/Comments.jsx'
@@ -77,6 +77,9 @@ function Workspace() {
     invoices: 'Invoices',
     projects: 'Projects',
     payments: 'Payments',
+    disbursements: 'Disbursements',
+    'payment-requests': 'Payment requests',
+    'account-requests': 'Requests',
     reports: 'Reports',
     admin: 'Users and Roles',
   }[section] || 'Requisitions'
@@ -127,6 +130,8 @@ function Workspace() {
     if (part === 'requests' && verb === 'edit-request') return <RequestForm key={`${key}-edit-request`} id={key} mode="edit-request" />
     if (part === 'requests' && key) return <RequestDetail key={`${key}?${query.toString()}`} id={key} />
     if (part === 'requests') return <Requests key={query.get('department') || 'all'} department={query.get('department') || ''} />
+    if (part === 'payment-requests') return <Requests key="payment-requests" paymentView="open" />
+    if (part === 'account-requests') return <Requests key="account-requests" paymentView="account" />
     if (part === 'orders' && key) return <OrderDetail key={key} id={key} />
     if (part === 'suppliers' && key === 'new') return <SupplierForm key="new" />
     if (part === 'suppliers' && key) return <SupplierDetail key={key} id={key} />
@@ -137,7 +142,8 @@ function Workspace() {
     if (part === 'projects' && key) return <ProjectDetail key={key} id={key} verificationId={query.get('verification') || ''} requestId={query.get('request') || ''} />
     if (part === 'projects') return <Projects />
     if (part === 'payments' && key) return <PaymentRecord key={key} id={key} />
-    if (part === 'payments') return <Payments />
+    if (part === 'payments') return <Payments view={desk === 'accounts' || isAccountsDepartment(user) ? 'schedules' : 'all'} />
+    if (part === 'disbursements') return <Payments view="disbursements" />
     if (part === 'reports') return <Reports />
     if (part === 'admin') return <Admin />
     return <Empty title="That page is not on your desk" action={homeLink} />
@@ -177,12 +183,15 @@ function Workspace() {
 function pageAllowed(desk, section, id, user) {
   if (!section || section === 'overview' || section === 'dashboard' || section === 'approvals') return true
   if (!canSeeSection(user, section)) return false
+  if (['payment-requests', 'account-requests', 'disbursements'].includes(section)) {
+    return isAccountsDepartment(user) || user.role === 'admin'
+  }
   const lists = {
     approving: ['desk', 'pending', 'done', 'projects', 'requests', 'notifications', 'comments', 'flagged'],
     department: ['desk', 'pending', 'done', 'projects', 'requests', 'notifications', 'comments', 'flagged', 'reports'],
-    accounts: ['desk', 'pending', 'done', 'notifications', 'comments', 'flagged', 'payments', 'projects', 'requests', 'reports'],
+    accounts: ['desk', 'pending', 'done', 'notifications', 'comments', 'flagged', 'payments', 'disbursements', 'payment-requests', 'account-requests', 'projects', 'requests', 'reports'],
     executive: ['desk', 'pending', 'done', 'activity', 'projects', 'notifications', 'comments', 'flagged', 'requests', 'payments', 'reports'],
-    admin: ['desk', 'pending', 'done', 'activity', 'projects', 'notifications', 'comments', 'flagged', 'requests', 'payments', 'reports', 'admin'],
+    admin: ['desk', 'pending', 'done', 'activity', 'projects', 'notifications', 'comments', 'flagged', 'requests', 'payments', 'disbursements', 'payment-requests', 'account-requests', 'reports', 'admin'],
   }
   if ((lists[desk] || []).includes(section)) {
     if (section === 'requests' && id === 'new') return hasPrivilege(user, 'act_create_request')

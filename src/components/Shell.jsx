@@ -48,11 +48,14 @@ export function Shell({ hash, children }) {
             const active = navActive(path, item.href)
             const count = item.badge === 'pending' ? pending : item.badge === 'notes' ? unread : item.badge === 'comments' ? openComments : item.badge === 'flagged' ? flagged : 0
             return (
-              <a key={item.href} className={`nav-link ${active ? 'active' : ''}`} href={item.href}>
-                <Icon name={item.icon} />
-                <span>{item.label}</span>
-                {count > 0 ? <em className="nav-badge">{count}</em> : null}
-              </a>
+              <div key={item.href}>
+                {item.section ? <p className="nav-section">{item.section}</p> : null}
+                <a className={`nav-link ${active ? 'active' : ''}`} href={item.href}>
+                  <Icon name={item.icon} />
+                  <span>{item.label}</span>
+                  {count > 0 ? <em className="nav-badge">{count}</em> : null}
+                </a>
+              </div>
             )
           })}
         </nav>

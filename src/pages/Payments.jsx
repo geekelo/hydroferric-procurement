@@ -16,12 +16,12 @@ function shift(days) {
   return todayISO(date)
 }
 
-export function Payments() {
+export function Payments({ view = 'all' }) {
   const { state, createSchedule } = useStore()
   const user = currentUser(state)
-  const canSchedules = hasPrivilege(user, 'see_schedules')
-  const canDisbursements = hasPrivilege(user, 'see_disbursements')
-  const canCreate = hasPrivilege(user, 'act_create_schedule')
+  const canSchedules = hasPrivilege(user, 'see_schedules') && view !== 'disbursements'
+  const canDisbursements = hasPrivilege(user, 'see_disbursements') && view !== 'schedules'
+  const canCreate = hasPrivilege(user, 'act_create_schedule') && view !== 'disbursements'
   const [from, setFrom] = useState(shift(-45))
   const [to, setTo] = useState(shift(30))
   const [picked, setPicked] = useState({})
@@ -61,7 +61,13 @@ export function Payments() {
 
   return (
     <>
-      <PageHead kicker="03 / Payments" title="Payments" lead="Collate invoices that fall due in a window, obtain authorisation, then record the bank confirmation and receipt." />
+      <PageHead
+        kicker={view === 'all' ? '03 / Payments' : 'Account'}
+        title={view === 'disbursements' ? 'Disbursements' : 'Payments'}
+        lead={view === 'disbursements'
+          ? 'Recorded bank confirmations and the amounts already paid.'
+          : 'Collate invoices that fall due in a window, obtain authorisation, then record the bank confirmation and receipt.'}
+      />
       <Notice>{PAYMENT_CONTROL}</Notice>
       <div className="toolbar filter-grid">
         <select value={terms} onChange={(event) => { setTerms(event.target.value); if (event.target.value !== 'days') setDays('') }} aria-label="Payment terms">

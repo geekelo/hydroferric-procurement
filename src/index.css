@@ -62,6 +62,16 @@ p { margin: 0; }
 .brand-copy span { color: #a9b8c7; font-size: 0.82rem; }
 .sidebar nav { display: flex; flex-direction: column; overflow: auto; }
 .nav-label { margin: 0 10px 6px; color: #a9b8c7; font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; }
+.nav-section {
+  margin: 14px 10px 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  color: #a9b8c7;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
 .nav-link {
   display: flex; align-items: center; gap: 10px;
   color: #e8eef4; text-decoration: none;

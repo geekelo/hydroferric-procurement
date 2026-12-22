@@ -154,6 +154,8 @@ export function canSeePayments(user) {
 
 export function canSeeSection(user, section) {
   if (section === 'payments') return canSeePayments(user)
+  if (section === 'disbursements') return hasPrivilege(user, 'see_disbursements')
+  if (section === 'payment-requests' || section === 'account-requests') return hasPrivilege(user, 'see_requests')
   if (section === 'desk' || section === 'pending' || section === 'done') {
     return hasPrivilege(user, 'see_pending') || hasPrivilege(user, 'see_done')
   }
