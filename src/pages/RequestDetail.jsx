@@ -25,11 +25,12 @@ import { fileSize, formatWhen, money } from '../lib/format.js'
 import { CostFigures, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock, canFileDocuments, canFileOnProject, documentStepsFor, documentsForRequest, stageSettled } from '../domain/documents.js'
 import { canOpenRequest } from '../domain/visibility.js'
-import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSeeFlagRequests, canSetJobStatus, commentIsLeadership, displayStatus, isOpenPaymentRequest, openFlagRequests, requestActionsLocked, requestHasFlag } from '../domain/flags.js'
+import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canRequestFlag, canSeeFlagRequests, canSetJobStatus, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag } from '../domain/flags.js'
 import { Icon } from '../components/Icons.jsx'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { canDeleteRequest } from '../domain/projects.js'
+import { PaymentRequestsCard } from '../components/PaymentRequests.jsx'
 import { Chain, ConfirmDialog, DecisionForm, Empty, Field, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
 export function RequestDetail({ id }) {
@@ -133,7 +134,7 @@ export function RequestDetail({ id }) {
       {canSeeEditRequests(user) ? <EditRequestPanel request={request} state={state} store={store} /> : null}
       {openEditRequests(request).length && !canSeeEditRequests(user) ? <Notice>An Edit Request is waiting for the MD and the site admin. The current details stay in place until it is approved.</Notice> : null}
       {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
-      {!locked ? <PaymentReturnCard request={request} user={user} store={store} state={state} /> : null}
+      <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={locked} />
       <CostFigures figures={requestFigures(state, request)} colorful />
       <article className="card rq-card rq-progress">
         <Progress steps={steps} />
@@ -230,46 +231,6 @@ export function RequestDetail({ id }) {
         />
       ) : null}
     </div>
-  )
-}
-
-function PaymentReturnCard({ request, user, store, state }) {
-  const [open, setOpen] = useState(false)
-  const [reason, setReason] = useState('')
-  const canReturn = canReturnPaymentRequest(user, request) && isOpenPaymentRequest(state, request)
-  const canReopen = canReopenPaymentRequest(user, request)
-  if (!canReturn && !canReopen && !request.paymentReturned) return null
-  return (
-    <article className="card rq-card">
-      <h2 className="rq-h2">Payment request</h2>
-      {request.paymentReturned ? (
-        <Notice tone="warn">Returned{request.paymentReturnNote ? `: ${request.paymentReturnNote}` : '.'}</Notice>
-      ) : (
-        <p className="hint">Accounts can return this payment request. It then moves to the Returned tab.</p>
-      )}
-      {canReturn ? (
-        <button className="btn btn-ghost" type="button" onClick={() => setOpen(true)}>Return payment request</button>
-      ) : null}
-      {canReopen ? (
-        <button className="btn btn-primary" type="button" onClick={() => store.reopenPaymentRequest(request.id)}>Reopen payment request</button>
-      ) : null}
-      {open ? createPortal(
-        <Modal title="Return payment request" onClose={() => setOpen(false)}>
-          <Field label="Reason">
-            <textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} required minLength={3} placeholder="Why this payment request is returned" />
-          </Field>
-          <div className="btn-row">
-            <button className="btn btn-ghost" type="button" onClick={() => setOpen(false)}>Cancel</button>
-            <button className="btn btn-primary" type="button" onClick={() => {
-              if (reason.trim().length < 3) return
-              store.returnPaymentRequest(request.id, reason.trim())
-              setOpen(false)
-            }}>Return</button>
-          </div>
-        </Modal>,
-        document.body,
-      ) : null}
-    </article>
   )
 }
 

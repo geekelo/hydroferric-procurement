@@ -238,6 +238,15 @@ p { margin: 0; }
 .rq-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .rq-pair > .rq-card, .rq-pair > .cm-card { min-width: 0; height: 100%; }
 .rq-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.rq-payreq-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.rq-payreq-head .rq-h2 { flex: 1; }
+.rq-payreq-list { display: flex; flex-direction: column; gap: 12px; }
+.rq-payreq { border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: #f8fbfd; }
+.rq-payreq header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.rq-payreq header .muted { display: block; margin-top: 2px; }
+.rq-payreq-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin: 0; }
+.rq-payreq-facts dt { color: var(--muted); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.rq-payreq-facts dd { margin: 2px 0 0; }
 .rq-h2 { display: flex; align-items: center; gap: 10px; font-size: 1.3rem; color: var(--ink); flex-wrap: wrap; }
 .rq-h2 .ico { color: var(--purple); }
 .rq-h2::after { content: ''; flex: 0 0 100%; height: 3px; background: linear-gradient(90deg, #d12323 0 28px, transparent 28px); border-radius: 99px; }
@@ -1098,7 +1107,7 @@ p { margin: 0; }
   .fab { display: grid; place-items: center; position: fixed; right: 16px; bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 12; width: 56px; height: 56px; border-radius: 999px; background: var(--purple); color: white; box-shadow: 0 10px 24px rgba(22, 50, 79, 0.28); }
   .drawer.request-drawer .stats-five { grid-template-columns: 1fr 1fr; }
   .person { grid-template-columns: 1fr; }
-  .form-grid, .line-edit, .meta, .pulse div { grid-template-columns: 1fr; }
+  .form-grid, .line-edit, .meta, .pulse div, .rq-payreq-facts { grid-template-columns: 1fr; }
   .invoice-grid, .invoice-summary { grid-template-columns: 1fr; }
   .invoice-summary > div + div { border-left: 0; border-top: 1px solid var(--line); }
   .invoice-head { flex-direction: column; }

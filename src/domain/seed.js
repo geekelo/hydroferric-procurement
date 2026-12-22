@@ -44,6 +44,7 @@ export function createSeed() {
       verifications: 0,
       schedules: 0,
       payments: 0,
+      paymentRequests: 0,
     },
     users,
     projects: [{

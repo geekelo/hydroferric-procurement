@@ -1,4 +1,5 @@
 import { documentStepsFor } from './documents.js'
+import { pendingPaymentRequestCount as pendingPaymentRequestRecordCount } from './paymentRequests.js'
 import { requestAssignedTo } from './visibility.js'
 
 export const FLAG_ARCHIVE_DAYS = 30
@@ -39,7 +40,7 @@ export function returnedPaymentRequests(state) {
 }
 
 export function pendingPaymentRequestCount(state) {
-  return openPaymentRequests(state).length
+  return pendingPaymentRequestRecordCount(state)
 }
 
 export function canReturnPaymentRequest(user, request) {

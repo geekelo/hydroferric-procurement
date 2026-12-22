@@ -16,6 +16,7 @@ import { ProjectDetail, ProjectForm, Projects } from './pages/Projects.jsx'
 import { Reports } from './pages/Reports.jsx'
 import { RequestDetail } from './pages/RequestDetail.jsx'
 import { RequestForm } from './pages/RequestForm.jsx'
+import { PaymentRequests } from './pages/PaymentRequests.jsx'
 import { Requests } from './pages/Requests.jsx'
 import { SupplierDetail, SupplierForm } from './pages/Suppliers.jsx'
 import { LoadingScreen } from './components/LoadingScreen.jsx'
@@ -130,7 +131,7 @@ function Workspace() {
     if (part === 'requests' && verb === 'edit-request') return <RequestForm key={`${key}-edit-request`} id={key} mode="edit-request" />
     if (part === 'requests' && key) return <RequestDetail key={`${key}?${query.toString()}`} id={key} />
     if (part === 'requests') return <Requests key={query.get('department') || 'all'} department={query.get('department') || ''} />
-    if (part === 'payment-requests') return <Requests key={`payment-requests-${key || 'open'}`} paymentView="open" paymentTab={key === 'returned' ? 'returned' : 'open'} />
+    if (part === 'payment-requests') return <PaymentRequests key={`payment-requests-${key || 'open'}`} tab={key === 'returned' ? 'returned' : 'open'} />
     if (part === 'account-requests') return <Requests key="account-requests" paymentView="account" />
     if (part === 'orders' && key) return <OrderDetail key={key} id={key} />
     if (part === 'suppliers' && key === 'new') return <SupplierForm key="new" />
