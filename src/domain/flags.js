@@ -19,6 +19,37 @@ export const JOB_STATUSES = [
   'partly_paid_done',
 ]
 
+export const PAYMENT_REQUEST_STATUSES = ['processing', ...JOB_STATUSES]
+
+export function isOpenPaymentRequest(state, request) {
+  if (!request || request.archived || request.paymentReturned) return false
+  return PAYMENT_REQUEST_STATUSES.includes(displayStatus(state, request))
+}
+
+export function isReturnedPaymentRequest(request) {
+  return Boolean(request && !request.archived && request.paymentReturned)
+}
+
+export function openPaymentRequests(state) {
+  return (state?.requests || []).filter((request) => isOpenPaymentRequest(state, request))
+}
+
+export function returnedPaymentRequests(state) {
+  return (state?.requests || []).filter((request) => isReturnedPaymentRequest(request))
+}
+
+export function pendingPaymentRequestCount(state) {
+  return openPaymentRequests(state).length
+}
+
+export function canReturnPaymentRequest(user, request) {
+  return Boolean(user && user.active !== false && (user.role === 'finance' || user.role === 'admin') && request && !request.archived && !request.paymentReturned)
+}
+
+export function canReopenPaymentRequest(user, request) {
+  return Boolean(user && user.active !== false && (user.role === 'finance' || user.role === 'admin') && request && !request.archived && request.paymentReturned)
+}
+
 export function canFlag(user) {
   return Boolean(user && user.active !== false && (user.role === 'management' || user.role === 'admin'))
 }

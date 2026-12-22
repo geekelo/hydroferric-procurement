@@ -4,7 +4,7 @@ import { REQUEST_STATUS, URGENCIES, statusMeta } from '../domain/constants.js'
 import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
 import { canFlag, commentIsLeadership, displayStatus, documentActionsLocked, requestActionsLocked, stageActionsLocked, stageAllowsFlaggedUpload } from '../domain/flags.js'
 import { currentUser, personName, requestFigures } from '../domain/selectors.js'
-import { projectRequests } from '../domain/visibility.js'
+import { canOpenProjectRequest, projectRequests } from '../domain/visibility.js'
 import { useStore } from '../domain/store.jsx'
 import { requestTotal } from '../domain/workflow.js'
 import { fileSize, formatDate, formatWhen, money, monthKey, monthLabel } from '../lib/format.js'
@@ -43,12 +43,16 @@ export function RequestList({ project, openRequestId = '' }) {
   const allowed = canFileOnProject(user, project)
   const showTerms = ['finance', 'admin'].includes(user.role)
   const requests = projectRequests(state, user, project)
+  const [tab, setTab] = useState('mine')
+  const mine = requests.filter((request) => request.requesterId === user.id)
+  const others = requests.filter((request) => request.requesterId !== user.id)
+  const pool = tab === 'mine' ? mine : others
   const vessels = vesselsOf(requests)
   const vendors = [...new Set(requests.flatMap((request) => [...requestVendorIds(state, request)]))]
     .map((id) => state.suppliers.find((item) => item.id === id))
     .filter(Boolean)
     .sort((a, b) => a.name.localeCompare(b.name))
-  const shown = requests
+  const shown = pool
     .filter((request) => status === 'all' || request.status === status)
     .filter((request) => requestMatches(state, request, { keyword: query, from, to, vessel, vendor }))
     .filter((request) => requestTermMatches(state, request, terms, days))
@@ -57,16 +61,16 @@ export function RequestList({ project, openRequestId = '' }) {
       if (diff) return sort === 'newest' ? -diff : diff
       return sort === 'newest' ? b.number.localeCompare(a.number) : a.number.localeCompare(b.number)
     })
-  const openRequest = requests.find((request) => request.id === openId)
+  const openRequest = mine.find((request) => request.id === openId)
   return (
     <section className="req-board">
       <div>
         <h2>Requests</h2>
-        <p className="hint">
-          {allowed
-            ? 'Select a requisition to open its document flow. The HOD, procurement, accounts, the MD and the site admin can upload. Approving officers can view every stage and comment, but cannot upload.'
-            : 'Select a requisition to view every document stage. Approving officers can read and comment; only the HOD, procurement, accounts, the MD or the site admin can upload.'}
-        </p>
+        <p className="hint">{requests.length} {requests.length === 1 ? 'request' : 'requests'} on this project. You can open only the requests you created.</p>
+        <div className="cm-tabs" role="tablist" aria-label="Project requests">
+          <button className={`cm-tab ${tab === 'mine' ? 'on' : ''}`} type="button" onClick={() => setTab('mine')}>My requests ({mine.length})</button>
+          <button className={`cm-tab ${tab === 'others' ? 'on' : ''}`} type="button" onClick={() => setTab('others')}>Other requests ({others.length})</button>
+        </div>
       </div>
       <div className={`req-tools ${filters ? 'open' : ''}`}>
         <label className="req-search">
@@ -115,10 +119,15 @@ export function RequestList({ project, openRequestId = '' }) {
       {shown.length ? (
         <div className="stack">
           {shown.map((request) => (
-            <RequestRow key={request.id} request={request} onOpen={() => setOpenId(request.id)} />
+            <RequestRow
+              key={request.id}
+              request={request}
+              locked={!canOpenProjectRequest(user, request)}
+              onOpen={() => { if (canOpenProjectRequest(user, request)) setOpenId(request.id) }}
+            />
           ))}
         </div>
-      ) : <p className="hint">{requests.length ? 'No requisitions match these filters.' : 'No requisitions on this project.'}</p>}
+      ) : <p className="hint">{pool.length ? 'No requisitions match these filters.' : tab === 'mine' ? 'You have no requests on this project.' : 'No other requests on this project.'}</p>}
       {openRequest ? (
         <Drawer className="request-drawer" mobile="popup" title={`${openRequest.number} · ${openRequest.title}`} head={<RequestPopupHead request={openRequest} project={project} state={state} />} onClose={() => setOpenId('')}>
           <RequestDocuments
@@ -146,19 +155,20 @@ export function RequestList({ project, openRequestId = '' }) {
   )
 }
 
-function RequestRow({ request, onOpen }) {
+function RequestRow({ request, onOpen, locked = false }) {
   const { state } = useStore()
   const comments = commentsForRequest(state, request.id)
   const unresolved = comments.filter((comment) => !comment.resolved && !comment.hidden).length
   const shownStatus = displayStatus(state, request)
   const meta = statusMeta(REQUEST_STATUS, shownStatus)
   const dates = requestDates(state, request)
-  return (
-    <button className={`request-row status-${shownStatus}`} type="button" onClick={onOpen}>
+  const body = (
+    <>
       <span className="req-ico"><Icon name={shownStatus === 'flagged' ? 'flag' : 'file'} size={18} /></span>
       <span className="req-id">
         <strong>{shownStatus === 'flagged' ? <><Icon name="flag" size={13} /> </> : null}{request.number}</strong>
         <span>{request.title}</span>
+        {locked ? <span>{personName(state, request.requesterId)} · View only</span> : null}
       </span>
       <span className="req-meta">
         <span className="req-money"><Icon name="pay" size={15} />{money(requestTotal(request))}</span>
@@ -178,7 +188,13 @@ function RequestRow({ request, onOpen }) {
         <span><Icon name="check" size={14} /> Paid <b>{formatDate(dates.paid)}</b></span>
         {request.vessel ? <span className="req-vessel"><Icon name="box" size={14} /> {request.vessel}</span> : null}
       </span>
-      <span className="req-go" aria-hidden="true"><Icon name="chevron" size={16} /></span>
+      <span className="req-go" aria-hidden="true">{locked ? <Icon name="lock" size={16} /> : <Icon name="chevron" size={16} />}</span>
+    </>
+  )
+  if (locked) return <div className={`request-row locked status-${shownStatus}`}>{body}</div>
+  return (
+    <button className={`request-row status-${shownStatus}`} type="button" onClick={onOpen}>
+      {body}
     </button>
   )
 }

@@ -130,7 +130,7 @@ function Workspace() {
     if (part === 'requests' && verb === 'edit-request') return <RequestForm key={`${key}-edit-request`} id={key} mode="edit-request" />
     if (part === 'requests' && key) return <RequestDetail key={`${key}?${query.toString()}`} id={key} />
     if (part === 'requests') return <Requests key={query.get('department') || 'all'} department={query.get('department') || ''} />
-    if (part === 'payment-requests') return <Requests key="payment-requests" paymentView="open" />
+    if (part === 'payment-requests') return <Requests key={`payment-requests-${key || 'open'}`} paymentView="open" paymentTab={key === 'returned' ? 'returned' : 'open'} />
     if (part === 'account-requests') return <Requests key="account-requests" paymentView="account" />
     if (part === 'orders' && key) return <OrderDetail key={key} id={key} />
     if (part === 'suppliers' && key === 'new') return <SupplierForm key="new" />

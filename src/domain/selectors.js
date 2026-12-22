@@ -394,7 +394,11 @@ export function searchRecords(state, query) {
   const push = (href, label, hint) => {
     if (`${label} ${hint}`.toLowerCase().includes(needle)) hits.push({ href, label, hint })
   }
-  state.requests.forEach((request) => push(`#/requests/${request.id}`, request.number, request.title))
+  const user = currentUser(state)
+  state.requests.forEach((request) => {
+    if (request.listedOnly || (user && !canOpenRequest(state, user, request))) return
+    push(`#/requests/${request.id}`, request.number, request.title)
+  })
   state.orders.forEach((order) => push(`#/orders/${order.id}`, order.number, supplierById(state, order.supplierId)?.name || 'Purchase order'))
   state.invoices.forEach((invoice) => push(`#/invoices/${invoice.id}`, invoice.reference, supplierById(state, invoice.supplierId)?.name || 'Invoice'))
   state.suppliers.forEach((supplier) => push(`#/suppliers/${supplier.id}`, supplier.name, supplier.category))

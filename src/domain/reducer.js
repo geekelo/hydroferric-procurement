@@ -4,7 +4,7 @@ import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privi
 import { canDelegateStage, canManageRequest, requestCanRevise } from './desk.js'
 import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js'
 import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
-import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canRequestFlag, canSetJobStatus, requestActionsLocked, requestHasFlag, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
+import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetJobStatus, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
 import { createSeed } from './seed.js'
 import { canCreateProject, canDeleteProject, canDeleteRequest, canEditProject, ensureUncategorizedProject, isUncategorizedProject, uncategorizedProject } from './projects.js'
 import { PAYMENT_TERMS } from './filters.js'
@@ -2489,6 +2489,51 @@ function archiveFlaggedRequest(state, { requestId, note }) {
   )
 }
 
+function returnPaymentRequest(state, { requestId, note }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canReturnPaymentRequest(user, request)) return deny(state, 'Accounts returns a payment request.')
+  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before returning the payment request.')
+  if (!isOpenPaymentRequest(state, request)) return deny(state, 'Only an open payment request can be returned.')
+  const reason = String(note || '').trim()
+  if (reason.length < 3) return deny(state, 'Say why the payment request is returned.')
+  const nextRequest = addHistory({
+    ...request,
+    paymentReturned: true,
+    paymentReturnedAt: nowIso(),
+    paymentReturnedBy: user.id,
+    paymentReturnNote: reason,
+  }, user.id, 'Payment request returned', reason)
+  let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
+  nextState = notify(nextState, [request.requesterId], {
+    title: `${request.number} payment request returned`,
+    body: reason,
+    href: `#/requests/${request.id}`,
+  })
+  return flash(audit(nextState, 'Payment request returned', 'request', request.id, `${request.number}: ${reason}`), 'good', `${request.number} moved to Returned.`)
+}
+
+function reopenPaymentRequest(state, { requestId, note }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canReopenPaymentRequest(user, request)) return deny(state, 'Accounts reopens a returned payment request.')
+  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before reopening the payment request.')
+  const nextRequest = addHistory({
+    ...request,
+    paymentReturned: false,
+    paymentReturnedAt: '',
+    paymentReturnedBy: '',
+    paymentReturnNote: '',
+  }, user.id, 'Payment request reopened', String(note || '').trim())
+  return flash(
+    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Payment request reopened', 'request', request.id, request.number),
+    'good',
+    `${request.number} is open again.`,
+  )
+}
+
 function setOperationalStatus(state, { requestId, status, note }) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === requestId)
@@ -2516,6 +2561,7 @@ function setOperationalStatus(state, { requestId, status, note }) {
     operationalStatus: nextStatus,
     operationalStatusAt: nowIso(),
     operationalStatusBy: user.id,
+    paymentReturned: nextStatus === 'paid_completed' ? false : request.paymentReturned,
   }, user.id, `Status changed to ${labels[nextStatus]}`, String(note || '').trim())
   return flash(
     audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Request status changed', 'request', request.id, `${request.number}: ${labels[nextStatus]}`),
@@ -2696,6 +2742,10 @@ export function reducer(state, action) {
       return archiveFlaggedRequest(state, action)
     case 'set-operational-status':
       return setOperationalStatus(state, action)
+    case 'return-payment-request':
+      return returnPaymentRequest(state, action)
+    case 'reopen-payment-request':
+      return reopenPaymentRequest(state, action)
     case 'save-user':
       return saveUser(state, action.user)
     case 'save-policy':

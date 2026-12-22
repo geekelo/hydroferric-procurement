@@ -154,6 +154,8 @@ function LocalStoreProvider({ children }) {
       ignoreEditRequest: (requestId, editRequestId) => dispatch({ type: 'ignore-edit-request', requestId, editRequestId }),
       archiveFlaggedRequest: (requestId, note = '') => dispatch({ type: 'archive-flagged-request', requestId, note }),
       setOperationalStatus: (requestId, status, note = '') => dispatch({ type: 'set-operational-status', requestId, status, note }),
+      returnPaymentRequest: (requestId, note) => dispatch({ type: 'return-payment-request', requestId, note }),
+      reopenPaymentRequest: (requestId, note = '') => dispatch({ type: 'reopen-payment-request', requestId, note }),
       saveUser: (user) => dispatch({ type: 'save-user', user }),
       savePolicy: (policy) => dispatch({ type: 'save-policy', policy }),
       restore: (data) => dispatch({ type: 'restore', data }),
@@ -349,6 +351,8 @@ function ApiStoreProvider({ children }) {
       ignoreEditRequest: (requestId, editRequestId) => { void run({ type: 'ignore-edit-request', requestId, editRequestId }) },
       archiveFlaggedRequest: (requestId, note = '') => { void run({ type: 'archive-flagged-request', requestId, note }) },
       setOperationalStatus: (requestId, status, note = '') => { void run({ type: 'set-operational-status', requestId, status, note }) },
+      returnPaymentRequest: (requestId, note) => { void run({ type: 'return-payment-request', requestId, note }) },
+      reopenPaymentRequest: (requestId, note = '') => { void run({ type: 'reopen-payment-request', requestId, note }) },
       saveUser: (user) => { void run({ type: 'save-user', user }) },
       savePolicy: (policy) => { void run({ type: 'save-policy', policy }) },
       restore: async (data) => {

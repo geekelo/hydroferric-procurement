@@ -26,8 +26,11 @@ export function canOpenRequest(state, user, request) {
   if (!user || !request) return false
   if (seesAllRecords(user)) return true
   if (request.requesterId === user.id) return true
-  if (ownsProject(state, user, request.projectId)) return true
   return requestAssignedTo(request, user.id)
+}
+
+export function canOpenProjectRequest(user, request) {
+  return Boolean(user && request && request.requesterId === user.id)
 }
 
 export function openableRequests(state, user) {
@@ -35,17 +38,14 @@ export function openableRequests(state, user) {
   return (state.requests || []).filter((request) => canOpenRequest(state, user, request))
 }
 
-// Requests page: people see the requests they created, unless they see every record.
+// Requests page: every user sees only the requests they created.
 export function visibleRequests(state, user) {
   if (!user) return []
-  if (seesAllRecords(user)) return state.requests || []
   return (state.requests || []).filter((request) => request.requesterId === user.id)
 }
 
 export function canSeeProject(state, user, project) {
   if (!user || !project) return false
-  if (seesAllRecords(user)) return true
-  if (isUncategorizedProject(project)) return true
   if (project.ownerId === user.id) return true
   return (state.requests || []).some((request) => request.projectId === project.id && request.requesterId === user.id)
 }
@@ -71,9 +71,28 @@ export function requestableProjects(state, user) {
 
 export function projectRequests(state, user, project) {
   if (!user || !project) return []
-  const rows = (state.requests || []).filter((request) => request.projectId === project.id)
-  if (seesAllRecords(user) || project.ownerId === user.id) return rows
-  return rows.filter((request) => request.requesterId === user.id)
+  return (state.requests || []).filter((request) => request.projectId === project.id)
+}
+
+function listedRequest(request) {
+  return {
+    id: request.id,
+    number: request.number,
+    title: request.title,
+    projectId: request.projectId,
+    requesterId: request.requesterId,
+    department: request.department,
+    status: request.status,
+    operationalStatus: request.operationalStatus,
+    urgency: request.urgency,
+    vessel: request.vessel,
+    createdAt: request.createdAt,
+    updatedAt: request.updatedAt,
+    archived: request.archived,
+    flagged: request.flagged,
+    items: request.items || [],
+    listedOnly: true,
+  }
 }
 
 function stripPrivateRequests(request, user) {
@@ -98,12 +117,18 @@ export function scopeWorkspace(state, user) {
       requests: (state.requests || []).map((request) => stripPrivateRequests(request, user)),
     }
   }
-  const requests = openableRequests(state, user)
-  const requestIds = new Set(requests.map((request) => request.id))
+  const openable = openableRequests(state, user)
+  const requestIds = new Set(openable.map((request) => request.id))
   const projectIds = new Set([
     ...requestableProjects(state, user).map((project) => project.id),
-    ...requests.map((request) => request.projectId),
+    ...visibleProjects(state, user).map((project) => project.id),
+    ...openable.map((request) => request.projectId),
   ])
+  const visibleIds = new Set(visibleProjects(state, user).map((project) => project.id))
+  const listed = (state.requests || [])
+    .filter((request) => visibleIds.has(request.projectId) && !requestIds.has(request.id))
+    .map((request) => listedRequest(request))
+  const requests = [...openable, ...listed]
   const projects = (state.projects || [])
     .filter((project) => projectIds.has(project.id))
     .map((project) => ({

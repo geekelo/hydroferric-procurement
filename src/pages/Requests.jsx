@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { DEPARTMENTS, REQUEST_STATUS, URGENCIES } from '../domain/constants.js'
 import { hasPrivilege } from '../domain/privileges.js'
-import { displayStatus, JOB_STATUSES, OPERATIONAL_STATUSES } from '../domain/flags.js'
+import { displayStatus, isOpenPaymentRequest, isReturnedPaymentRequest, OPERATIONAL_STATUSES, openPaymentRequests, PAYMENT_REQUEST_STATUSES, returnedPaymentRequests } from '../domain/flags.js'
 import { currentUser, projectById, visibleRequests } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { requestDates, requestMatches, vesselsOf } from '../domain/filters.js'
@@ -10,10 +10,9 @@ import { formatDate, money } from '../lib/format.js'
 import { Icon } from '../components/Icons.jsx'
 import { Badge, Empty, PageHead, StatusBadge } from '../components/ui.jsx'
 
-const PAYMENT_REQUEST_STATUSES = ['processing', ...JOB_STATUSES]
 const ACCOUNT_REQUEST_STATUSES = OPERATIONAL_STATUSES
 
-export function Requests({ department: initialDepartment = '', paymentView = '' }) {
+export function Requests({ department: initialDepartment = '', paymentView = '', paymentTab = 'open' }) {
   const { state } = useStore()
   const user = currentUser(state)
   const [query, setQuery] = useState('')
@@ -26,22 +25,28 @@ export function Requests({ department: initialDepartment = '', paymentView = '' 
   const wide = user.role === 'management' || user.role === 'admin' || user.role === 'finance'
   const canCreate = hasPrivilege(user, 'act_create_request') && !paymentView
   const paymentStatuses = paymentView === 'open' ? PAYMENT_REQUEST_STATUSES : paymentView === 'account' ? ACCOUNT_REQUEST_STATUSES : null
-  const visible = useMemo(() => visibleRequests(state, user), [state, user])
+  const visible = useMemo(() => (paymentView ? (state.requests || []) : visibleRequests(state, user)), [state, user, paymentView])
   const vessels = useMemo(() => vesselsOf(visible), [visible])
+  const openCount = paymentView === 'open' ? openPaymentRequests(state).length : 0
+  const returnedCount = paymentView === 'open' ? returnedPaymentRequests(state).length : 0
+  const returnedTab = paymentView === 'open' && paymentTab === 'returned'
   const rows = useMemo(() => visible
-    .filter((request) => !paymentStatuses || paymentStatuses.includes(displayStatus(state, request)))
+    .filter((request) => {
+      if (paymentView === 'open') return returnedTab ? isReturnedPaymentRequest(request) : isOpenPaymentRequest(state, request)
+      return !paymentStatuses || paymentStatuses.includes(displayStatus(state, request))
+    })
     .filter((request) => !status || displayStatus(state, request) === status)
     .filter((request) => !department || request.department === department)
     .filter((request) => requestMatches(state, request, { keyword: query, from, to, vessel, vendor }))
-    .sort((a, b) => b.number.localeCompare(a.number)), [state, visible, paymentStatuses, query, status, department, vendor, vessel, from, to])
+    .sort((a, b) => b.number.localeCompare(a.number)), [state, visible, paymentView, paymentStatuses, returnedTab, query, status, department, vendor, vessel, from, to])
 
   const lead = paymentView === 'open'
-    ? 'Requests waiting on accounts. These are processing, unpaid, or partly paid.'
+    ? (returnedTab
+      ? 'Payment requests accounts sent back. Open a row to follow that requisition.'
+      : 'Requests waiting on accounts. These are processing, unpaid, or partly paid.')
     : paymentView === 'account'
       ? 'Requests with payment statuses, from processing through partly paid and paid and completed.'
-      : wide
-        ? 'Every department. Open a row to follow that requisition.'
-        : 'Requests you created. Open a row to follow that requisition.'
+      : 'Requests you created. Open a row to follow that requisition.'
   const title = paymentView === 'open' ? 'Payment requests' : 'Requests'
   const statusOptions = paymentStatuses
     ? paymentStatuses.map((id) => [id, REQUEST_STATUS[id]]).filter(([, meta]) => meta)
@@ -49,9 +54,15 @@ export function Requests({ department: initialDepartment = '', paymentView = '' 
 
   return (
     <>
-      <PageHead kicker={paymentView ? 'Account' : wide ? 'All departments' : user.department} title={title} lead={lead}>
+      <PageHead kicker={paymentView ? 'Account' : user.department} title={title} lead={lead}>
         {canCreate ? <a className="btn btn-primary" href="#/requests/new">New request</a> : null}
       </PageHead>
+      {paymentView === 'open' ? (
+        <div className="cm-tabs desk-tabs" role="tablist" aria-label="Payment requests">
+          <a className={`cm-tab ${returnedTab ? '' : 'on'}`} href="#/payment-requests" role="tab" aria-selected={!returnedTab}>Open ({openCount})</a>
+          <a className={`cm-tab ${returnedTab ? 'on' : ''}`} href="#/payment-requests/returned" role="tab" aria-selected={returnedTab}>Returned ({returnedCount})</a>
+        </div>
+      ) : null}
       <div className="toolbar filter-grid">
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Keyword: number, title, vessel or vendor" aria-label="Keyword" />
         <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Status">
@@ -109,7 +120,7 @@ export function Requests({ department: initialDepartment = '', paymentView = '' 
                     </td>
                     <td data-label="Project">{projectById(state, request.projectId)?.code}</td>
                     <td data-label="Urgency"><Badge tone={request.urgency === 'critical' || request.urgency === 'high' ? 'warn' : 'neutral'}>{URGENCIES.find((item) => item.id === request.urgency)?.label}</Badge></td>
-                    <td data-label="Status"><StatusBadge map={REQUEST_STATUS} status={displayStatus(state, request)} /></td>
+                    <td data-label="Status">{request.paymentReturned ? <Badge tone="warn">Returned</Badge> : <StatusBadge map={REQUEST_STATUS} status={displayStatus(state, request)} />}</td>
                     <td data-label="Start">{formatDate(dates.start)}</td>
                     <td data-label="End">{formatDate(dates.end)}</td>
                     <td data-label="Closed (paid)">{formatDate(dates.paid)}</td>

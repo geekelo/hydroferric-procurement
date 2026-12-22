@@ -112,11 +112,11 @@ export function accountNavFor(user) {
   if (!isAccountsDepartment(user)) return []
   const items = []
   if (hasPrivilege(user, 'see_requests')) {
-    items.push({ section: 'Account', href: '#/payment-requests', label: 'Payment requests', icon: 'invoice' })
+    items.push({ section: 'Account', href: '#/payment-requests', label: 'Payment requests', icon: 'invoice', badge: 'paymentRequests' })
     items.push({ href: '#/account-requests', label: 'Requests', icon: 'file' })
   }
   if (canSeePayments(user) && hasPrivilege(user, 'see_schedules')) {
-    items.push({ href: '#/payments', label: 'Payments', icon: 'pay' })
+    items.push({ href: '#/payments', label: 'Scheduled payments', icon: 'pay' })
   }
   if (hasPrivilege(user, 'see_disbursements')) {
     items.push({ href: '#/disbursements', label: 'Disbursements', icon: 'pay' })

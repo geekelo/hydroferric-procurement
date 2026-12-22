@@ -30,6 +30,7 @@ export function Projects() {
               <div>
                 <strong>{project.code} · {project.name}</strong>
                 <span>{personName(state, project.ownerId)} · {project.site || 'No site'} · {project.paymentHold ? 'Payment hold on' : 'No payment hold'}</span>
+                <span>{projectRequestCount(state, project.id)} {projectRequestCount(state, project.id) === 1 ? 'request' : 'requests'}</span>
               </div>
               <div className="bar" aria-hidden="true"><b style={{ width: `${committed}%` }} /><i style={{ width: `${actual}%` }} /></div>
             </a>
@@ -113,7 +114,7 @@ export function ProjectDetail({ id, verificationId, requestId = '' }) {
     : `Delete ${project.name}? This project has no requests.`
   return (
     <>
-      <PageHead kicker={project.department} title={project.name} lead={project.description}>
+      <PageHead kicker={project.department} title={project.name} lead={`${project.description ? `${project.description} · ` : ''}${requestCount} ${requestCount === 1 ? 'request' : 'requests'}`}>
         {canEditProject(user, project) && !isUncategorizedProject(project) ? <a className="btn btn-ghost" href={`#/projects/${project.id}/edit`}>Edit</a> : null}
         {canDelete ? <button className="btn btn-danger" type="button" onClick={() => setConfirm(true)}>Delete project</button> : null}
       </PageHead>

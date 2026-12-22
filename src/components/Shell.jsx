@@ -3,7 +3,7 @@ import logo from '../assets/logo.png'
 import { ROLE_TONE, roleLabel } from '../domain/constants.js'
 import { homeHash, navFor } from '../domain/desk.js'
 import { menuComments } from '../domain/documents.js'
-import { flaggedNavCount } from '../domain/flags.js'
+import { flaggedNavCount, pendingPaymentRequestCount } from '../domain/flags.js'
 import { currentUser, pendingItems } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { Icon } from './Icons.jsx'
@@ -24,6 +24,7 @@ export function Shell({ hash, children }) {
   const unread = state.notifications.filter((item) => item.userId === user?.id && !item.read).length
   const openComments = user ? menuComments(state, user).filter((comment) => !comment.resolved).length : 0
   const flagged = user ? flaggedNavCount(state, user) : 0
+  const paymentRequests = user ? pendingPaymentRequestCount(state) : 0
   const path = hash.split('?')[0]
   const home = homeHash(user)
   useEffect(() => {
@@ -46,7 +47,7 @@ export function Shell({ hash, children }) {
         <nav>
           {navFor(user).map((item) => {
             const active = navActive(path, item.href)
-            const count = item.badge === 'pending' ? pending : item.badge === 'notes' ? unread : item.badge === 'comments' ? openComments : item.badge === 'flagged' ? flagged : 0
+            const count = item.badge === 'pending' ? pending : item.badge === 'notes' ? unread : item.badge === 'comments' ? openComments : item.badge === 'flagged' ? flagged : item.badge === 'paymentRequests' ? paymentRequests : 0
             return (
               <div key={item.href}>
                 {item.section ? <p className="nav-section">{item.section}</p> : null}

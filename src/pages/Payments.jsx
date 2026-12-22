@@ -63,10 +63,12 @@ export function Payments({ view = 'all' }) {
     <>
       <PageHead
         kicker={view === 'all' ? '03 / Payments' : 'Account'}
-        title={view === 'disbursements' ? 'Disbursements' : 'Payments'}
+        title={view === 'disbursements' ? 'Disbursements' : view === 'schedules' ? 'Scheduled payments' : 'Payments'}
         lead={view === 'disbursements'
           ? 'Recorded bank confirmations and the amounts already paid.'
-          : 'Collate invoices that fall due in a window, obtain authorisation, then record the bank confirmation and receipt.'}
+          : view === 'schedules'
+            ? 'Collate invoices that fall due in a window, then obtain authorisation for the scheduled payment.'
+            : 'Collate invoices that fall due in a window, obtain authorisation, then record the bank confirmation and receipt.'}
       />
       <Notice>{PAYMENT_CONTROL}</Notice>
       <div className="toolbar filter-grid">
