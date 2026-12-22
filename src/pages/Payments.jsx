@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PAYMENT_CONTROL, PAYMENT_STATUS, SCHEDULE_STATUS } from '../domain/constants.js'
+import { isAccountsDepartment } from '../domain/desk.js'
 import { hasPrivilege } from '../domain/privileges.js'
 import { accountSummary, currentUser, personName, supplierById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
@@ -19,7 +20,7 @@ function shift(days) {
 export function Payments({ view = 'all' }) {
   const { state, createSchedule } = useStore()
   const user = currentUser(state)
-  const canSchedules = hasPrivilege(user, 'see_schedules') && view !== 'disbursements'
+  const canSchedules = (hasPrivilege(user, 'see_schedules') || isAccountsDepartment(user)) && view !== 'disbursements'
   const canDisbursements = hasPrivilege(user, 'see_disbursements') && view !== 'schedules'
   const canCreate = hasPrivilege(user, 'act_create_schedule') && view !== 'disbursements'
   const [from, setFrom] = useState(shift(-45))
@@ -150,7 +151,7 @@ export function PaymentRecord({ id }) {
   const user = currentUser(state)
   const schedule = state.schedules.find((item) => item.id === id)
   if (schedule) {
-    if (!hasPrivilege(user, 'see_schedules')) return <Empty title="Schedules are not on your desk" />
+    if (!hasPrivilege(user, 'see_schedules') && !isAccountsDepartment(user)) return <Empty title="Schedules are not on your desk" />
     return <ScheduleDetail schedule={schedule} />
   }
   const payment = state.payments.find((item) => item.id === id)
