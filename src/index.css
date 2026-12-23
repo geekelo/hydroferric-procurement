@@ -1000,6 +1000,16 @@ p { margin: 0; }
 .login-panel { padding: 42px 36px; background: var(--paper); }
 .login-form { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; max-width: 420px; }
 .login-form .btn { width: 100%; margin-top: 6px; }
+.password-field { position: relative; }
+.password-field input { padding-right: 44px; }
+.password-toggle {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 40px; height: 40px; border: 0; background: transparent; color: var(--muted);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; border-radius: 8px; padding: 0;
+}
+.password-toggle:hover { color: var(--purple-deep); }
+.password-toggle:focus-visible { outline: 2px solid var(--purple); outline-offset: 1px; }
 .login-error { color: var(--bad); }
 .person-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .login-group { margin-top: 18px; }

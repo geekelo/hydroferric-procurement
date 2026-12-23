@@ -2,12 +2,14 @@ import { useState } from 'react'
 import logo from '../assets/logo.png'
 import { homeHash } from '../domain/desk.js'
 import { useStore } from '../domain/store.jsx'
+import { Icon } from '../components/Icons.jsx'
 import { Field } from '../components/ui.jsx'
 
 export function Login() {
   const { state, login, ready, busy, mode } = useStore()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
 
   async function onSubmit(event) {
     event.preventDefault()
@@ -44,15 +46,30 @@ export function Login() {
             />
           </Field>
           <Field label="Password">
-            <input
-              type="password"
-              name="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              disabled={!ready || busy}
-            />
+            <div className="password-field">
+              <input
+                id="login-password"
+                type={showPassword ? 'text' : 'password'}
+                name="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                disabled={!ready || busy}
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((value) => !value)}
+                onMouseDown={(event) => event.preventDefault()}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                aria-controls="login-password"
+                disabled={!ready || busy}
+              >
+                <Icon name={showPassword ? 'eyeoff' : 'eye'} size={18} />
+              </button>
+            </div>
           </Field>
           <button className="btn btn-primary" type="submit" disabled={!ready || busy}>
             {busy ? 'Signing in…' : 'Sign in'}
