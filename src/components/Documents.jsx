@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { REQUEST_STATUS, URGENCIES, statusMeta } from '../domain/constants.js'
+import { REQUEST_STATUS, URGENCIES } from '../domain/constants.js'
 import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, listedPriorApproverIds, looksLikeQuotation, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
 import { canFlag, commentIsLeadership, displayStatus, documentActionsLocked, requestActionsLocked, requestIsClosed, stageActionsLocked, stageAllowsFlaggedUpload } from '../domain/flags.js'
 import { currentUser, personName, requestFigures } from '../domain/selectors.js'
@@ -161,7 +161,6 @@ function RequestRow({ request, onOpen, locked = false }) {
   const comments = commentsForRequest(state, request.id)
   const unresolved = comments.filter((comment) => !comment.resolved && !comment.hidden).length
   const shownStatus = displayStatus(state, request)
-  const meta = statusMeta(REQUEST_STATUS, shownStatus)
   const dates = requestDates(state, request)
   const body = (
     <>
@@ -179,9 +178,9 @@ function RequestRow({ request, onOpen, locked = false }) {
           {unresolved ? <b>{unresolved} new</b> : null}
         </span>
       </span>
-      <span className={`badge tone-${meta.tone} req-status`}>
-        {STATUS_ICON[request.status] ? <Icon name={STATUS_ICON[request.status]} size={13} /> : null}
-        {meta.label}
+      <span className="req-status">
+        {STATUS_ICON[shownStatus] ? <Icon name={STATUS_ICON[shownStatus]} size={13} /> : null}
+        <StatusBadge map={REQUEST_STATUS} status={shownStatus} />
       </span>
       <span className="req-dates">
         <span><Icon name="calendar" size={14} /> Start <b>{formatDate(dates.start)}</b></span>

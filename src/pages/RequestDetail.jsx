@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { QUOTE_STATUS, REQUEST_STATUS, URGENCIES, roleLabel, statusMeta } from '../domain/constants.js'
+import { QUOTE_STATUS, REQUEST_STATUS, URGENCIES, requestStatusParts, roleLabel, statusMeta } from '../domain/constants.js'
 import {
   currentUser,
   invoicesForRequest,
@@ -125,11 +125,7 @@ export function RequestDetail({ id }) {
         </div>
         <div className="rq-mark">
           <small>Request status</small>
-          <span className={`rq-status tone-${statusMeta(REQUEST_STATUS, shownStatus).tone}`}>
-            {shownStatus === 'flagged' ? <Icon name="flag" size={16} /> : <i className="rq-status-dot" aria-hidden="true" />}
-            {['approved', 'closed', 'po_issued', 'paid_completed', 'completed'].includes(shownStatus) ? <Icon name="check" size={16} /> : null}
-            {statusMeta(REQUEST_STATUS, shownStatus).label}
-          </span>
+          <RequestStatusMark status={shownStatus} />
           {closed ? <small>Edit status is Closed</small> : null}
         </div>
       </header>
@@ -268,17 +264,33 @@ export function RequestDetail({ id }) {
   )
 }
 
+function RequestStatusMark({ status }) {
+  const parts = requestStatusParts(status)
+  const meta = statusMeta(REQUEST_STATUS, status)
+  if (parts) {
+    return (
+      <span className="status-pair rq-status-pair" title={meta.label}>
+        {parts.map((part) => (
+          <span key={part.label} className={`rq-status tone-${part.tone}`}>
+            <i className="rq-status-dot" aria-hidden="true" />
+            {part.label}
+          </span>
+        ))}
+      </span>
+    )
+  }
+  return (
+    <span className={`rq-status tone-${meta.tone}`}>
+      {status === 'flagged' ? <Icon name="flag" size={16} /> : <i className="rq-status-dot" aria-hidden="true" />}
+      {['approved', 'closed', 'po_issued', 'completed'].includes(status) ? <Icon name="check" size={16} /> : null}
+      {meta.label}
+    </span>
+  )
+}
+
 function JobStatusCard({ request, user, store }) {
   const canJob = canSetJobStatus(user, request) && request.operationalStatus && request.operationalStatus !== 'paid_completed'
   if (!canJob) return null
-  const labels = {
-    unpaid_in_progress: 'Unpaid in progress',
-    partly_paid_in_progress: 'Partly paid in progress',
-    paid_in_progress: 'Paid in progress',
-    unpaid_done: 'Unpaid done',
-    partly_paid_done: 'Partly paid done',
-    paid_done: 'Paid done',
-  }
   return (
     <article className="card rq-card">
       <h2 className="rq-h2">Job Status</h2>
@@ -286,7 +298,7 @@ function JobStatusCard({ request, user, store }) {
       <div className="btn-row">
         {JOB_STATUSES.map((status) => (
           <button key={status} className={`btn btn-small ${request.operationalStatus === status ? 'btn-primary' : 'btn-ghost'}`} type="button" onClick={() => store.setOperationalStatus(request.id, status)}>
-            {labels[status]}
+            {REQUEST_STATUS[status].label}
           </button>
         ))}
       </div>

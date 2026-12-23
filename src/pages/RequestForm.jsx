@@ -9,7 +9,7 @@ import { uncategorizedProject } from '../domain/projects.js'
 import { useStore } from '../domain/store.jsx'
 import { requestTotal } from '../domain/workflow.js'
 import { money } from '../lib/format.js'
-import { Empty, Field, FilesField, Notice, PageHead } from '../components/ui.jsx'
+import { Empty, Field, Notice, PageHead } from '../components/ui.jsx'
 
 const emptyLine = (id) => ({ id, description: '', qty: 1, unit: 'pcs', unitCost: '' })
 
@@ -28,7 +28,6 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
   const [vessel, setVessel] = useState(existing?.vessel || '')
   const [justification, setJustification] = useState(existing?.justification || '')
   const [items, setItems] = useState(existing?.items?.map((item) => ({ ...item, unitCost: item.unitCost })) || [emptyLine('line-1')])
-  const [attachments, setAttachments] = useState(existing?.attachments || [])
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
 
@@ -63,7 +62,7 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
       vessel,
       justification,
       items: items.map((item) => ({ ...item, qty: Number(item.qty), unitCost: Number(item.unitCost) })),
-      attachments,
+      attachments: existing?.attachments || [],
     }
   }
 
@@ -152,7 +151,6 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
           </div>
         ))}
         <button className="btn btn-ghost btn-small" type="button" onClick={() => setItems((current) => [...current, emptyLine(`line-${current.length + 1}-${Date.now()}`)])}>Add line</button>
-        <FilesField label="Attachments" files={attachments} onChange={setAttachments} />
         {error ? <Notice tone="bad">{error}</Notice> : null}
         <div className="btn-row">
           <button className="btn btn-primary" type="submit">{editingRequest ? 'Send Edit Request' : 'Save'}</button>

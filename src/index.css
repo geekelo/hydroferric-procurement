@@ -121,11 +121,12 @@ p { margin: 0; }
 .kicker { margin: 0 0 6px; color: var(--teal-deep); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
 .page .kicker::after { content: ''; display: block; width: 28px; height: 3px; margin-top: 5px; border-radius: 99px; background: #d12323; }
 .kicker.light { color: #c5d7e8; }
-.page-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; }
-.page-head > div { flex: 1; min-width: 0; }
+.page-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.page-head > div:first-child { flex: 1; min-width: 0; }
 .lead { color: var(--muted); max-width: 68ch; margin-top: 6px; }
-.page-head .lead.wide { max-width: none; width: 100%; }
+.page-head .lead, .page-head .lead.wide { max-width: none; width: 100%; }
 .head-actions, .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.page-head .head-actions { flex: none; margin-left: auto; justify-content: flex-end; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
 .card-pad { padding: 18px; }
 .card-head, .budget-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
@@ -665,7 +666,12 @@ p { margin: 0; }
 .table td { padding: 12px 10px; border-top: 1px solid var(--line); vertical-align: top; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .link { font-weight: 700; text-decoration: none; }
-.badge { display: inline-flex; align-items: center; border-radius: 99px; padding: 2px 8px; font-size: 0.78rem; font-weight: 700; margin-right: 4px; }
+.badge { display: inline-flex; align-items: center; border-radius: 99px; padding: 3px 10px; font-size: 0.8rem; font-weight: 700; margin-right: 4px; white-space: nowrap; line-height: 1.3; }
+.status-pair { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.status-pair .badge { margin-right: 0; }
+.table td[data-label="Status"] { white-space: nowrap; min-width: 11.5rem; }
+.rq-status-pair { justify-content: flex-end; }
+.rq-status-pair .rq-status { padding: 6px 12px; }
 .tone-neutral { background: #e8edf1; color: #4a5560; }
 .tone-info { background: var(--info-bg); color: var(--info); }
 .tone-warn { background: var(--warn-bg); color: var(--warn); }
@@ -1084,6 +1090,7 @@ p { margin: 0; }
   .rq-grid, .rq-pair { grid-template-columns: minmax(0, 1fr); }
   .rq-head { flex-direction: column; }
   .rq-head .rq-mark { align-items: flex-start; }
+  .rq-status-pair { justify-content: flex-start; }
   .rq-drawer-bar { flex-wrap: wrap; }
   .rq-drawer-actions { width: 100%; justify-content: flex-start; }
   .request-drawer .drawer-bar.has-request-bar { flex-wrap: wrap; }
@@ -1137,7 +1144,7 @@ p { margin: 0; }
   .req-dates { grid-column: 2 / -1; grid-row: 3; gap: 2px 12px; }
   .req-dates .req-vessel { margin-left: 0; flex-basis: 100%; }
   .req-id { grid-column: 2; grid-row: 1; }
-  .req-status { grid-column: 3; grid-row: 1; justify-self: end; }
+  .req-status { grid-column: 3; grid-row: 1; justify-self: end; white-space: normal; flex-wrap: wrap; justify-content: flex-end; max-width: 48vw; }
   .req-meta { display: flex; grid-column: 2; grid-row: 2; gap: 10px; align-items: center; flex-wrap: wrap; }
   .req-go { display: grid; grid-column: 3; grid-row: 2; justify-self: end; color: var(--muted); transform: rotate(-90deg); }
   .fab { display: grid; place-items: center; position: fixed; right: 16px; bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 12; width: 56px; height: 56px; border-radius: 999px; background: var(--purple); color: white; box-shadow: 0 10px 24px rgba(22, 50, 79, 0.28); }
@@ -1167,6 +1174,8 @@ p { margin: 0; }
   .table, .table tbody, .table tr, .table td { display: block; width: auto; }
   .table tr { padding: 14px 16px; border-top: 1px solid var(--line); }
   .table td { border: 0; padding: 3px 0; text-align: right; overflow: hidden; }
+  .table td[data-label="Status"] { overflow: visible; white-space: normal; min-width: 0; }
+  .table td[data-label="Status"] .status-pair { justify-content: flex-end; }
   .table td.num { text-align: right; white-space: normal; }
   .table td::before {
     content: attr(data-label);

@@ -2122,10 +2122,10 @@ function jobLooksDone(status) {
 
 function paymentProgressLabel(status) {
   return {
-    partly_paid_in_progress: 'Partly paid in progress',
-    partly_paid_done: 'Partly paid done',
-    paid_in_progress: 'Paid in progress',
-    paid_done: 'Paid done',
+    partly_paid_in_progress: 'Partly Paid in Progress',
+    partly_paid_done: 'Partly Paid Done',
+    paid_in_progress: 'Paid in Progress',
+    paid_done: 'Paid Done',
   }[status] || status
 }
 
@@ -3522,13 +3522,13 @@ function setOperationalStatus(state, { requestId, status, note }) {
   if (!request.operationalStatus) return deny(state, 'Review activity has to start before this status can be set.')
   if (request.operationalStatus === 'paid_completed' || requestIsClosed(request)) return deny(state, 'A closed request cannot change status.')
   const labels = {
-    unpaid_in_progress: 'Unpaid in progress',
-    partly_paid_in_progress: 'Partly paid in progress',
-    paid_in_progress: 'Paid in progress',
-    unpaid_done: 'Unpaid done',
-    partly_paid_done: 'Partly paid done',
-    paid_done: 'Paid done',
-    paid_completed: 'Paid and completed',
+    unpaid_in_progress: 'Unpaid in Progress',
+    partly_paid_in_progress: 'Partly Paid in Progress',
+    paid_in_progress: 'Paid in Progress',
+    unpaid_done: 'Unpaid Done',
+    partly_paid_done: 'Partly Paid Done',
+    paid_done: 'Paid Done',
+    paid_completed: 'Paid and Completed',
   }
   const nextRequest = addHistory({
     ...request,

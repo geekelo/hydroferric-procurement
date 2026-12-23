@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { statusMeta } from '../domain/constants.js'
+import { REQUEST_STATUS, requestStatusParts, statusMeta } from '../domain/constants.js'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { FileActions } from './FileActions.jsx'
 import { Icon } from './Icons.jsx'
@@ -10,6 +10,14 @@ export function Badge({ tone = 'neutral', children }) {
 
 export function StatusBadge({ map, status }) {
   const meta = statusMeta(map, status)
+  const parts = map === REQUEST_STATUS ? requestStatusParts(status) : null
+  if (parts) {
+    return (
+      <span className="status-pair" title={meta.label}>
+        {parts.map((part) => <Badge key={part.label} tone={part.tone}>{part.label}</Badge>)}
+      </span>
+    )
+  }
   return <Badge tone={meta.tone}>{meta.label}</Badge>
 }
 
