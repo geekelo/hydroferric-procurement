@@ -35,7 +35,7 @@ export function Projects() {
               <div className="bar" aria-hidden="true"><b style={{ width: `${committed}%` }} /><i style={{ width: `${actual}%` }} /></div>
             </a>
           )
-        }) : <Empty title="No projects yet" text="Create a project, or raise a request into Uncategorized Requests." />}
+        }) : <Empty title="No Projects Yet" text="Create a project, or raise a request into Uncategorized Requests." />}
       </div>
     </>
   )
@@ -48,10 +48,10 @@ export function ProjectForm({ id }) {
   const [form, setForm] = useState(() => existing || {
     name: '', code: '', department: user.department || 'Projects', ownerId: user.id, budget: '', site: '', paymentHold: true, status: 'active', description: '', startDate: '', endDate: '', milestones: [{ name: '', dueDate: '', status: 'pending', verificationRequired: true }],
   })
-  if (!canCreateProject(user)) return <Empty title="Sign in to create a project" />
-  if (id && !existing) return <Empty title="Project not found" />
-  if (existing && !canEditProject(user, existing)) return <Empty title="You can edit a project you created" />
-  if (existing && isUncategorizedProject(existing)) return <Empty title="Uncategorized Requests stays in place" text="Requests with no other project are filed here." />
+  if (!canCreateProject(user)) return <Empty title="Sign In to Create a Project" />
+  if (id && !existing) return <Empty title="Project Not Found" />
+  if (existing && !canEditProject(user, existing)) return <Empty title="You Can Edit a Project You Created" />
+  if (existing && isUncategorizedProject(existing)) return <Empty title="Uncategorized Requests Stays in Place" text="Requests with no other project are filed here." />
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
   return (
     <>
@@ -102,8 +102,8 @@ export function ProjectDetail({ id, verificationId, requestId = '' }) {
   const user = currentUser(state)
   const project = state.projects.find((item) => item.id === id)
   const [confirm, setConfirm] = useState(false)
-  if (!project) return <Empty title="Project not found" />
-  if (!canSeeProject(state, user, project)) return <Empty title="This project is not on your desk" />
+  if (!project) return <Empty title="Project Not Found" />
+  if (!canSeeProject(state, user, project)) return <Empty title="This Project Is Not on Your Desk" />
   const verifications = state.verifications.filter((item) => item.projectId === id)
   const namedVerification = verifications.find((item) => item.id === verificationId)
   const focus = namedVerification || verifications.find((item) => item.status === 'assigned')
@@ -132,7 +132,7 @@ export function ProjectDetail({ id, verificationId, requestId = '' }) {
       {focus?.status === 'assigned' ? <VerificationCard verification={focus} user={user} assignee={personName(state, focus.assigneeId)} saveVerification={saveVerification} /> : null}
       {confirm ? (
         <ConfirmDialog
-          title="Delete project"
+          title="Delete Project"
           text={deleteHint}
           confirmLabel="Delete"
           onCancel={() => setConfirm(false)}

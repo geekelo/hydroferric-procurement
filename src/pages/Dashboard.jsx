@@ -54,7 +54,7 @@ function PendingList() {
     </div>
   ) : (
     <Empty
-      title="Nothing is pending"
+      title="Nothing Is Pending"
       text={verifying
         ? 'When accounts hold an invoice for delivery confirmation, the checklist will appear here.'
         : 'When a requisition, quotation, payment, delivery or assigned stage reaches you, it will appear here.'}
@@ -141,7 +141,7 @@ function DoneList() {
         </a>
       ))}
     </section>
-  ) : <Empty title="No decisions yet" />
+  ) : <Empty title="No Decisions Yet" />
 }
 
 export function Notifications() {
@@ -162,7 +162,7 @@ export function Notifications() {
             </a>
           ))}
         </section>
-      ) : <Empty title="No notifications" />}
+      ) : <Empty title="No Notifications" />}
     </>
   )
 }

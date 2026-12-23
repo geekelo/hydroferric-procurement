@@ -25,8 +25,8 @@ export function Flagged() {
     <>
       <PageHead wideLead kicker="Oversight" title="Flagged" lead="The creator or anyone assigned to a request can ask for a flag. After a request can no longer be edited, the creator sends an Edit Request. Only the MD and the site admin see those requests. A flag freezes approval, stages and new stages, and still allows uploads on a flagged stage. Request details stay locked. An approved Edit Request replaces the current details. The MD or the site admin can unflag. A flagged request moves to archive after 30 days, or sooner if the creator, the MD or the site admin archives it." />
       <div className="cm-tabs" role="tablist" aria-label="Flagged requests">
-        {seeRequests ? <button className={`cm-tab ${tab === 'requests' ? 'on' : ''}`} type="button" onClick={() => setTab('requests')}>Flag requests ({requests.length})</button> : null}
-        {seeEdits ? <button className={`cm-tab ${tab === 'edits' ? 'on' : ''}`} type="button" onClick={() => setTab('edits')}>Edit requests ({edits.length})</button> : null}
+        {seeRequests ? <button className={`cm-tab ${tab === 'requests' ? 'on' : ''}`} type="button" onClick={() => setTab('requests')}>Flag Requests ({requests.length})</button> : null}
+        {seeEdits ? <button className={`cm-tab ${tab === 'edits' ? 'on' : ''}`} type="button" onClick={() => setTab('edits')}>Edit Requests ({edits.length})</button> : null}
         <button className={`cm-tab ${tab === 'flagged' ? 'on' : ''}`} type="button" onClick={() => setTab('flagged')}>Flagged ({flagged.length})</button>
         <button className={`cm-tab ${tab === 'archive' ? 'on' : ''}`} type="button" onClick={() => setTab('archive')}>Archive ({archived.length})</button>
       </div>
@@ -48,7 +48,7 @@ export function Flagged() {
               </article>
             ))}
           </div>
-        ) : <Empty title="No edit requests" text="Edit Requests from creators appear here for the MD and the site admin." />
+        ) : <Empty title="No Edit Requests" text="Edit Requests from creators appear here for the MD and the site admin." />
       ) : tab === 'requests' && seeRequests ? (
         requests.length ? (
           <div className="stack">
@@ -76,7 +76,7 @@ export function Flagged() {
               </article>
             ))}
           </div>
-        ) : <Empty title="No flag requests" text="Flag requests from creators and assigned officers appear here for the MD and the site admin." />
+        ) : <Empty title="No Flag Requests" text="Flag requests from creators and assigned officers appear here for the MD and the site admin." />
       ) : rows.length ? (
         <div className="table-wrap">
           <table className="table">
@@ -116,7 +116,7 @@ export function Flagged() {
             </tbody>
           </table>
         </div>
-      ) : <Empty title={tab === 'archive' ? 'No archived flags' : 'Nothing flagged'} text={tab === 'archive' ? 'Archived flagged requests appear here.' : 'Flagged requests, stages and documents appear here for the creator and the reviewer.'} />}
+      ) : <Empty title={tab === 'archive' ? 'No Archived Flags' : 'Nothing Flagged'} text={tab === 'archive' ? 'Archived flagged requests appear here.' : 'Flagged requests, stages and documents appear here for the creator and the reviewer.'} />}
     </>
   )
 }

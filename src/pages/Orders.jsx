@@ -66,7 +66,7 @@ export function Orders() {
             </tbody>
           </table>
         </div>
-      ) : <Empty title="No purchase orders yet" text="An order appears automatically when a quotation is approved." />}
+      ) : <Empty title="No Purchase Orders Yet" text="An order appears automatically when a quotation is approved." />}
     </>
   )
 }
@@ -80,9 +80,9 @@ export function OrderDetail({ id }) {
   const [total, setTotal] = useState(order?.total || '')
   const [cancelReason, setCancelReason] = useState('')
   const [comment, setComment] = useState('')
-  if (!order) return <Empty title="Purchase order not found" />
+  if (!order) return <Empty title="Purchase Order Not Found" />
   const request = requestById(state, order.requestId)
-  if (user.role === 'requester' && request?.requesterId !== user.id) return <Empty title="This order is not on your desk" />
+  if (user.role === 'requester' && request?.requesterId !== user.id) return <Empty title="This Order Is Not on Your Desk" />
   const supplier = supplierById(state, order.supplierId)
   const project = projectById(state, order.projectId)
   const quote = state.quotations.find((item) => item.id === order.quotationId)

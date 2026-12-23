@@ -221,19 +221,19 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
   return (
     <article className="card rq-card">
       <div className="rq-payreq-head">
-        <h2 className="rq-h2"><Icon name="invoice" size={20} /> Payment requests</h2>
+        <h2 className="rq-h2"><Icon name="invoice" size={20} /> Payment Requests</h2>
         {canCreate ? <button className="btn btn-primary" type="button" onClick={() => { setFromPaymentRequestId(''); setForm(EMPTY_FORM); setFormError(''); setOpen(true) }}>Make payment request</button> : null}
       </div>
       <p className="hint">A payment request sits on this requisition. It is separate from the document stages.</p>
       {rows.length ? (
         <div className="rq-payreq-list">
           {beforeClose.map((item) => renderPaymentRequest(item))}
-          {afterClose.length ? <h3 className="rq-payreq-after-close">Added after Request was Closed:</h3> : null}
+          {afterClose.length ? <h3 className="rq-payreq-after-close">Added After Request Was Closed:</h3> : null}
           {afterClose.map((item) => renderPaymentRequest(item))}
         </div>
-      ) : <Empty title="No payment requests" text="Make a payment request when this requisition needs a part or full payment." />}
+      ) : <Empty title="No Payment Requests" text="Make a payment request when this requisition needs a part or full payment." />}
       {open ? createPortal(
-        <Modal title={fromPaymentRequestId ? 'Add another schedule' : 'Make payment request'} wide onClose={() => { setOpen(false); setFromPaymentRequestId('') }}>
+        <Modal title={fromPaymentRequestId ? 'Add Another Schedule' : 'Make Payment Request'} wide onClose={() => { setOpen(false); setFromPaymentRequestId('') }}>
           <form className="stack" onSubmit={submit} noValidate>
           <div className="form-grid">
             <Field label="Amount">
@@ -309,7 +309,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
             <p className="hint">{[vendorNotes.bankName, vendorNotes.accountName, vendorNotes.accountNumber, vendorNotes.bankCode].filter(Boolean).join(' · ') || 'No bank details on this vendor.'}</p>
             {vendorNotes.specialNotes ? (
               <>
-                <h3>Special review notes</h3>
+                <h3>Special Review Notes</h3>
                 <p>{vendorNotes.specialNotes}</p>
               </>
             ) : <p className="hint">No special review notes.</p>}
@@ -325,7 +325,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
         document.body,
       ) : null}
       {scheduling || changing ? createPortal(
-        <Modal title={changing ? `Change schedule ${changing.number}` : `Schedule ${scheduling.number}`} wide onClose={() => { setScheduling(null); setChanging(null) }}>
+        <Modal title={changing ? `Change Schedule ${changing.number}` : `Schedule ${scheduling.number}`} wide onClose={() => { setScheduling(null); setChanging(null) }}>
           <form className="stack" onSubmit={submitSchedule} noValidate>
             <Field label="Payment type">
               <select value={schedule.scheduleType} onChange={(event) => setSchedule({ ...schedule, scheduleType: event.target.value })}>
@@ -389,7 +389,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
         document.body,
       ) : null}
       {returning ? createPortal(
-        <Modal title="Return payment request" onClose={() => setReturning(null)}>
+        <Modal title="Return Payment Request" onClose={() => setReturning(null)}>
           <form className="stack" onSubmit={submitReturn} noValidate>
             <Field label="Reason">
               <textarea rows={3} value={returnNote} onChange={(event) => setReturnNote(event.target.value)} required minLength={3} placeholder="Why this payment request is returned" />
@@ -405,7 +405,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       ) : null}
       {pendingDelete ? createPortal(
         <ConfirmDialog
-          title="Delete payment request"
+          title="Delete Payment Request"
           text={`Delete ${pendingDelete.number}? This is allowed only while it is pending.`}
           confirmLabel="Delete"
           onCancel={() => setPendingDelete(null)}
@@ -415,7 +415,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       ) : null}
       {pendingPaymentDelete ? createPortal(
         <ConfirmDialog
-          title="Delete payment"
+          title="Delete Payment"
           text={`Delete the payment for ${pendingPaymentDelete.number}? The payment request will say who deleted it.`}
           confirmLabel="Delete payment"
           onCancel={() => setPendingPaymentDelete(null)}
@@ -516,7 +516,7 @@ export function VendorReviewsCard({ request, user, store, state }) {
   if (!vendors.length) return null
   return (
     <article className="card rq-card">
-      <h2 className="rq-h2"><Icon name="building" size={20} /> Vendor reviews</h2>
+      <h2 className="rq-h2"><Icon name="building" size={20} /> Vendor Reviews</h2>
       <p className="hint">The request creator can review each vendor added to a payment under this request.</p>
       {vendors.map((vendor) => {
         const mine = vendorReviewFor(vendor, request.id, user.id)

@@ -72,7 +72,7 @@ export function Suppliers() {
               <em>{(supplier.reviews || []).length === 1 ? '1 review' : `${(supplier.reviews || []).length} reviews`} · Paid {money(paid)} · open {money(open)}</em>
             </a>
           )
-        }) : <Empty title={tab === 'inactive' ? 'No inactive vendors' : 'No vendors yet'} text={manage ? 'Add a vendor before a payment request can name one.' : 'Active vendors appear here once they are added.'} />}
+        }) : <Empty title={tab === 'inactive' ? 'No Inactive Vendors' : 'No Vendors Yet'} text={manage ? 'Add a vendor before a payment request can name one.' : 'Active vendors appear here once they are added.'} />}
       </div>
     </>
   )
@@ -83,8 +83,8 @@ export function SupplierForm({ id }) {
   const user = currentUser(state)
   const existing = withVendorDefaults(state.suppliers.find((supplier) => supplier.id === id))
   const [form, setForm] = useState(existing ? { ...EMPTY, ...existing, documentName: '' } : EMPTY)
-  if (!canManageVendors(user)) return <Empty title="You cannot add or edit vendors" />
-  if (id && !existing) return <Empty title="Vendor not found" />
+  if (!canManageVendors(user)) return <Empty title="You Cannot Add or Edit Vendors" />
+  if (id && !existing) return <Empty title="Vendor Not Found" />
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
   return (
     <>
@@ -107,8 +107,8 @@ export function SupplierDetail({ id }) {
   const [reason, setReason] = useState('')
   const [reasonError, setReasonError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
-  if (!supplier) return <Empty title="Vendor not found" />
-  if (!vendorIsActive(supplier) && !canSeeInactiveVendors(user)) return <Empty title="Vendor not found" />
+  if (!supplier) return <Empty title="Vendor Not Found" />
+  if (!vendorIsActive(supplier) && !canSeeInactiveVendors(user)) return <Empty title="Vendor Not Found" />
   const quotes = state.quotations.filter((quote) => quote.supplierId === id)
   const invoices = state.invoices.filter((invoice) => invoice.supplierId === id)
   const payments = state.payments.filter((payment) => payment.supplierId === id)
@@ -142,7 +142,7 @@ export function SupplierDetail({ id }) {
       </article>
       {supplier.specialNotes ? (
         <article className="card card-pad">
-          <h2>Special review notes</h2>
+          <h2>Special Review Notes</h2>
           <p>{supplier.specialNotes}</p>
         </article>
       ) : null}
@@ -154,7 +154,7 @@ export function SupplierDetail({ id }) {
       </article>
       {manage && (supplier.statusHistory || []).length ? (
         <article className="card card-pad">
-          <h2>Status history</h2>
+          <h2>Status History</h2>
           {supplier.statusHistory.map((entry) => (
             <p key={entry.id}>{entry.status === 'inactive' ? 'Set inactive' : 'Reactivated'} by {personName(state, entry.by)} · {formatWhen(entry.at)}<br />{entry.reason}</p>
           ))}
@@ -173,7 +173,7 @@ export function SupplierDetail({ id }) {
         </article>
       </div>
       {statusOpen ? (
-        <Modal title={nextStatus === 'inactive' ? 'Set vendor inactive' : 'Reactivate vendor'} onClose={() => setStatusOpen(false)}>
+        <Modal title={nextStatus === 'inactive' ? 'Set Vendor Inactive' : 'Reactivate Vendor'} onClose={() => setStatusOpen(false)}>
           <form className="stack" onSubmit={(event) => {
             event.preventDefault()
             if (reason.trim().length < 3) {
@@ -196,7 +196,7 @@ export function SupplierDetail({ id }) {
       ) : null}
       {confirmDelete ? (
         <ConfirmDialog
-          title="Delete vendor"
+          title="Delete Vendor"
           text={`${supplier.name} has not been added to a payment. Delete this vendor?`}
           confirmLabel="Delete"
           onCancel={() => setConfirmDelete(false)}

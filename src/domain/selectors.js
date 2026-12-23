@@ -231,7 +231,7 @@ export function myTasks(state, user) {
         kind: 'work',
         type: 'sourcing',
         recordId: request.id,
-        title: count >= 2 ? `Recommend a quote for ${request.number}` : `Add quotations to ${request.number}`,
+        title: count >= 2 ? `Recommend a Quote for ${request.number}` : `Add Quotations to ${request.number}`,
         detail: count >= 2 ? `${count} offers are ready to compare.` : 'At least two quotations are required before a recommendation.',
         href: `#/requests/${request.id}`,
       })
@@ -239,7 +239,7 @@ export function myTasks(state, user) {
     if (['procurement', 'finance', 'admin'].includes(user.role) && request.status === 'po_issued') {
       const live = state.invoices.filter((invoice) => invoice.requestId === request.id && !['rejected', 'duplicate'].includes(invoice.status))
       if (!live.length) {
-        tasks.push({ id: `invoice-${request.id}`, kind: 'work', type: 'invoice', recordId: request.id, title: `Record an invoice for ${request.number}`, detail: 'The purchase order has been issued.', href: `#/invoices/new?request=${request.id}` })
+        tasks.push({ id: `invoice-${request.id}`, kind: 'work', type: 'invoice', recordId: request.id, title: `Record an Invoice for ${request.number}`, detail: 'The purchase order has been issued.', href: `#/invoices/new?request=${request.id}` })
       }
     }
     if (['procurement', 'finance', 'admin'].includes(user.role) && requestStage(state, request) === 'close' && request.status === 'po_issued') {
@@ -250,7 +250,7 @@ export function myTasks(state, user) {
   for (const invoice of state.invoices) {
     if (!['finance', 'admin'].includes(user.role)) break
     if (invoice.status === 'duplicate') {
-      tasks.push({ id: `dup-${invoice.id}`, kind: 'work', type: 'duplicate', recordId: invoice.id, title: `Review duplicate ${invoice.reference}`, detail: 'Same supplier reference is already on file.', href: `#/invoices/${invoice.id}` })
+      tasks.push({ id: `dup-${invoice.id}`, kind: 'work', type: 'duplicate', recordId: invoice.id, title: `Review Duplicate ${invoice.reference}`, detail: 'Same supplier reference is already on file.', href: `#/invoices/${invoice.id}` })
     }
     if (invoice.status === 'mismatch' || invoice.status === 'submitted') {
       tasks.push({ id: `match-${invoice.id}`, kind: 'work', type: 'match', recordId: invoice.id, title: `Match ${invoice.reference}`, detail: invoice.matchNote, href: `#/invoices/${invoice.id}` })
@@ -278,7 +278,7 @@ export function myTasks(state, user) {
     if (!order.increasePending) continue
     const level = { role: 'approver', status: 'pending', designatedUserId: state.policy.quotationApproverId }
     if (userMayDecide(state, user, level) || user.role === 'management') {
-      tasks.push({ id: `inc-${order.id}`, kind: 'decision', type: 'increase', recordId: order.id, title: `Approve increase on ${order.number}`, detail: order.increasePending.reason, href: `#/orders/${order.id}` })
+      tasks.push({ id: `inc-${order.id}`, kind: 'decision', type: 'increase', recordId: order.id, title: `Approve Increase on ${order.number}`, detail: order.increasePending.reason, href: `#/orders/${order.id}` })
     }
   }
 
@@ -286,12 +286,12 @@ export function myTasks(state, user) {
     if (!['finance', 'admin'].includes(user.role)) break
     const remaining = Number(payment.approvedAmount) - disbursed(payment)
     if (payment.status === 'authorised' && remaining > 0) {
-      tasks.push({ id: `confirm-${payment.id}`, kind: 'work', type: 'confirm', recordId: payment.id, title: `Record payment ${payment.number}`, detail: 'Authorised. Record the bank confirmation and receipt.', href: `#/payments/${payment.id}` })
+      tasks.push({ id: `confirm-${payment.id}`, kind: 'work', type: 'confirm', recordId: payment.id, title: `Record Payment ${payment.number}`, detail: 'Authorised. Record the bank confirmation and receipt.', href: `#/payments/${payment.id}` })
     }
     const failed = [...payment.notifications].reverse().find((item) => item.status === 'failed')
     const sentAfter = payment.notifications.some((item) => item.status === 'sent' && item.attempt > (failed?.attempt || 0))
     if (failed && !sentAfter && disbursed(payment) > 0) {
-      tasks.push({ id: `retry-${payment.id}`, kind: 'work', type: 'notify', recordId: payment.id, title: `Retry notice for ${payment.number}`, detail: failed.detail, href: `#/payments/${payment.id}` })
+      tasks.push({ id: `retry-${payment.id}`, kind: 'work', type: 'notify', recordId: payment.id, title: `Retry Notice for ${payment.number}`, detail: failed.detail, href: `#/payments/${payment.id}` })
     }
   }
 

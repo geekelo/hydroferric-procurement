@@ -13,7 +13,7 @@ export function ExecutionDatesCard({ request, user, store }) {
 
   return (
     <article className="card rq-card">
-      <h2 className="rq-h2"><Icon name="audit" size={20} /> Execution dates</h2>
+      <h2 className="rq-h2"><Icon name="audit" size={20} /> Execution Dates</h2>
       <p className="hint">Record the start, end and closed dates for execution, with the approved stage for each. Completing or closing needs all three dates. Abandoning can close without them.</p>
       <div className="rq-exec-dates">
         {EXECUTION_DATE_KINDS.map((kind) => {

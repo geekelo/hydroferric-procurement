@@ -56,7 +56,7 @@ export function Quotations() {
             </tbody>
           </table>
         </div>
-      ) : <Empty title="No quotations in this view" />}
+      ) : <Empty title="No Quotations in This View" />}
     </>
   )
 }

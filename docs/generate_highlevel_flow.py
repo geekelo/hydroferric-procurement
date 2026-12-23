@@ -251,7 +251,7 @@ def build():
     else:
         story.append(Spacer(1, 42 * mm))
     story.append(P("HYDROFERRIC REQUISITIONS", "cover_kicker"))
-    story.append(P("High-level flow", "cover_title"))
+    story.append(P("High-Level Flow", "cover_title"))
     story.append(P("From a saved request through review, payment and close.", "cover_sub"))
     story.append(Spacer(1, 8 * mm))
     story.append(P("Request creation  ·  Reviewer  ·  Accounts", "cover_meta"))
@@ -260,7 +260,7 @@ def build():
     story.append(PageBreak())
 
     # How to read
-    story.append(P("How to read this flow", "h1"))
+    story.append(P("How to Read This Flow", "h1"))
     story.append(P(
         "This note follows one requisition from the moment it is saved until the creator closes it. "
         "It then restates the same work from the reviewer desk and from the accounts desk. "
@@ -282,7 +282,7 @@ def build():
         "A closed request cannot be reopened. Recurrent payment schedules can still be added after close."
     ))
 
-    story.append(P("The three flows on one line", "h2"))
+    story.append(P("The Three Flows on One Line", "h2"))
     story.append(table(
         ["#", "Request", "Reviewer", "Accounts"],
         [
@@ -297,7 +297,7 @@ def build():
     story.append(PageBreak())
 
     # PART 1
-    story.append(P("1.  Request flow, from save to close", "h1"))
+    story.append(P("1.  Request Flow, From Save to Close", "h1"))
     story.append(P(
         "The creator owns the request. Only the creator and the site admin manage it. "
         "The creator cannot approve their own request. After the first review action, the request shows as Processing, "
@@ -305,12 +305,12 @@ def build():
     ))
 
     story.append(step(
-        "1", "Save the request", "Creator",
+        "1", "Save the Request", "Creator",
         "Open Projects, start a request, enter the title, items, cost and project, then save. "
-        "The request is Saved. It is not yet in approval. Stage 1, Request initiating documents, is already on the flow.",
+        "The request is Saved. It is not yet in approval. Stage 1, Request Initiating Documents, is already on the flow.",
     ))
     story.append(step(
-        "2", "File initiating documents and name the stage officer", "Creator files. Assigned officer reviews.",
+        "2", "File Initiating Documents and Name the Stage Officer", "Creator files. Assigned officer reviews.",
         "Upload the documents that start the request. Name the officer who will review stage 1. "
         "That officer accepts or rejects each file, then approves or disapproves the stage. "
         "A rejected file stays on the stage; a replacement can be uploaded. Stage 1 must be approved before the request itself can be approved.",
@@ -318,7 +318,7 @@ def build():
         continued=True,
     ))
     story.append(step(
-        "3", "Submit for approval", "Creator",
+        "3", "Submit for Approval", "Creator",
         "Submit once stage 1 is approved. The request moves to In approval. "
         "The chain depends on the request amount under the current policy.",
         continued=True,
@@ -335,20 +335,20 @@ def build():
     ))
     story.append(Spacer(1, 3 * mm))
     story.append(step(
-        "4", "Approval decision", "Officer on the pending level",
+        "4", "Approval Decision", "Officer on the pending level",
         "Each level is decided by a different officer. Approve moves the request to the next level. "
         "When the last level approves, the request is Approved. Return sends it back to the creator to edit and resubmit. "
         "Reject stops the request.",
         PALE_TEAL,
         continued=True,
     ))
-    story.append(branch_box("If the request leaves the main line at approval", [
+    story.append(branch_box("If the Request Leaves the Main Line at Approval", [
         "<b>Returned.</b> The creator edits the request and submits again. The approval chain starts over.",
         "<b>Rejected.</b> The request stops. It is not closed as Completed, Paused or Abandoned; it is rejected.",
         "<b>Flagged.</b> Approval and stage work freeze until the MD or the site admin unflags.",
     ], PALE_RED))
     story.append(step(
-        "5", "Run the document stages while work proceeds", "Creator adds stages and files. Assigned officer decides each stage.",
+        "5", "Run the Document Stages While Work Proceeds", "Creator adds stages and files. Assigned officer decides each stage.",
         "The creator can add later stages, name an officer on each, and upload evidence. "
         "A later stage stays locked until the stage before it is approved. "
         "The assigned officer accepts or rejects every file on the stage, then approves or disapproves the stage. "
@@ -356,30 +356,30 @@ def build():
         continued=True,
     ))
     story.append(step(
-        "6", "Raise a payment request", "Creator",
+        "6", "Raise a Payment Request", "Creator",
         "On the request, make a payment request: part or full, amount, reason, expected date, and an active vendor. "
         "Choosing the vendor shows bank details, special review notes and earlier reviews. "
-        "The payment request sits as Pending on Accounts → Payment requests → Open.",
+        "The payment request sits as Pending on Accounts → Payment Requests → Open.",
         PALE_GOLD,
         continued=True,
     ))
     story.append(step(
-        "7", "Accounts schedules and pays", "Accounts",
+        "7", "Accounts Schedules and Pays", "Accounts",
         "Accounts schedules the pending payment request, or returns it with a reason. "
-        "A scheduled payment appears on Scheduled payments. Accounts marks it Paying, then records the disbursement with the date, amount and receipt. "
+        "A scheduled payment appears on Scheduled Payments. Accounts marks it Paying, then records the disbursement with the date, amount and receipt. "
         "The payment request becomes Processing, then Disbursed when the authorised amount is fully recorded.",
         PALE_GOLD,
         continued=True,
     ))
     story.append(step(
-        "8", "Track the job and the execution dates", "Creator sets job status. Creator, accounts or site admin set dates.",
+        "8", "Track the Job and the Execution Dates", "Creator sets job status. Creator, accounts or site admin set dates.",
         "While the request is open, the creator sets job status: unpaid, partly paid or paid, and in progress or done. "
         "After a payment, the request stays partly paid, or moves to paid when the approved cost is covered. "
         "Three execution dates are recorded, each with the stage that approved the related evidence: start, end, and closed date for execution.",
         continued=True,
     ))
     story.append(step(
-        "9", "Close the request", "Creator",
+        "9", "Close the Request", "Creator",
         "The creator opens Close request and answers whether all payment has been made and whether the work is fully executed and confirmed. "
         "They confirm that a closed request cannot be reopened, choose Completed, Paused or Abandoned, and may add notes. "
         "Completed and Paused need the three execution dates. Abandoned can fill the closed date automatically.",
@@ -404,14 +404,14 @@ def build():
     story.append(PageBreak())
 
     # PART 2
-    story.append(P("2.  Reviewer flow", "h1"))
+    story.append(P("2.  Reviewer Flow", "h1"))
     story.append(P(
         "A reviewer works from Desk. Items waiting for that officer appear under Pending. "
         "The same officer may review a request approval, a document stage, or both, but only when that decision sits with them. "
         "The person who raised the request cannot decide it."
     ))
 
-    story.append(P("Where work arrives", "h2"))
+    story.append(P("Where Work Arrives", "h2"))
     story.append(table(
         ["Arrival", "What the reviewer sees", "What they do"],
         [
@@ -423,15 +423,15 @@ def build():
         [42 * mm, 58 * mm, 70 * mm],
     ))
 
-    story.append(P("Request approval", "h2"))
+    story.append(P("Request Approval", "h2"))
     story.append(step(
-        "1", "Open the pending request", "Reviewer, or the officer named on that level",
+        "1", "Open the Pending Request", "Reviewer, or the officer named on that level",
         "Confirm the request is In approval and that this level is the one waiting. "
         "Stage 1 documents must already be approved. If they are not, approval stays blocked.",
         PALE_TEAL,
     ))
     story.append(step(
-        "2", "Read the request and the initiating documents", "Same officer",
+        "2", "Read the Request and the Initiating Documents", "Same officer",
         "Check the title, items, cost, project, history and stage 1 files. "
         "The creator may already have added later stages; those do not replace the approval decision.",
         PALE_TEAL,
@@ -444,46 +444,46 @@ def build():
         PALE_TEAL,
         continued=True,
     ))
-    story.append(branch_box("Approval outcomes", [
+    story.append(branch_box("Approval Outcomes", [
         "<b>Approve, more levels remain.</b> The next officer is notified. The request stays In approval.",
         "<b>Approve, last level.</b> The request is Approved. Sourcing and later stages can continue.",
         "<b>Return.</b> The request goes back to the creator. After edit and resubmit, review starts again.",
         "<b>Reject.</b> The request stops.",
     ], PALE_TEAL))
 
-    story.append(P("Document and stage review", "h2"))
+    story.append(P("Document and Stage Review", "h2"))
     story.append(P(
         "Stage review is separate from request approval. The creator names the officer on the stage. "
         "If no officer is named, any officer with document-review privilege can decide it. "
         "Stages run in order: a later stage waits until the previous stage is approved."
     ))
     story.append(step(
-        "1", "Wait until the stage is open", "Assigned officer",
+        "1", "Wait Until the Stage Is Open", "Assigned officer",
         "If the previous stage is not yet approved, the stage shows as locked and waiting.",
         PALE_TEAL,
     ))
     story.append(step(
-        "2", "Decide every document", "Assigned officer",
+        "2", "Decide Every Document", "Assigned officer",
         "Accept a file, or reject it with a reason. Every file on the stage must be accepted or rejected before the stage itself can be decided. "
         "A rejected file cannot later be accepted; the creator uploads a replacement.",
         PALE_TEAL,
         continued=True,
     ))
     story.append(step(
-        "3", "Approve or disapprove the stage", "Assigned officer",
+        "3", "Approve or Disapprove the Stage", "Assigned officer",
         "Approve the stage when the evidence is enough. Disapprove with a reason when it is not. "
         "An approved stage cannot later be disapproved. Approving a stage that carries a quotation can fill the approved cost on the request.",
         PALE_TEAL,
         continued=True,
     ))
     story.append(step(
-        "4", "Leave the next stage to the next officer", "Assigned officer, then the next named officer",
+        "4", "Leave the Next Stage to the Next Officer", "Assigned officer, then the next named officer",
         "Once this stage is approved, the next stage unlocks. The reviewer does not close the request and does not pay it.",
         PALE_TEAL,
         continued=True,
     ))
 
-    story.append(P("What a reviewer does not do", "h2"))
+    story.append(P("What a Reviewer Does Not Do", "h2"))
     story.append(table(
         ["Action", "Who does it"],
         [
@@ -498,22 +498,22 @@ def build():
     story.append(PageBreak())
 
     # PART 3
-    story.append(P("3.  Accounts flow", "h1"))
+    story.append(P("3.  Accounts Flow", "h1"))
     story.append(P(
-        "Accounts works from the Account menu: Payment requests, Requests, Scheduled payments, Disbursements and Reports. "
+        "Accounts works from the Account menu: Payment Requests, Requests, Scheduled Payments, Disbursements and Reports. "
         "Payment requests appear after review activity has started on the requisition. "
         "Accounts does not raise the requisition and does not close it. Accounts schedules, pays, records and reports."
     ))
 
-    story.append(P("Account menu", "h2"))
+    story.append(P("Account Menu", "h2"))
     story.append(table(
         ["Menu", "What it holds"],
         [
-            ["Payment requests · Open", "Pending payment requests waiting to be scheduled or returned."],
-            ["Payment requests · Accepted", "Payment requests already scheduled, processing or disbursed. Another schedule can be added from here."],
-            ["Payment requests · Returned", "Payment requests sent back to the creator. The creator can archive or resend them."],
+            ["Payment Requests · Open", "Pending payment requests waiting to be scheduled or returned."],
+            ["Payment Requests · Accepted", "Payment requests already scheduled, processing or disbursed. Another schedule can be added from here."],
+            ["Payment Requests · Returned", "Payment requests sent back to the creator. The creator can archive or resend them."],
             ["Requests · Open / Returned", "Requisitions whose payment work is open, or whose payment request accounts returned as a whole."],
-            ["Scheduled payments", "Authorised payments waiting to be marked Paying."],
+            ["Scheduled Payments", "Authorised payments waiting to be marked Paying."],
             ["Disbursements", "Paying items and recorded bank confirmations with receipts."],
             ["Reports", "Payment reports only, filtered by start date and closed date, exportable as PDF or XLSX."],
             ["Vendors", "Active vendors, bank details and reviews. Inactive vendors stay hidden from accounts."],
@@ -521,40 +521,40 @@ def build():
         [52 * mm, 118 * mm],
     ))
 
-    story.append(P("Payment path", "h2"))
+    story.append(P("Payment Path", "h2"))
     story.append(step(
-        "1", "Open the pending payment request", "Accounts",
-        "From Payment requests → Open, open the requisition. Read the amount, part or full, reason, expected date, vendor, bank details and any invoice-stage note.",
+        "1", "Open the Pending Payment Request", "Accounts",
+        "From Payment Requests → Open, open the requisition. Read the amount, part or full, reason, expected date, vendor, bank details and any invoice-stage note.",
         PALE_GOLD,
     ))
     story.append(step(
-        "2", "Schedule or return", "Accounts",
-        "Schedule as a one-off date, or as a recurrent series. Scheduling creates the linked payment on Scheduled payments and moves the payment request to Accepted. "
+        "2", "Schedule or Return", "Accounts",
+        "Schedule as a one-off date, or as a recurrent series. Scheduling creates the linked payment on Scheduled Payments and moves the payment request to Accepted. "
         "Return needs a reason. The payment request then sits on Returned until the creator archives or resends it.",
         PALE_GOLD,
         continued=True,
     ))
-    story.append(branch_box("Return paths", [
+    story.append(branch_box("Return Paths", [
         "<b>Return one payment request.</b> That PRQ moves to Returned. The creator can resend it, and it becomes Pending again.",
         "<b>Return the requisition payment work.</b> The request moves to Requests → Returned. Accounts can reopen it later.",
         "<b>Flagged request.</b> Schedule, return, pay and reopen stay blocked until the request is unflagged.",
     ], PALE_GOLD))
     story.append(step(
         "3", "Mark Paying", "Accounts",
-        "On Scheduled payments, select the payments to disburse and mark them Paying. "
+        "On Scheduled Payments, select the payments to disburse and mark them Paying. "
         "The linked payment request moves to Processing. Paying does not itself record that money has left the bank.",
         PALE_GOLD,
         continued=True,
     ))
     story.append(step(
-        "4", "Record the disbursement", "Accounts",
+        "4", "Record the Disbursement", "Accounts",
         "Open the Paying item. Enter the date, the amount paid and the success receipt. "
         "A part recording leaves a balance. When the authorised amount is fully recorded, the payment is confirmed and the payment request is Disbursed.",
         PALE_GOLD,
         continued=True,
     ))
     story.append(step(
-        "5", "Notify, report, and keep recurrent work moving", "Accounts",
+        "5", "Notify, Report, and Keep Recurrent Work Moving", "Accounts",
         "A payment notice can be sent to the vendor email, with the receipt. "
         "Accounts reports cover payments only. On an Accepted recurrent series, accounts can add another schedule, or stop the series before the current date. "
         "After the creator closes the request, a later recurrent schedule can still be added.",
@@ -562,7 +562,7 @@ def build():
         continued=True,
     ))
 
-    story.append(P("Accounts and the request close", "h2"))
+    story.append(P("Accounts and the Request Close", "h2"))
     story.append(P(
         "Accounts can set the three execution dates. Accounts can also mark a request Paid and completed. "
         "The creator still closes the request. Completing or pausing needs the start date, end date and closed date for execution. "
@@ -581,7 +581,7 @@ def build():
     story.append(PageBreak())
 
     # Combined picture
-    story.append(P("4.  How the three flows meet", "h1"))
+    story.append(P("4.  How the Three Flows Meet", "h1"))
     story.append(P(
         "The request cannot skip review. Payment cannot skip accounts. Close stays with the creator. "
         "The table below is the handover at each gate."
@@ -593,7 +593,7 @@ def build():
             ["Approve request", "Pending level, stage 1 approved, officer is not the creator", "Reviewer / named level", "Next level, or Approved."],
             ["Approve a later stage", "Previous stage approved; every file decided", "Assigned officer", "Next stage unlocks. Approved cost may fill."],
             ["Payment request", "Request not closed or flagged; vendor is active", "Creator", "Pending item on Accounts Open."],
-            ["Schedule", "Payment request is Pending", "Accounts", "Payment appears on Scheduled payments."],
+            ["Schedule", "Payment request is Pending", "Accounts", "Payment appears on Scheduled Payments."],
             ["Paying", "Payment is scheduled", "Accounts", "Payment request Processing."],
             ["Disburse", "Payment is Paying; receipt on file", "Accounts", "Part paid, or Disbursed."],
             ["Close", "Creator; dates filled unless abandoning; no-reopen confirmed", "Creator", "Completed, Paused or Abandoned. Request locked."],
@@ -601,7 +601,7 @@ def build():
         [32 * mm, 52 * mm, 38 * mm, 48 * mm],
     ))
 
-    story.append(P("Status names used on the request", "h2"))
+    story.append(P("Status Names Used on the Request", "h2"))
     story.append(table(
         ["Status", "When it appears"],
         [
@@ -619,13 +619,13 @@ def build():
         [70 * mm, 100 * mm],
     ))
 
-    story.append(P("Payment-request status names", "h2"))
+    story.append(P("Payment-Request Status Names", "h2"))
     story.append(table(
         ["Status", "Where it sits", "Who moves it"],
         [
-            ["Pending", "Payment requests · Open", "Creator raises it. Accounts schedules or returns it."],
-            ["Returned", "Payment requests · Returned", "Accounts returns it. Creator archives or resends."],
-            ["Scheduled", "Accepted, and Scheduled payments", "Accounts schedules it."],
+            ["Pending", "Payment Requests · Open", "Creator raises it. Accounts schedules or returns it."],
+            ["Returned", "Payment Requests · Returned", "Accounts returns it. Creator archives or resends."],
+            ["Scheduled", "Accepted, and Scheduled Payments", "Accounts schedules it."],
             ["Processing", "Accepted, and Paying", "Accounts marks Paying, or records a part disbursement."],
             ["Disbursed", "Accepted, and Disbursements", "Accounts records the full authorised amount."],
         ],
@@ -649,7 +649,7 @@ def main():
         rightMargin=16 * mm,
         topMargin=18 * mm,
         bottomMargin=16 * mm,
-        title="Hydroferric Requisitions — High-level flow",
+        title="Hydroferric Requisitions — High-Level Flow",
         author="Hydroferric Requisitions",
     )
     doc.build(build(), onFirstPage=cover_page, onLaterPages=header_footer)

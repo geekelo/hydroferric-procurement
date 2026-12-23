@@ -17,7 +17,7 @@ export function Approvals() {
           {tasks.map((task) => <DecisionCard key={task.id} task={task} state={state} />)}
         </div>
       ) : (
-        <Empty title="Nothing is waiting for your decision" text="When a request, quotation or payment schedule reaches your level, it will appear here." />
+        <Empty title="Nothing Is Waiting for Your Decision" text="When a request, quotation or payment schedule reaches your level, it will appear here." />
       )}
     </>
   )

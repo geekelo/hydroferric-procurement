@@ -48,7 +48,7 @@ export function Requests({ department: initialDepartment = '', paymentView = '',
     : paymentView === 'account'
       ? 'Requests with payment statuses, from processing through partly paid, paid, completed, paused and abandoned.'
       : 'Requests you created. Open a row to follow that requisition.'
-  const title = paymentView === 'open' ? 'Payment requests' : 'Requests'
+  const title = paymentView === 'open' ? 'Payment Requests' : 'Requests'
   const statusOptions = paymentStatuses
     ? paymentStatuses.map((id) => [id, REQUEST_STATUS[id]]).filter(([, meta]) => meta)
     : Object.entries(REQUEST_STATUS)
@@ -59,7 +59,7 @@ export function Requests({ department: initialDepartment = '', paymentView = '',
         {canCreate ? <a className="btn btn-primary" href="#/requests/new">New request</a> : null}
       </PageHead>
       {paymentView === 'open' ? (
-        <div className="cm-tabs desk-tabs" role="tablist" aria-label="Payment requests">
+        <div className="cm-tabs desk-tabs" role="tablist" aria-label="Payment Requests">
           <a className={`cm-tab ${returnedTab ? '' : 'on'}`} href="#/payment-requests" role="tab" aria-selected={!returnedTab}>Open ({openCount})</a>
           <a className={`cm-tab ${returnedTab ? 'on' : ''}`} href="#/payment-requests/returned" role="tab" aria-selected={returnedTab}>Returned ({returnedCount})</a>
         </div>
@@ -132,7 +132,7 @@ export function Requests({ department: initialDepartment = '', paymentView = '',
             </tbody>
           </table>
         </div>
-      ) : <Empty title="No requests in this view" text="Clear a filter, or raise a new request." />}
+      ) : <Empty title="No Requests in This View" text="Clear a filter, or raise a new request." />}
     </>
   )
 }

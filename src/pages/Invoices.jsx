@@ -70,7 +70,7 @@ export function Invoices() {
             </tbody>
           </table>
         </div>
-      ) : <Empty title="No invoices in this view" />}
+      ) : <Empty title="No Invoices in This View" />}
     </>
   )
 }
@@ -145,9 +145,9 @@ export function InvoiceDetail({ id }) {
   const user = currentUser(state)
   const invoice = state.invoices.find((item) => item.id === id)
   const [comment, setComment] = useState('')
-  if (!invoice) return <Empty title="Invoice not found" />
+  if (!invoice) return <Empty title="Invoice Not Found" />
   const request = state.requests.find((item) => item.id === invoice.requestId)
-  if (user.role === 'requester' && request?.requesterId !== user.id) return <Empty title="This invoice is not on your desk" />
+  if (user.role === 'requester' && request?.requesterId !== user.id) return <Empty title="This Invoice Is Not on Your Desk" />
   const order = state.orders.find((item) => item.id === invoice.poId)
   const project = projectById(state, invoice.projectId)
   const supplier = supplierById(state, invoice.supplierId)

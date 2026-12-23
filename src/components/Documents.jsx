@@ -68,8 +68,8 @@ export function RequestList({ project, openRequestId = '' }) {
         <h2>Requests</h2>
         <p className="hint">{requests.length} {requests.length === 1 ? 'request' : 'requests'} on this project. You can open only the requests you created.</p>
         <div className="cm-tabs" role="tablist" aria-label="Project requests">
-          <button className={`cm-tab ${tab === 'mine' ? 'on' : ''}`} type="button" onClick={() => setTab('mine')}>My requests ({mine.length})</button>
-          <button className={`cm-tab ${tab === 'others' ? 'on' : ''}`} type="button" onClick={() => setTab('others')}>Other requests ({others.length})</button>
+          <button className={`cm-tab ${tab === 'mine' ? 'on' : ''}`} type="button" onClick={() => setTab('mine')}>My Requests ({mine.length})</button>
+          <button className={`cm-tab ${tab === 'others' ? 'on' : ''}`} type="button" onClick={() => setTab('others')}>Other Requests ({others.length})</button>
         </div>
       </div>
       <div className={`req-tools ${filters ? 'open' : ''}`}>
@@ -498,7 +498,7 @@ function NewStageButton({ onClick }) {
 function StageCreateForm({ name, description, onName, onDescription, onClose, onCreate }) {
   const ready = name.trim().length >= 3 && description.trim().length >= 3
   return (
-    <Modal title="New stage" onClose={onClose}>
+    <Modal title="New Stage" onClose={onClose}>
       <form
         className="doc-stage-form"
         onSubmit={(event) => {
@@ -598,7 +598,7 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           onUnflag={() => unflagRecord({ requestId: request.id, target: 'stage', stepId: step.id })}
         />
       ) : null}
-      {frozen ? <StageNotice tone="lock" icon="flag" title={requestIsClosed(request) ? 'Request closed' : 'Request flagged'}>{requestIsClosed(request) ? 'This request is closed. Stage actions stay locked.' : uploadOpen ? 'Review stays locked until this request is unflagged. Uploads are still allowed on this flagged stage.' : 'Actions stay locked until this request is unflagged.'}</StageNotice> : null}
+      {frozen ? <StageNotice tone="lock" icon="flag" title={requestIsClosed(request) ? 'Request Closed' : 'Request Flagged'}>{requestIsClosed(request) ? 'This request is closed. Stage actions stay locked.' : uploadOpen ? 'Review stays locked until this request is unflagged. Uploads are still allowed on this flagged stage.' : 'Actions stay locked until this request is unflagged.'}</StageNotice> : null}
       <section className="doc-stage-notes" aria-label="Stage instructions">
         <p className="doc-stage-notes-label">Instructions</p>
         <ul>
@@ -616,9 +616,9 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           <button className="btn btn-small btn-ghost" type="button" onClick={onRemove}>Remove stage</button>
         </div>
       ) : null}
-      {waiting ? <StageNotice tone="lock" icon="lock" title="Stage locked">Waiting for approval of {waiting}.</StageNotice> : null}
+      {waiting ? <StageNotice tone="lock" icon="lock" title="Stage Locked">Waiting for approval of {waiting}.</StageNotice> : null}
       {step.decision === 'rejected' ? (
-        <StageNotice tone="bad" icon="close" title="Stage disapproved">
+        <StageNotice tone="bad" icon="close" title="Stage Disapproved">
           {step.decisionNote ? <p>{step.decisionNote}</p> : null}
           <p>Upload a replacement, then review the documents again.</p>
         </StageNotice>
@@ -628,7 +628,7 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           <StageNotice
             tone={approvedName ? 'info' : 'wait'}
             icon="admin"
-            title={step.decision === 'approved' ? 'Stage approved' : approvedName ? 'Assigned for approval' : 'Approval not assigned'}
+            title={step.decision === 'approved' ? 'Stage Approved' : approvedName ? 'Assigned for Approval' : 'Approval Not Assigned'}
           >
             {priorApproverNames.length ? (
               <p className="doc-assign-prior">Previously reviewed by {priorApproverNames.join(', ')}</p>
@@ -684,10 +684,10 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           focusComment={focusComment}
         />
       )) : <p className="hint">{waiting ? 'Nothing to show until the previous stage is approved.' : 'Nothing filed yet.'}</p>}
-      {canApprove && !waiting && pending.length ? <StageNotice tone="wait" icon="file" title="Documents waiting for review">Accept or reject every filed document before deciding this stage.</StageNotice> : null}
+      {canApprove && !waiting && pending.length ? <StageNotice tone="wait" icon="file" title="Documents Waiting for Review">Accept or reject every filed document before deciding this stage.</StageNotice> : null}
       {canDecideStage ? (
         <div className="doc-stage-review">
-          <StageNotice tone="info" icon="check" title="Ready for a stage decision">Every filed document has been reviewed. A rejected document does not block this stage. Approve or disapprove it.</StageNotice>
+          <StageNotice tone="info" icon="check" title="Ready for a Stage Decision">Every filed document has been reviewed. A rejected document does not block this stage. Approve or disapprove it.</StageNotice>
           <div className="btn-row">
             <button className="btn btn-primary btn-small" type="button" onClick={() => setConfirm('approve')}>Approve stage</button>
             <button className="btn btn-ghost btn-small" type="button" onClick={() => setRejectingStage((open) => !open)}>Disapprove stage</button>
@@ -718,7 +718,7 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
       ) : null}
       {confirm ? (
         <ConfirmDialog
-          title={confirm === 'approve' ? 'Approve this stage?' : 'Disapprove this stage?'}
+          title={confirm === 'approve' ? 'Approve This Stage?' : 'Disapprove This Stage?'}
           text={confirm === 'approve' ? 'Continue to approve this stage, or cancel to leave it unchanged.' : 'Continue to disapprove this stage, or cancel to leave it unchanged.'}
           onCancel={() => setConfirm(null)}
           onConfirm={() => {

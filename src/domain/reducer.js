@@ -257,7 +257,7 @@ function assignDocumentApprover(state, { requestId, stepId, approverId }) {
   nextState = audit(nextState, approver ? 'Document approval assigned' : 'Document approval cleared', 'request', request.id, `${request.number}: ${step.label}`)
   if (approver) {
     nextState = notify(nextState, [approver.id], {
-      title: `${request.number} documents assigned to you`,
+      title: `${request.number} Documents Assigned to You`,
       body: `Accept or reject each document on ${step.label}, then approve or disapprove the stage.`,
       href: `#/requests/${request.id}`,
     })
@@ -889,7 +889,7 @@ function submitRequest(state, id) {
     `${next.number} entered approval.`,
   )
   nextState = notify(nextState, usersForLevel(nextState, levels[0], next), {
-    title: 'Request to review',
+    title: 'Request to Review',
     body: `${next.number} ${next.title} is waiting for the ${levels[0].role}.`,
     href: `#/requests/${id}`,
   })
@@ -938,21 +938,21 @@ function decideRequest(state, { id, decision, comment }) {
   )
   if (result.pending) {
     nextState = notify(nextState, usersForLevel(nextState, result.pending, request), {
-      title: 'Approval waiting',
+      title: 'Approval Waiting',
       body: `${request.number} ${request.title} needs the ${result.pending.role} level.`,
       href: `#/requests/${id}`,
     })
   }
   if (status === 'returned' || status === 'rejected') {
     nextState = notify(nextState, [request.requesterId], {
-      title: status === 'returned' ? 'Request returned' : 'Request rejected',
+      title: status === 'returned' ? 'Request Returned' : 'Request Rejected',
       body: `${request.number} ${status === 'returned' ? 'needs a correction.' : 'was rejected.'}`,
       href: status === 'returned' ? `#/requests/${id}/edit` : `#/requests/${id}`,
     })
   }
   if (status === 'approved') {
     nextState = notify(nextState, procurementIds(nextState), {
-      title: 'Ready to source',
+      title: 'Ready to Source',
       body: `${request.number} is approved. Collect supplier quotations.`,
       href: `#/requests/${id}`,
     })
@@ -1080,7 +1080,7 @@ function recommendQuotation(state, { requestId, quotationId, justification }) {
     `${chosen.number} sent for designated approval.`,
   )
   nextState = notify(nextState, usersForLevel(nextState, levels[0], nextRequest), {
-    title: 'Quotation recommendation',
+    title: 'Quotation Recommendation',
     body: `${chosen.reference} is recommended on ${request.number}.`,
     href: `#/requests/${requestId}`,
   })
@@ -1143,7 +1143,7 @@ function issueOrder(state, request, chosen, levels, user, comment) {
     `${order.number} generated from ${chosen.number} after quotation approval.`,
   )
   nextState = notify(nextState, [request.requesterId, ...procurementIds(nextState)], {
-    title: 'Purchase order issued',
+    title: 'Purchase Order Issued',
     body: `${order.number} is ready for ${supplier?.name || 'the supplier'}.`,
     href: `#/orders/${order.id}`,
   })
@@ -1181,7 +1181,7 @@ function decideQuotation(state, { requestId, decision, comment }) {
       comment,
     )
     nextState = notify(nextState, procurementIds(nextState), {
-      title: 'Recommendation rejected',
+      title: 'Recommendation Rejected',
       body: `${request.number} is back in sourcing.`,
       href: `#/requests/${requestId}`,
     })
@@ -1202,7 +1202,7 @@ function decideQuotation(state, { requestId, decision, comment }) {
       comment || request.number,
     )
     nextState = notify(nextState, usersForLevel(nextState, result.pending, request), {
-      title: 'Quotation needs another approval',
+      title: 'Quotation Needs Another Approval',
       body: `${request.number} is above the executive threshold.`,
       href: `#/requests/${requestId}`,
     })
@@ -1246,7 +1246,7 @@ function revisePo(state, { id, reason, deliveryTerms, total }) {
       nextState,
       usersForLevel(nextState, { role: 'approver', designatedUserId: state.policy.quotationApproverId, status: 'pending' }),
       {
-        title: 'Purchase order increase',
+        title: 'Purchase Order Increase',
         body: `${order.number} needs approval before the total can rise.`,
         href: `#/orders/${id}`,
       },
@@ -1679,7 +1679,7 @@ function resolveInvoice(state, { id, decision, comment }) {
   if (nextInvoice.status === 'held') {
     const verification = verifications[0]
     nextState = notify(nextState, [verification.assigneeId], {
-      title: 'Verification assigned',
+      title: 'Verification Assigned',
       body: `${verification.number} must be approved before ${invoice.reference} can be paid.`,
       href: `#/projects/${project.id}?verification=${verification.id}`,
     })
@@ -1728,7 +1728,7 @@ function saveVerification(state, { id, checklist, deliveryConfirmed, remarks, ev
     let nextState = { ...state, invoices, verifications: mapById(state.verifications, id, () => refused) }
     if (request) nextState = { ...nextState, requests: mapById(nextState.requests, request.id, () => addHistory(request, user.id, 'Delivery refused', remarks)) }
     nextState = notify(nextState, [...procurementIds(nextState), ...financeIds(nextState)], {
-      title: 'Delivery refused',
+      title: 'Delivery Refused',
       body: `${verification.number} was refused. The invoice cannot be paid.`,
       href: `#/projects/${verification.projectId}`,
     })
@@ -1759,7 +1759,7 @@ function saveVerification(state, { id, checklist, deliveryConfirmed, remarks, ev
   let nextState = { ...state, invoices, projects, verifications: mapById(state.verifications, id, () => approved) }
   if (request) nextState = { ...nextState, requests: mapById(nextState.requests, request.id, () => addHistory(request, user.id, 'Delivery verified', next.remarks)) }
   nextState = notify(nextState, financeIds(nextState), {
-    title: 'Invoice released',
+    title: 'Invoice Released',
     body: invoice ? `${invoice.reference} can now be scheduled for payment.` : `${verification.number} approved.`,
     href: invoice ? `#/invoices/${invoice.id}` : `#/projects/${verification.projectId}`,
   })
@@ -1882,7 +1882,7 @@ function submitSchedule(state, id) {
   )
   nextState = recordScheduleHistory(nextState, schedule, user.id, 'Payment schedule submitted', schedule.number)
   nextState = notify(nextState, usersForLevel(nextState, levels[0]), {
-    title: 'Payment authorisation',
+    title: 'Payment Authorisation',
     body: `${schedule.number} is waiting for authorisation.`,
     href: `#/payments/${id}`,
   })
@@ -1930,7 +1930,7 @@ function decideSchedule(state, { id, decision, comment }) {
     )
     nextState = recordScheduleHistory(nextState, schedule, user.id, 'Payment authorisation recorded', comment || schedule.number)
     nextState = notify(nextState, usersForLevel(nextState, result.pending), {
-      title: 'Payment needs another authorisation',
+      title: 'Payment Needs Another Authorisation',
       body: `${schedule.number} is above the executive threshold.`,
       href: `#/payments/${id}`,
     })
@@ -1974,7 +1974,7 @@ function decideSchedule(state, { id, decision, comment }) {
   )
   nextState = recordScheduleHistory(nextState, schedule, user.id, 'Payment schedule authorised', schedule.number)
   nextState = notify(nextState, financeIds(nextState), {
-    title: 'Schedule authorised',
+    title: 'Schedule Authorised',
     body: `${schedule.number} can be confirmed once the bank payment is made outside this system.`,
     href: `#/payments/${payments[0]?.id || id}`,
   })
@@ -2406,7 +2406,7 @@ function designateStage(state, { requestId, chain, index, designatedUserId }) {
   nextState = audit(nextState, designated ? 'Stage delegated' : 'Stage cleared', 'request', request.id, `${request.number}: ${roleLabel(level.role)}`)
   if (designated) {
     nextState = notify(nextState, [designated.id], {
-      title: `${request.number} delegated to you`,
+      title: `${request.number} Delegated to You`,
       body: `The HOD named you for the ${roleLabel(level.role)} stage.`,
       href: `#/requests/${request.id}`,
     })
@@ -2590,7 +2590,7 @@ function flagRecord(state, { requestId, target, stepId, documentId, note }) {
     return deny(state, 'Choose a request, stage or document to flag.')
   }
   const flagged = nextState.requests.find((item) => item.id === request.id)
-  nextState = notifyFlagWatchers(nextState, flagged, `${request.number} flagged`, `${label} was flagged. Actions stay locked until it is unflagged.`)
+  nextState = notifyFlagWatchers(nextState, flagged, `${request.number} Flagged`, `${label} was flagged. Actions stay locked until it is unflagged.`)
   return flash(audit(nextState, 'Flagged', 'request', request.id, label), 'good', `${label} flagged.`)
 }
 
@@ -2689,7 +2689,7 @@ function requestFlag(state, { requestId, target = 'request', stepId, documentId,
   }
   const nextRequest = addHistory({ ...request, flagRequests: [...(request.flagRequests || []), item] }, user.id, 'Flag requested', `${user.name}: ${note}`)
   let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
-  nextState = notifyFlagAdmins(nextState, `${request.number} flag requested`, `${user.name} asked for ${label} to be flagged.`, `#/requests/${request.id}`)
+  nextState = notifyFlagAdmins(nextState, `${request.number} Flag Requested`, `${user.name} asked for ${label} to be flagged.`, `#/requests/${request.id}`)
   return flash(audit(nextState, 'Flag requested', 'request', request.id, label), 'good', 'Flag request sent to the MD and the site admin.')
 }
 
@@ -2702,7 +2702,7 @@ function ignoreFlagRequest(state, { requestId, flagRequestId }) {
   if (!item || item.status !== 'open') return deny(state, 'That flag request is no longer open.')
   const nextRequest = addHistory(closeOpenFlagRequests(request, 'ignored', user.id, { target: item.target, stepId: item.stepId, documentId: item.documentId }), user.id, 'Flag request ignored', `${user.name} ignored a flag request.`)
   let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
-  nextState = notify(nextState, [item.requestedBy], { title: `${request.number} flag request ignored`, body: 'The MD or the site admin looked at the flag request and left the request unflagged.', href: `#/requests/${request.id}` })
+  nextState = notify(nextState, [item.requestedBy], { title: `${request.number} Flag Request Ignored`, body: 'The MD or the site admin looked at the flag request and left the request unflagged.', href: `#/requests/${request.id}` })
   return flash(audit(nextState, 'Flag request ignored', 'request', request.id, request.number), 'good', 'Flag request ignored.')
 }
 
@@ -2760,7 +2760,7 @@ function requestEdit(state, { requestId, request: payload, reason }) {
   }
   const nextRequest = addHistory({ ...request, editRequests: [...(request.editRequests || []), item] }, user.id, 'Edit requested', `${user.name}: ${note}`)
   let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
-  nextState = notifyFlagAdmins(nextState, `${request.number} edit requested`, `${user.name} asked to change ${request.number}.`, `#/requests/${request.id}`)
+  nextState = notifyFlagAdmins(nextState, `${request.number} Edit Requested`, `${user.name} asked to change ${request.number}.`, `#/requests/${request.id}`)
   return flash(audit(nextState, 'Edit requested', 'request', request.id, request.number), 'good', 'Edit Request sent to the MD and the site admin.', `#/requests/${request.id}`)
 }
 
@@ -2785,7 +2785,7 @@ function approveEditRequest(state, { requestId, editRequestId }) {
   )
   let nextState = { ...applied.nextState, requests: mapById(applied.nextState.requests, request.id, () => nextRequest) }
   nextState = notify(nextState, [item.requestedBy], {
-    title: `${request.number} edit approved`,
+    title: `${request.number} Edit Approved`,
     body: 'The MD or the site admin approved the Edit Request. The request details were replaced.',
     href: `#/requests/${request.id}`,
   })
@@ -2802,7 +2802,7 @@ function ignoreEditRequest(state, { requestId, editRequestId }) {
   const nextRequest = addHistory(closeEditRequest(request, item.id, 'ignored', user.id), user.id, 'Edit Request ignored', `${user.name} ignored an Edit Request.`)
   let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
   nextState = notify(nextState, [item.requestedBy], {
-    title: `${request.number} edit ignored`,
+    title: `${request.number} Edit Ignored`,
     body: 'The MD or the site admin looked at the Edit Request and left the current details in place.',
     href: `#/requests/${request.id}`,
   })
@@ -2848,7 +2848,7 @@ function returnPaymentRequest(state, { requestId, note }) {
   }, user.id, 'Payment request returned', reason)
   let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
   nextState = notify(nextState, [request.requesterId], {
-    title: `${request.number} payment request returned`,
+    title: `${request.number} Payment Request Returned`,
     body: reason,
     href: `#/requests/${request.id}`,
   })
@@ -2958,7 +2958,7 @@ function createPaymentRequest(state, action) {
     requests: mapById(state.requests, request.id, () => nextRequest),
   }
   nextState = notify(nextState, financeIds(state), {
-    title: `${created.number} waiting on accounts`,
+    title: `${created.number} Waiting on Accounts`,
     body: `${request.number}: ${reason}`,
     href: `#/requests/${request.id}`,
   })
@@ -3218,7 +3218,7 @@ function schedulePaymentRequest(state, action) {
     payments: [created.payment, ...(state.payments || [])],
   }
   nextState = notify(nextState, [request.requesterId, paymentRequest.createdBy].filter(Boolean), {
-    title: `${paymentRequest.number} is scheduled`,
+    title: `${paymentRequest.number} Is Scheduled`,
     body: `${request.number} payment request is on Scheduled payments.`,
     href: `#/payments/${created.payment.id}`,
   })
@@ -3252,7 +3252,7 @@ function setPaymentRequestStatus(state, { requestId, paymentRequestId, status, n
   )
   let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
   nextState = notify(nextState, [request.requesterId, paymentRequest.createdBy].filter(Boolean), {
-    title: `${paymentRequest.number} is returned`,
+    title: `${paymentRequest.number} Is Returned`,
     body: reason,
     href: `#/requests/${request.id}`,
   })
@@ -3319,7 +3319,7 @@ function resendPaymentRequest(state, { requestId, paymentRequestId }) {
   )
   let nextState = { ...state, requests: mapById(state.requests, request.id, () => nextRequest) }
   nextState = notify(nextState, financeIds(state), {
-    title: `${paymentRequest.number} waiting on accounts`,
+    title: `${paymentRequest.number} Waiting on Accounts`,
     body: `${request.number}: ${paymentRequest.reason}`,
     href: `#/requests/${request.id}`,
   })

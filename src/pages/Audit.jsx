@@ -11,7 +11,7 @@ export function Audit() {
   const [type, setType] = useState('')
   const [query, setQuery] = useState('')
   if (!['admin', 'management', 'finance'].includes(user.role)) {
-    return <Empty title="The audit trail is open to finance, management and administrators" />
+    return <Empty title="The Audit Trail Is Open to Finance, Management and Administrators" />
   }
   const needle = query.trim().toLowerCase()
   const rows = state.audit
@@ -53,7 +53,7 @@ export function Audit() {
             </tbody>
           </table>
         </div>
-      ) : <Empty title="No audit records yet" />}
+      ) : <Empty title="No Audit Records Yet" />}
     </>
   )
 }

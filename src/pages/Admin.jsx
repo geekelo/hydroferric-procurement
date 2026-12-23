@@ -19,7 +19,7 @@ export function Admin() {
   const user = currentUser(state)
   const [tab, setTab] = useState('people')
   if (!hasPrivilege(user, 'act_manage_users')) {
-    return <Empty title="Administration is limited to administrators" />
+    return <Empty title="Administration Is Limited to Administrators" />
   }
   return (
     <>

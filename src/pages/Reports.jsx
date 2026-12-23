@@ -53,7 +53,7 @@ export function Reports() {
   return (
     <>
       <PageHead kicker={accounts ? 'Accounts' : user.role === 'requester' ? user.department : 'Reports'} title="Reports" lead={lead}>
-        <button className="btn btn-ghost" type="button" onClick={() => downloadPdf(`${fileStem}.pdf`, rows, headers, accounts ? 'Accounts payments report' : 'Report')}>PDF</button>
+        <button className="btn btn-ghost" type="button" onClick={() => downloadPdf(`${fileStem}.pdf`, rows, headers, accounts ? 'Accounts Payments Report' : 'Report')}>PDF</button>
         <button className="btn btn-primary" type="button" onClick={() => downloadXlsx(`${fileStem}.xlsx`, rows, 'Report', headers)}>XLSX</button>
       </PageHead>
       <ReportSummary state={state} user={user} kind={kind} filters={effective} locked={lockedDepartment} />
@@ -102,7 +102,7 @@ export function Reports() {
             </tbody>
           </table>
         </div>
-      ) : <Empty title="Nothing matches this filter" text="Reports show live payments and requests. Clear a filter, or wait until a record is created." />}
+      ) : <Empty title="Nothing Matches This Filter" text="Reports show live payments and requests. Clear a filter, or wait until a record is created." />}
     </>
   )
 }

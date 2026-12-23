@@ -79,13 +79,13 @@ function Workspace() {
     projects: 'Projects',
     payments: 'Payments',
     disbursements: 'Disbursements',
-    'payment-requests': 'Payment requests',
+    'payment-requests': 'Payment Requests',
     'account-requests': 'Requests',
     reports: 'Reports',
     admin: 'Users and Roles',
   }[section] || 'Requisitions'
   useEffect(() => {
-    document.title = `${user ? title : 'Sign in'} · Hydroferric Requisitions`
+    document.title = `${user ? title : 'Sign In'} · Hydroferric Requisitions`
   }, [title, user])
 
   const desk = deskOf(user)
@@ -119,7 +119,7 @@ function Workspace() {
     const [part, key, verb] = route.parts
     const query = route.search
     if (!part || part === 'overview' || part === 'dashboard' || part === 'approvals') return build(home)
-    if (!pageAllowed(desk, part, key, user, verb)) return <Empty title="That page is not on your desk" action={homeLink} />
+    if (!pageAllowed(desk, part, key, user, verb)) return <Empty title="That Page Is Not on Your Desk" action={homeLink} />
     if (part === 'desk' || part === 'pending') return <Desk tab={key === 'done' || part === 'done' ? 'done' : 'pending'} />
     if (part === 'done') return <Desk tab="done" />
     if (part === 'notifications') return <Notifications />
@@ -149,7 +149,7 @@ function Workspace() {
     if (part === 'disbursements') return <Payments view="disbursements" />
     if (part === 'reports') return <Reports />
     if (part === 'admin') return <Admin />
-    return <Empty title="That page is not on your desk" action={homeLink} />
+    return <Empty title="That Page Is Not on Your Desk" action={homeLink} />
   }
 
   // Detail records open over the page the user came from.

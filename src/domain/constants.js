@@ -35,12 +35,12 @@ export const URGENCIES = [
 export const UNITS = ['pcs', 'sets', 'lots', 'kg', 'litres', 'metres', 'days']
 
 export const FLOW = [
-  { id: 'request', index: '01', title: 'Request and approval', text: 'Submission, review and initial approval.' },
+  { id: 'request', index: '01', title: 'Request and Approval', text: 'Submission, review and initial approval.' },
   { id: 'quotation', index: '02', title: 'Quotation', text: 'Sourcing, comparison, recommendation and designated approval.' },
-  { id: 'po', index: '03', title: 'Purchase order', text: 'A numbered order is issued only after quotation approval.' },
-  { id: 'verify', index: '04', title: 'Verify delivery', text: 'Match the invoice to the order, then confirm the milestone.' },
+  { id: 'po', index: '03', title: 'Purchase Order', text: 'A numbered order is issued only after quotation approval.' },
+  { id: 'verify', index: '04', title: 'Verify Delivery', text: 'Match the invoice to the order, then confirm the milestone.' },
   { id: 'pay', index: '05', title: 'Payment', text: 'Schedule, authorise, record confirmation and notify the supplier.' },
-  { id: 'close', index: '06', title: 'Close-out', text: 'Reconcile expenditure, commitments and the audit history.' },
+  { id: 'close', index: '06', title: 'Close-Out', text: 'Reconcile expenditure, commitments and the audit history.' },
 ]
 
 export const REQUEST_STATUS = {

@@ -5,7 +5,7 @@ import { approvalCandidates, usersForLevel } from './workflow.js'
 export const DEFAULT_DOCUMENT_STEPS = [
   {
     id: 'request',
-    label: 'Request initiating documents',
+    label: 'Request Initiating Documents',
     description: 'Documents that start this request.',
     before: 'the request can be approved',
     locked: true,

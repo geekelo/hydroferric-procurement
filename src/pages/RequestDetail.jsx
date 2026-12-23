@@ -40,9 +40,9 @@ export function RequestDetail({ id }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [closeOpen, setCloseOpen] = useState(false)
   const request = state.requests.find((item) => item.id === id)
-  if (!request) return <Empty title="Request not found" />
+  if (!request) return <Empty title="Request Not Found" />
   if (request.listedOnly || !canOpenRequest(state, user, request)) {
-    return <Empty title="This request is not on your desk" />
+    return <Empty title="This Request Is Not on Your Desk" />
   }
 
   const project = projectById(state, request.projectId)
@@ -89,7 +89,7 @@ export function RequestDetail({ id }) {
           {canFlag(user) && !request.archived && !closed ? (
             <FlagControl
               flagged={request.flagged}
-              flagLabel="Flag request"
+              flagLabel="Flag Request"
               unflagLabel="Unflag request"
               onFlag={(note) => store.flagRecord({ requestId: request.id, target: 'request', note })}
               onUnflag={() => store.unflagRecord({ requestId: request.id, target: 'request' })}
@@ -201,7 +201,7 @@ export function RequestDetail({ id }) {
       <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={locked ? null : quoteLevel} />
       {canClose ? (
         <article className="card rq-card">
-          <h2 className="rq-h2">Close request</h2>
+          <h2 className="rq-h2">Close Request</h2>
           <p className="hint">The creator closes the request. Once closed it cannot be reopened, and edit status becomes Closed.</p>
           <button className="btn btn-primary" type="button" onClick={() => setCloseOpen(true)}>Close request</button>
         </article>
@@ -249,7 +249,7 @@ export function RequestDetail({ id }) {
       ) : null}
       {confirmDelete ? (
         <ConfirmDialog
-          title="Delete request"
+          title="Delete Request"
           text={`Delete ${request.number}? This removes the request and its documents.`}
           confirmLabel="Delete"
           onCancel={() => setConfirmDelete(false)}
@@ -281,7 +281,7 @@ function JobStatusCard({ request, user, store }) {
   }
   return (
     <article className="card rq-card">
-      <h2 className="rq-h2">Job status</h2>
+      <h2 className="rq-h2">Job Status</h2>
       <p className="hint">The creator sets the job status while the work is underway. After a payment the request stays partly paid, or moves to paid when the approved cost is covered. Each change is recorded in history.</p>
       <div className="btn-row">
         {JOB_STATUSES.map((status) => (
@@ -312,7 +312,7 @@ function CloseRequestDialog({ request, figures, onCancel, onSubmit }) {
   }
 
   return (
-    <Modal title="Close request" onClose={onCancel} wide className="close-popup">
+    <Modal title="Close Request" onClose={onCancel} wide className="close-popup">
       <form
         className="close-form"
         onSubmit={async (event) => {
@@ -597,7 +597,7 @@ function RequestFlagForm({ onSubmit }) {
     <>
       <button className="btn btn-ghost" type="button" onClick={() => setOpen(true)}><Icon name="flag" size={16} /> Request flag</button>
       {open ? createPortal(
-        <Modal title="Request flag" onClose={close}>
+        <Modal title="Request Flag" onClose={close}>
           <form
             className="flag-popup"
             onSubmit={(event) => {
@@ -628,7 +628,7 @@ function EditRequestPanel({ request, state, store }) {
   if (!rows.length) return null
   return (
     <article className="card rq-card flag-request-panel">
-      <h2 className="rq-h2"><Icon name="edit" size={20} /> Edit requests</h2>
+      <h2 className="rq-h2"><Icon name="edit" size={20} /> Edit Requests</h2>
       <p className="hint">Only the MD and the site admin see these requests. Approve one to replace the current details, or ignore it.</p>
       {rows.map((item) => (
         <div key={item.id} className="flag-request-row">
@@ -653,7 +653,7 @@ function FlagRequestPanel({ request, state, store }) {
   if (!rows.length) return null
   return (
     <article className="card rq-card flag-request-panel">
-      <h2 className="rq-h2"><Icon name="flag" size={20} /> Flag requests</h2>
+      <h2 className="rq-h2"><Icon name="flag" size={20} /> Flag Requests</h2>
       <p className="hint">Only the MD and the site admin see these requests. Ignore one, or flag the request with a compulsory comment.</p>
       {rows.map((item) => (
         <div key={item.id} className="flag-request-row">

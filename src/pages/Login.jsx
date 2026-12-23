@@ -26,7 +26,7 @@ export function Login() {
         {mode === 'api' ? <p className="hint" style={{ color: '#c5d7e8' }}>Connected to the Rails API.</p> : null}
       </section>
       <section className="login-panel">
-        <p className="kicker">Sign in</p>
+        <p className="kicker">Sign In</p>
         <h2>Officer Sign In</h2>
         <p className="lead">Use the email address on your Hydroferric account.</p>
         {!ready ? <p className="hint">Checking the session…</p> : null}

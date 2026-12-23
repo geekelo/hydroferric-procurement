@@ -28,7 +28,7 @@ export function Comments() {
   }, new Map())].sort((a, b) => b[0].localeCompare(a[0]))
 
   const tabs = [
-    { id: 'new', label: 'New comments', short: 'New', icon: 'comment', count: open.length },
+    { id: 'new', label: 'New Comments', short: 'New', icon: 'comment', count: open.length },
     { id: 'resolved', label: 'Closed', icon: 'check', count: resolved.length },
     { id: 'archive', label: 'Archive', icon: 'archive', count: archived.length },
   ]
@@ -66,7 +66,7 @@ export function Comments() {
           open.length ? open.map((comment) => (
             <CommentItem key={comment.id} state={state} user={user} store={store} comment={comment} mode="new" />
           )) : (
-            <Empty icon="check" title="No unresolved comments" text="New comments on uploaded documents appear here." />
+            <Empty icon="check" title="No Unresolved Comments" text="New comments on uploaded documents appear here." />
           )
         ) : null}
 
@@ -108,7 +108,7 @@ export function Comments() {
 
 function ArchiveList({ state, user, store, rows }) {
   if (!rows.length) {
-    return <Empty icon="archive" title="Nothing archived yet" text="Closed comments older than 30 days appear here, grouped by year and month." />
+    return <Empty icon="archive" title="Nothing Archived Yet" text="Closed comments older than 30 days appear here, grouped by year and month." />
   }
   const years = new Map()
   for (const comment of rows) {

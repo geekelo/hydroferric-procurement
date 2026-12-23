@@ -145,14 +145,14 @@ export function Payments({ view = 'all' }) {
   }
 
   if (!canSchedules && !canDisbursements) {
-    return <Empty title="Payments are not on your desk" text="Ask an administrator to grant schedule or disbursement access." />
+    return <Empty title="Payments Are Not on Your Desk" text="Ask an administrator to grant schedule or disbursement access." />
   }
 
   return (
     <>
       <PageHead
         kicker={view === 'all' ? '03 / Payments' : 'Account'}
-        title={view === 'disbursements' ? 'Disbursements' : view === 'schedules' ? 'Scheduled payments' : 'Payments'}
+        title={view === 'disbursements' ? 'Disbursements' : view === 'schedules' ? 'Scheduled Payments' : 'Payments'}
         lead={view === 'disbursements'
           ? 'Recorded bank confirmations and the amounts already paid.'
           : view === 'schedules'
@@ -215,7 +215,7 @@ export function Payments({ view = 'all' }) {
         {canSchedules ? (
           <article className="card card-pad" data-panel="schedules">
             <div className="card-head">
-              <h2>Scheduled payment requests</h2>
+              <h2>Scheduled Payment Requests</h2>
               {canPay ? <button className="btn btn-primary" type="button" disabled={!selectedPayments.length} onClick={() => { void markPaying() }}>Paying</button> : null}
             </div>
             {visibleScheduledRequests.length ? visibleScheduledRequests.map((item) => {
@@ -377,15 +377,15 @@ export function PaymentRecord({ id }) {
   const user = currentUser(state)
   const schedule = state.schedules.find((item) => item.id === id)
   if (schedule) {
-    if (!hasPrivilege(user, 'see_schedules') && !isAccountsDepartment(user)) return <Empty title="Schedules are not on your desk" />
+    if (!hasPrivilege(user, 'see_schedules') && !isAccountsDepartment(user)) return <Empty title="Schedules Are Not on Your Desk" />
     return <ScheduleDetail schedule={schedule} />
   }
   const payment = state.payments.find((item) => item.id === id)
   if (payment) {
-    if (!hasPrivilege(user, 'see_disbursements')) return <Empty title="Disbursements are not on your desk" />
+    if (!hasPrivilege(user, 'see_disbursements')) return <Empty title="Disbursements Are Not on Your Desk" />
     return <PaymentDetail payment={payment} />
   }
-  return <Empty title="Payment record not found" />
+  return <Empty title="Payment Record Not Found" />
 }
 
 function ScheduleDetail({ schedule }) {

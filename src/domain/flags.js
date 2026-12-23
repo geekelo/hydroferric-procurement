@@ -179,7 +179,7 @@ export function executionDatesReady(request) {
 export const EXECUTION_DATE_KINDS = [
   {
     id: 'start',
-    title: 'Start date for execution',
+    title: 'Start Date for Execution',
     dateLabel: 'Date',
     stagePrompt: 'Add stage where the Purchasing order or Waybill or permission to execute was approved.',
     dateKey: 'executionStartDate',
@@ -189,7 +189,7 @@ export const EXECUTION_DATE_KINDS = [
   },
   {
     id: 'end',
-    title: 'End date for execution',
+    title: 'End Date for Execution',
     dateLabel: 'Date',
     stagePrompt: 'Add stage where the execution was confirmed and approved.',
     dateKey: 'executionEndDate',
@@ -199,7 +199,7 @@ export const EXECUTION_DATE_KINDS = [
   },
   {
     id: 'closed',
-    title: 'Closed date for execution',
+    title: 'Closed Date for Execution',
     dateLabel: 'Date of final payment',
     stagePrompt: 'Add stage where the final invoice for payment was approved.',
     dateKey: 'executionClosedDate',

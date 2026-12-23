@@ -40,10 +40,10 @@ export function PaymentRequests({ tab = 'open' }) {
     <>
       <PageHead
         kicker="Account"
-        title="Payment requests"
+        title="Payment Requests"
         lead={lead}
       />
-      <div className="cm-tabs desk-tabs" role="tablist" aria-label="Payment requests">
+      <div className="cm-tabs desk-tabs" role="tablist" aria-label="Payment Requests">
         <a className={`cm-tab ${!returnedTab && !acceptedTab ? 'on' : ''}`} href="#/payment-requests" role="tab" aria-selected={!returnedTab && !acceptedTab}>Open ({openCount})</a>
         <a className={`cm-tab ${acceptedTab ? 'on' : ''}`} href="#/payment-requests/accepted" role="tab" aria-selected={acceptedTab}>Accepted ({acceptedCount})</a>
         <a className={`cm-tab ${returnedTab ? 'on' : ''}`} href="#/payment-requests/returned" role="tab" aria-selected={returnedTab}>Returned ({returnedCount})</a>
@@ -97,7 +97,7 @@ export function PaymentRequests({ tab = 'open' }) {
             </tbody>
           </table>
         </div>
-      ) : <Empty title="No payment requests in this view" text={acceptedTab ? 'Scheduled payment requests appear here after accounts accepts them.' : 'Make a payment request on a requisition.'} />}
+      ) : <Empty title="No Payment Requests in This View" text={acceptedTab ? 'Scheduled payment requests appear here after accounts accepts them.' : 'Make a payment request on a requisition.'} />}
     </>
   )
 }

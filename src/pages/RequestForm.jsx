@@ -32,21 +32,21 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
 
-  if (id && !existing) return <Empty title="Request not found" text="It may have been removed with a backup restore." />
+  if (id && !existing) return <Empty title="Request Not Found" text="It may have been removed with a backup restore." />
   if (existing && requestIsClosed(existing)) {
-    return <Empty title="Edit status is Closed" text="This request is closed and cannot be reopened or edited." action={<a className="btn btn-primary" href={`#/requests/${id}`}>Open request</a>} />
+    return <Empty title="Edit Status Is Closed" text="This request is closed and cannot be reopened or edited." action={<a className="btn btn-primary" href={`#/requests/${id}`}>Open request</a>} />
   }
   if (existing && editingRequest && !canRequestEdit(state, user, existing)) {
-    return <Empty title="This request can still be edited directly" action={<a className="btn btn-primary" href={`#/requests/${id}/edit`}>Edit request</a>} />
+    return <Empty title="This Request Can Still Be Edited Directly" action={<a className="btn btn-primary" href={`#/requests/${id}/edit`}>Edit request</a>} />
   }
   if (existing && !editingRequest && !canDirectlyEditRequest(state, user, existing)) {
-    return <Empty title="This request can no longer be edited" text="Send an Edit Request. The MD and the site admin can approve it, and the new details then replace the current ones." action={<a className="btn btn-primary" href={`#/requests/${id}/edit-request`}>Edit Request</a>} />
+    return <Empty title="This Request Can No Longer Be Edited" text="Send an Edit Request. The MD and the site admin can approve it, and the new details then replace the current ones." action={<a className="btn btn-primary" href={`#/requests/${id}/edit-request`}>Edit Request</a>} />
   }
   if (existing && !canManageRequest(user, existing)) {
-    return <Empty title="This request belongs to another requester" />
+    return <Empty title="This Request Belongs to Another Requester" />
   }
   if (!existing && !projects.length) {
-    return <Empty title="No project is available" text="Create a project, or wait for Uncategorized Requests to be ready." action={<a className="btn btn-primary" href="#/projects/new">New project</a>} />
+    return <Empty title="No Project Is Available" text="Create a project, or wait for Uncategorized Requests to be ready." action={<a className="btn btn-primary" href="#/projects/new">New project</a>} />
   }
 
   const preview = {
