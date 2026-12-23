@@ -765,12 +765,13 @@ const COST_MARKS = [
   ['committed', 'Amount committed', 'teal', 'file'],
   ['toBalance', 'Amount to balance', 'magenta', 'audit'],
   ['extra', 'Scheduled Payments', 'warn', 'pay'],
+  ['actual', 'Amount paid', 'good', 'check'],
   ['total', 'Total cost', 'good', 'chart'],
 ]
 
 export function CostFigures({ figures, colorful = false }) {
   return (
-    <section className={`stat-grid stats-five ${colorful ? 'cost-color' : ''}`}>
+    <section className={`stat-grid stats-six ${colorful ? 'cost-color' : ''}`}>
       {COST_MARKS.map(([key, label, tone, icon]) => (
         <article className={`stat tone-${tone}`} key={key}>
           {colorful ? <span className="cost-mark" aria-hidden="true"><Icon name={icon} size={16} /></span> : null}

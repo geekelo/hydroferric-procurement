@@ -196,7 +196,8 @@ export function PaymentRequestsCard({ request, user, store, state, locked }) {
                   <div><dt>Expected payment</dt><dd>{formatDate(item.expectedDate)}</dd></div>
                   {item.note ? <div><dt>Note</dt><dd>{item.note}</dd></div> : null}
                   {item.status === 'returned' && item.returnNote ? <div><dt>Returned</dt><dd>{item.returnNote}</dd></div> : null}
-                  {item.scheduleType ? <div><dt>Schedule</dt><dd>{item.scheduleType === 'one-off' ? `One-off · ${formatDate(item.scheduleDate)}` : paymentScheduleLabel(item)}</dd></div> : null}
+                  {item.scheduleType ? <div><dt>Schedule</dt><dd>{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate)}` : paymentScheduleLabel(item)}</dd></div> : null}
+                  {item.paymentId ? <div><dt>Payment</dt><dd><a href={`#/payments/${item.paymentId}`}>Open payment</a></dd></div> : null}
                 </dl>
                 <p className="muted">Made by {personName(state, item.createdBy)} · {formatWhen(item.createdAt)}</p>
                 {canSchedule || canReturn ? (
@@ -214,7 +215,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked }) {
                 {canDelete ? (
                   <button className="btn btn-danger btn-small" type="button" onClick={() => setPendingDelete(item)}>Delete</button>
                 ) : item.status === 'pending' && !item.archived ? null : (
-                  <p className="hint">{item.archived ? 'This payment request is archived.' : item.status === 'scheduled' ? 'This payment request is on Scheduled payments.' : 'This payment request can no longer be deleted.'}</p>
+                  <p className="hint">{item.archived ? 'This payment request is archived.' : item.status === 'scheduled' || item.status === 'processing' ? 'This payment request is on Scheduled payments.' : item.status === 'disbursed' ? 'This payment request is disbursed.' : 'This payment request can no longer be deleted.'}</p>
                 )}
               </article>
             )

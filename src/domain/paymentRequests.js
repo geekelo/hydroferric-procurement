@@ -1,3 +1,4 @@
+import { todayISO } from '../lib/format.js'
 import { documentStepsFor } from './documents.js'
 
 function isAccountsUser(user) {
@@ -73,6 +74,18 @@ export function scheduledPaymentRequests(state) {
 export function scheduledPaymentAmount(request) {
   return paymentRequestsOf(request)
     .filter((item) => SCHEDULED_PAYMENT_REQUEST_STATUSES.includes(item.status) && !item.archived)
+    .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+}
+
+export function processingPaymentAmount(request) {
+  return paymentRequestsOf(request)
+    .filter((item) => ['scheduled', 'processing'].includes(item.status) && !item.archived)
+    .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+}
+
+export function paidPaymentRequestAmount(request) {
+  return paymentRequestsOf(request)
+    .filter((item) => item.status === 'disbursed' && !item.archived)
     .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
 }
 
@@ -159,9 +172,77 @@ function weekdayLabels(ids) {
   return WEEKDAYS.filter((day) => ids.includes(day.id)).map((day) => day.label)
 }
 
+export function paymentReceiverDetails(item) {
+  return [item?.bankName, item?.accountName, item?.accountNumber, item?.bankCode, item?.paymentDetails]
+    .map((value) => String(value || '').trim())
+    .filter(Boolean)
+    .join(' · ')
+}
+
+export function paymentScheduleTypeLabel(item) {
+  if (item?.scheduleType === 'recurrent') return 'Recurrent'
+  if (item?.scheduleType === 'one-off') return 'One-time'
+  return '—'
+}
+
+function parseDay(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return null
+  const [year, month, day] = String(value).split('-').map(Number)
+  return new Date(year, month - 1, day)
+}
+
+function dayISO(date) {
+  const pad = (value) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function eachDay(from, to, visit) {
+  const start = parseDay(from)
+  const end = parseDay(to)
+  if (!start || !end || start > end) return false
+  for (const cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+    if (visit(new Date(cursor))) return true
+  }
+  return false
+}
+
+export function paymentRequestOccursInRange(item, from, to) {
+  if (!from || !to) return true
+  if (!item || item.archived) return false
+  if (item.scheduleType === 'one-off' || !item.scheduleType) {
+    const date = item.scheduleDate || item.expectedDate || ''
+    return Boolean(date && date >= from && date <= to)
+  }
+  const frequency = item.recurrence?.frequency
+  if (frequency === 'daily') return true
+  if (frequency === 'weekly' || frequency === 'biweekly') {
+    const days = item.recurrence?.weekdays || []
+    return eachDay(from, to, (date) => days.includes(date.getDay()))
+  }
+  if (frequency === 'monthly') {
+    const dates = item.recurrence?.monthDays || []
+    return eachDay(from, to, (date) => dates.includes(date.getDate()))
+  }
+  return false
+}
+
+export function paymentRequestScheduleDate(item, today = todayISO()) {
+  if (!item) return ''
+  if (item.scheduleType === 'one-off') return item.scheduleDate || item.expectedDate || ''
+  if (item.scheduleType !== 'recurrent') return item.expectedDate || ''
+  const start = parseDay(today) || new Date()
+  for (let offset = 0; offset < 62; offset += 1) {
+    const cursor = new Date(start)
+    cursor.setDate(start.getDate() + offset)
+    const iso = dayISO(cursor)
+    if (paymentRequestOccursInRange(item, iso, iso)) return iso
+  }
+  return item.expectedDate || ''
+}
+
 export function paymentScheduleLabel(item) {
   if (!item || item.scheduleType === 'one-off') {
-    return item?.scheduleDate ? `One-off · ${item.scheduleDate}` : 'One-off'
+    return item?.scheduleDate ? `One-time · ${item.scheduleDate}` : 'One-time'
   }
   if (item.scheduleType !== 'recurrent') return ''
   const frequency = item.recurrence?.frequency
@@ -208,6 +289,8 @@ export function normalizePaymentRequest(item) {
     archivedBy: item?.archivedBy || null,
     scheduleType,
     scheduleDate: String(item?.scheduleDate || '').trim(),
+    scheduleId: String(item?.scheduleId || '').trim(),
+    paymentId: String(item?.paymentId || '').trim(),
     recurrence: {
       frequency,
       weekdays: uniqueNumbers(item?.recurrence?.weekdays, 0, 6),

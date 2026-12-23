@@ -1,7 +1,7 @@
 import { roleLabel } from './constants.js'
 import { todayISO } from '../lib/format.js'
 import { documentStepsFor, documentsForRequest, stageSettled, stepLock } from './documents.js'
-import { scheduledPaymentAmount } from './paymentRequests.js'
+import { paymentRequestsOf, processingPaymentAmount } from './paymentRequests.js'
 import {
   canOpenRequest,
   openableRequests,
@@ -100,17 +100,25 @@ export function requestFigures(state, request) {
   const invoiceIds = new Set(
     state.invoices.filter((invoice) => invoice.requestId === request.id).map((invoice) => invoice.id),
   )
-  const actual = state.payments
-    .filter((payment) => invoiceIds.has(payment.invoiceId))
+  const linkedPayments = state.payments.filter((payment) => payment.paymentRequestId && payment.requestId === request.id)
+  const linkedPaid = linkedPayments.reduce((sum, payment) => sum + disbursed(payment), 0)
+  const invoicePaid = state.payments
+    .filter((payment) => invoiceIds.has(payment.invoiceId) && !payment.paymentRequestId)
     .reduce((sum, payment) => sum + disbursed(payment), 0)
-  const extra = scheduledPaymentAmount(request)
+  const recordedRequestIds = new Set(linkedPayments.filter((payment) => disbursed(payment) > 0).map((payment) => payment.paymentRequestId))
+  const legacyPaid = paymentRequestsOf(request)
+    .filter((item) => item.status === 'disbursed' && !item.archived && !recordedRequestIds.has(item.id))
+    .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+  const requestPaid = linkedPaid + legacyPaid
+  const actual = invoicePaid + requestPaid
+  const extra = processingPaymentAmount(request)
   return {
     approved,
     committed,
     actual,
     toBalance: approved - committed,
     extra,
-    total: committed + extra,
+    total: committed + extra + requestPaid,
   }
 }
 
@@ -118,13 +126,22 @@ export function projectFigures(state, projectId) {
   const project = projectById(state, projectId)
   const orders = state.orders.filter((order) => order.projectId === projectId && order.status !== 'cancelled')
   const committed = orders.reduce((sum, order) => sum + Number(order.total), 0)
+  const projectRequests = (state.requests || []).filter((request) => request.projectId === projectId)
+  const requestIds = new Set(projectRequests.map((request) => request.id))
+  const linkedPayments = state.payments.filter((payment) => payment.paymentRequestId && requestIds.has(payment.requestId))
+  const linkedPaid = linkedPayments.reduce((sum, payment) => sum + disbursed(payment), 0)
+  const recordedRequestIds = new Set(linkedPayments.filter((payment) => disbursed(payment) > 0).map((payment) => payment.paymentRequestId))
+  const legacyPaid = projectRequests.reduce((sum, request) => (
+    sum + paymentRequestsOf(request)
+      .filter((item) => item.status === 'disbursed' && !item.archived && !recordedRequestIds.has(item.id))
+      .reduce((inner, item) => inner + (Number(item.amount) || 0), 0)
+  ), 0)
+  const requestPaid = linkedPaid + legacyPaid
   const actual = state.payments
-    .filter((payment) => payment.projectId === projectId)
-    .reduce((sum, payment) => sum + disbursed(payment), 0)
+    .filter((payment) => payment.projectId === projectId && !payment.paymentRequestId)
+    .reduce((sum, payment) => sum + disbursed(payment), 0) + requestPaid
   const approved = project?.budget || 0
-  const extra = (state.requests || [])
-    .filter((request) => request.projectId === projectId)
-    .reduce((sum, request) => sum + scheduledPaymentAmount(request), 0)
+  const extra = projectRequests.reduce((sum, request) => sum + processingPaymentAmount(request), 0)
   return {
     budget: approved,
     approved,
@@ -134,7 +151,7 @@ export function projectFigures(state, projectId) {
     available: approved - committed,
     toBalance: approved - committed,
     extra,
-    total: committed + extra,
+    total: committed + extra + requestPaid,
   }
 }
 

@@ -1,5 +1,61 @@
 // Filter terms and derived dates shared by the procurement and accounts lists.
 
+export const PAYMENT_WINDOWS = [
+  { id: 'month', label: 'All payments for this month' },
+  { id: 'today', label: 'Payments for today' },
+  { id: 'tomorrow', label: 'Payments for tomorrow' },
+  { id: 'week', label: 'Payments for this week' },
+  { id: 'nextweek', label: 'Payments for next week' },
+]
+
+function padDay(value) {
+  return String(value).padStart(2, '0')
+}
+
+function isoFromDate(date) {
+  return `${date.getFullYear()}-${padDay(date.getMonth() + 1)}-${padDay(date.getDate())}`
+}
+
+function startOfWeek(date) {
+  const next = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  const day = next.getDay()
+  next.setDate(next.getDate() + (day === 0 ? -6 : 1 - day))
+  return next
+}
+
+export function paymentWindowRange(id, today = new Date()) {
+  const day = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  if (id === 'today') {
+    const iso = isoFromDate(day)
+    return { from: iso, to: iso }
+  }
+  if (id === 'tomorrow') {
+    const next = new Date(day)
+    next.setDate(day.getDate() + 1)
+    const iso = isoFromDate(next)
+    return { from: iso, to: iso }
+  }
+  if (id === 'week' || id === 'nextweek') {
+    const start = startOfWeek(day)
+    if (id === 'nextweek') start.setDate(start.getDate() + 7)
+    const end = new Date(start)
+    end.setDate(start.getDate() + 6)
+    return { from: isoFromDate(start), to: isoFromDate(end) }
+  }
+  const from = new Date(day.getFullYear(), day.getMonth(), 1)
+  const to = new Date(day.getFullYear(), day.getMonth() + 1, 0)
+  return { from: isoFromDate(from), to: isoFromDate(to) }
+}
+
+export function dateInRange(value, from, to) {
+  const day = String(value || '').slice(0, 10)
+  if (!from && !to) return true
+  if (!day) return false
+  if (from && day < from) return false
+  if (to && day > to) return false
+  return true
+}
+
 export const PAYMENT_TERMS = [
   { id: 'daily', label: 'Paid daily' },
   { id: 'weekly', label: 'Paid weekly' },

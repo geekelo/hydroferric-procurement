@@ -92,7 +92,9 @@ export function requestCommitted(state, request) {
 
 export function requestPaid(state, request) {
   const invoiceIds = new Set(state.invoices.filter((invoice) => invoice.requestId === request.id).map((invoice) => invoice.id))
-  return state.payments.filter((payment) => invoiceIds.has(payment.invoiceId)).reduce((sum, payment) => sum + disbursed(payment), 0)
+  return state.payments
+    .filter((payment) => invoiceIds.has(payment.invoiceId) || payment.requestId === request.id)
+    .reduce((sum, payment) => sum + disbursed(payment), 0)
 }
 
 export function buildReport(state, kind, filters) {
@@ -232,6 +234,7 @@ export function buildReport(state, kind, filters) {
           'Amount committed': money(figures.committed),
           'Amount to balance': money(figures.toBalance),
           'Scheduled Payments': money(figures.extra),
+          'Amount paid': money(figures.actual),
           'Total cost': money(figures.total),
           'Verifications open': open,
           'Verifications approved': verified,

@@ -14,12 +14,11 @@ import {
 import { useStore } from '../domain/store.jsx'
 import {
   alreadyActed,
-  candidatesForLevel,
   pendingLevel,
   requestTotal,
   userMayDecide,
 } from '../domain/workflow.js'
-import { canDelegateStage, requestIsSaved } from '../domain/desk.js'
+import { requestIsSaved } from '../domain/desk.js'
 import { canDirectlyEditRequest, canRequestEdit, canSeeEditRequests, openEditRequests } from '../domain/edits.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
 import { CostFigures, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
@@ -31,7 +30,7 @@ import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { canDeleteRequest } from '../domain/projects.js'
 import { PaymentRequestsCard } from '../components/PaymentRequests.jsx'
-import { Badge, Chain, ConfirmDialog, DecisionForm, Empty, Field, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
+import { Chain, ConfirmDialog, DecisionForm, Empty, Field, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
 export function RequestDetail({ id }) {
   const store = useStore()
@@ -184,7 +183,6 @@ export function RequestDetail({ id }) {
             <Chain links={related} />
           </div>
         ) : null}
-        <ApprovalTrail state={state} request={request} locked={locked} />
       </article>
       {level && !locked ? <RequestDecision request={request} level={level} user={user} state={state} store={store} /> : null}
       {requestIsSaved(request) ? <Notice>Saved. Approve the initiating documents, then submit this request for approval.</Notice> : null}
@@ -264,50 +262,6 @@ function JobStatusCard({ request, user, store }) {
   )
 }
 
-function trailEmptyLabel(request) {
-  if (requestIsSaved(request)) return 'This request is saved. Submit it for approval after the initiating documents are approved.'
-  if (request.status === 'returned') return 'This request was returned. Edit and resubmit to start the approval trail again.'
-  return 'No approval trail yet.'
-}
-
-function trailSummary(request) {
-  const levels = [...(request.approval?.levels || []), ...(request.quoteApproval?.levels || [])]
-  if (!levels.length) {
-    if (requestIsSaved(request)) return { label: 'Saved', tone: 'neutral' }
-    if (request.status === 'returned') return { label: 'Returned', tone: 'warn' }
-    return { label: 'Not in approval', tone: 'neutral' }
-  }
-  const rejected = levels.find((level) => level.status === 'rejected')
-  if (rejected) return { label: 'Rejected', tone: 'bad' }
-  const returned = levels.find((level) => level.status === 'returned')
-  if (returned) return { label: 'Returned', tone: 'warn' }
-  const pending = levels.find((level) => level.status === 'pending')
-  if (pending) return { label: roleLabel(pending.role), tone: 'info' }
-  if (levels.every((level) => level.status === 'approved')) return { label: 'Approved', tone: 'good' }
-  return { label: 'In approval', tone: 'info' }
-}
-
-function ApprovalTrail({ state, request, locked = false }) {
-  const summary = trailSummary(request)
-  return (
-    <section className="rq-trail" aria-label="Approval trail">
-      <div className="rq-mark">
-        <small>Approval trail</small>
-        <span className={`rq-status tone-${summary.tone}`}>{summary.label}</span>
-      </div>
-      <LevelList state={state} request={request} chain="approval" levels={request.approval?.levels} emptyLabel={trailEmptyLabel(request)} locked={locked} />
-      {request.quoteApproval ? (
-        <>
-          <div className="rq-mark">
-            <small>Quotation approval</small>
-          </div>
-          <LevelList state={state} request={request} chain="quoteApproval" levels={request.quoteApproval.levels} locked={locked} />
-        </>
-      ) : null}
-    </section>
-  )
-}
-
 function Progress({ steps }) {
   const current = steps.findIndex((step) => !step.done)
   return (
@@ -333,69 +287,6 @@ function RqFact({ icon, label, children }) {
         <strong>{children}</strong>
       </span>
     </div>
-  )
-}
-
-const LEVEL_STATUS = {
-  pending: { label: 'Waiting', tone: 'info' },
-  waiting: { label: 'Queued', tone: 'neutral' },
-  approved: { label: 'Approved', tone: 'good' },
-  rejected: { label: 'Rejected', tone: 'bad' },
-  returned: { label: 'Returned', tone: 'warn' },
-}
-
-function LevelList({ state, request, chain, levels, emptyLabel = 'Not in approval.', locked = false }) {
-  const store = useStore()
-  const user = currentUser(state)
-  const canDelegate = !locked && canDelegateStage(user, request)
-  const [changing, setChanging] = useState('')
-  if (!levels?.length) return <p className="hint">{emptyLabel}</p>
-  return (
-    <ol className="trail">
-      {levels.map((level, index) => {
-        const who = level.actorId || level.designatedUserId
-        const open = ['pending', 'waiting'].includes(level.status)
-        const candidates = candidatesForLevel(state, level, request, user)
-        const key = `${chain}-${level.role}-${index}`
-        const badge = open
-          ? { label: roleLabel(level.role), tone: level.status === 'pending' ? 'info' : 'neutral' }
-          : (LEVEL_STATUS[level.status] || { label: roleLabel(level.role), tone: 'neutral' })
-        return (
-          <li key={key}>
-            <i className={`trail-dot ${level.status}`} aria-hidden="true" />
-            <span className="trail-status">
-              <Badge tone={badge.tone}>{badge.label}</Badge>
-            </span>
-            <div>
-              {open ? null : <strong>{roleLabel(level.role)}</strong>}
-              {who ? <strong className="trail-approver">{personName(state, who)}</strong> : <span>No officer assigned</span>}
-              {level.comment ? <p>{level.comment}</p> : null}
-              {canDelegate && open ? (
-                changing === key ? (
-                  <label className="rq-delegate">
-                    <span>Assign for approval</span>
-                    <select
-                      aria-label={`Change approval for ${roleLabel(level.role)}`}
-                      value={level.designatedUserId || ''}
-                      onChange={(event) => {
-                        store.designateStage({ requestId: request.id, chain, index, designatedUserId: event.target.value })
-                        setChanging('')
-                      }}
-                    >
-                      <option value="">Anyone for this stage</option>
-                      {candidates.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.department}</option>)}
-                    </select>
-                  </label>
-                ) : (
-                  <button className="btn btn-small btn-ghost" type="button" onClick={() => setChanging(key)}>Change approval</button>
-                )
-              ) : null}
-            </div>
-            <time>{level.at ? formatWhen(level.at) : ''}</time>
-          </li>
-        )
-      })}
-    </ol>
   )
 }
 

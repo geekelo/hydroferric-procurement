@@ -6,8 +6,8 @@ import { accountSummary, currentUser, personName, supplierById } from '../domain
 import { useStore } from '../domain/store.jsx'
 import { disbursed, invoiceOutstanding, lockedAmount, pendingLevel, userMayDecide, alreadyActed } from '../domain/workflow.js'
 import { formatDate, formatWhen, money, todayISO } from '../lib/format.js'
-import { PAYMENT_TERMS, paymentTermLabel, supplierTermMatches } from '../domain/filters.js'
-import { paymentScheduleLabel, scheduledPaymentRequests } from '../domain/paymentRequests.js'
+import { PAYMENT_WINDOWS, dateInRange, paymentTermLabel, paymentWindowRange } from '../domain/filters.js'
+import { paymentReceiverDetails, paymentRequestOccursInRange, paymentRequestScheduleDate, paymentScheduleLabel, paymentScheduleTypeLabel, scheduledPaymentRequests } from '../domain/paymentRequests.js'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { DecisionForm, Empty, Field, Notice, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
@@ -27,16 +27,16 @@ export function Payments({ view = 'all' }) {
   const [from, setFrom] = useState(shift(-45))
   const [to, setTo] = useState(shift(30))
   const [picked, setPicked] = useState({})
-  const [terms, setTerms] = useState('')
-  const [days, setDays] = useState('')
+  const [windowId, setWindowId] = useState('month')
   const [panel, setPanel] = useState(() => (canSchedules ? 'schedules' : 'disbursements'))
+  const range = paymentWindowRange(windowId)
   const own = new Set(state.requests.filter((request) => request.requesterId === user.id).map((request) => request.id))
   const eligible = useMemo(() => state.invoices.filter((invoice) => {
     if (!['approved', 'partially_paid'].includes(invoice.status)) return false
     if (invoice.dueDate < from || invoice.dueDate > to) return false
-    if (!supplierTermMatches(supplierById(state, invoice.supplierId), terms, days)) return false
+    if (!dateInRange(invoice.dueDate, range.from, range.to)) return false
     return invoiceOutstanding(invoice) - lockedAmount(state, invoice.id) > 0
-  }), [state, from, to, terms, days])
+  }), [state, from, to, range.from, range.to])
 
   useEffect(() => {
     if (panel === 'schedules' && !canSchedules && canDisbursements) setPanel('disbursements')
@@ -52,12 +52,30 @@ export function Payments({ view = 'all' }) {
     })
   }
 
-  const visibleSchedules = state.schedules.filter((schedule) => user.role !== 'requester' || schedule.lines.some((line) => own.has(state.invoices.find((invoice) => invoice.id === line.invoiceId)?.requestId)))
+  const visibleSchedules = state.schedules
+    .filter((schedule) => user.role !== 'requester' || own.has(schedule.requestId) || schedule.lines.some((line) => own.has(state.invoices.find((invoice) => invoice.id === line.invoiceId)?.requestId)))
+    .filter((schedule) => {
+      if (schedule.kind === 'payment-request') {
+        const item = scheduledPaymentRequests(state).find((row) => row.id === schedule.paymentRequestId)
+        return item ? paymentRequestOccursInRange(item, range.from, range.to) : dateInRange(schedule.date || schedule.from, range.from, range.to)
+      }
+      return !(schedule.to < range.from || schedule.from > range.to)
+    })
   const visibleScheduledRequests = scheduledPaymentRequests(state)
     .filter((item) => user.role !== 'requester' || item.requesterId === user.id || item.createdBy === user.id)
+    .filter((item) => paymentRequestOccursInRange(item, range.from, range.to))
   const visiblePayments = state.payments
-    .filter((payment) => user.role !== 'requester' || own.has(state.invoices.find((invoice) => invoice.id === payment.invoiceId)?.requestId))
-    .filter((payment) => supplierTermMatches(supplierById(state, payment.supplierId), terms, days))
+    .filter((payment) => user.role !== 'requester' || own.has(payment.requestId) || own.has(state.invoices.find((invoice) => invoice.id === payment.invoiceId)?.requestId))
+    .filter((payment) => {
+      if (payment.paymentRequestId) {
+        const item = scheduledPaymentRequests(state).find((row) => row.id === payment.paymentRequestId)
+        if (item) return paymentRequestOccursInRange(item, range.from, range.to)
+        return dateInRange(payment.scheduleDate, range.from, range.to)
+      }
+      const dates = (payment.disbursements || []).map((item) => item.date)
+      if (dates.length) return dates.some((day) => dateInRange(day, range.from, range.to))
+      return true
+    })
 
   if (!canSchedules && !canDisbursements) {
     return <Empty title="Payments are not on your desk" text="Ask an administrator to grant schedule or disbursement access." />
@@ -76,13 +94,9 @@ export function Payments({ view = 'all' }) {
       />
       <Notice>{PAYMENT_CONTROL}</Notice>
       <div className="toolbar filter-grid">
-        <select value={terms} onChange={(event) => { setTerms(event.target.value); if (event.target.value !== 'days') setDays('') }} aria-label="Payment terms">
-          <option value="">All payment terms</option>
-          {PAYMENT_TERMS.map((term) => <option key={term.id} value={term.id}>{term.label}</option>)}
+        <select value={windowId} onChange={(event) => setWindowId(event.target.value)} aria-label="Payment filter">
+          {PAYMENT_WINDOWS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
-        {terms === 'days' ? (
-          <input type="number" min="1" value={days} onChange={(event) => setDays(event.target.value)} placeholder="Number of days" aria-label="Number of days" />
-        ) : null}
       </div>
       {canCreate && canSchedules ? (
         <form className="card card-pad stack" onSubmit={(event) => {
@@ -133,25 +147,29 @@ export function Payments({ view = 'all' }) {
             <h2>Scheduled payment requests</h2>
             {visibleScheduledRequests.length ? visibleScheduledRequests.map((item) => (
               <p key={item.id}>
-                <a href={`#/requests/${item.requestId}`}>{item.number}</a>
+                <a href={item.paymentId ? `#/payments/${item.paymentId}` : `#/requests/${item.requestId}`}>{item.number}</a>
                 {' · '}{item.vendorName}
                 {' · '}{money(item.amount)}
-                {' · '}{item.scheduleType === 'one-off' ? `One-off · ${formatDate(item.scheduleDate)}` : paymentScheduleLabel(item)}
+                {' · '}{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate)}` : paymentScheduleLabel(item)}
                 {' · '}<StatusBadge map={{ scheduled: { label: 'Scheduled', tone: 'info' }, processing: { label: 'Processing', tone: 'teal' }, disbursed: { label: 'Disbursed', tone: 'good' } }} status={item.status} />
               </p>
-            )) : <p className="hint">No scheduled payment requests yet.</p>}
+            )) : <p className="hint">No scheduled payment requests in this filter.</p>}
             <h2>Schedules</h2>
             {visibleSchedules.length ? visibleSchedules.map((schedule) => (
-              <p key={schedule.id}><a href={`#/payments/${schedule.id}`}>{schedule.number}</a> · {formatDate(schedule.from)} – {formatDate(schedule.to)} · <StatusBadge map={SCHEDULE_STATUS} status={schedule.status} /></p>
-            )) : <p className="hint">No schedules yet.</p>}
+              <p key={schedule.id}>
+                <a href={`#/payments/${schedule.id}`}>{schedule.number}</a>
+                {' · '}{schedule.kind === 'payment-request' ? `${formatDate(schedule.date || schedule.from)} · ${schedule.scheduleTypeLabel || paymentScheduleTypeLabel(schedule)}` : `${formatDate(schedule.from)} – ${formatDate(schedule.to)}`}
+                {' · '}<StatusBadge map={SCHEDULE_STATUS} status={schedule.status} />
+              </p>
+            )) : <p className="hint">No schedules in this filter.</p>}
           </article>
         ) : null}
         {canDisbursements ? (
           <article className="card card-pad" data-panel="disbursements">
             <h2>Disbursements</h2>
             {visiblePayments.length ? visiblePayments.map((payment) => (
-              <p key={payment.id}><a href={`#/payments/${payment.id}`}>{payment.number}</a> · {supplierById(state, payment.supplierId)?.name} · {money(disbursed(payment))} of {money(payment.approvedAmount)}</p>
-            )) : <p className="hint">No disbursements recorded yet.</p>}
+              <p key={payment.id}><a href={`#/payments/${payment.id}`}>{payment.number}</a> · {payment.vendorName || supplierById(state, payment.supplierId)?.name || 'Payment'} · {money(disbursed(payment))} of {money(payment.approvedAmount)}</p>
+            )) : <p className="hint">No disbursements in this filter.</p>}
           </article>
         ) : null}
       </section>
@@ -181,7 +199,35 @@ function ScheduleDetail({ schedule }) {
   const [comment, setComment] = useState('')
   const level = schedule.status === 'pending_approval' ? pendingLevel(schedule.approval?.levels) : null
   const canDecide = level && userMayDecide(state, user, level) && !alreadyActed(schedule.approval?.levels || [], user)
-  const total = schedule.lines.reduce((sum, line) => sum + Number(line.amount), 0)
+  const total = schedule.kind === 'payment-request' ? Number(schedule.amount) || 0 : schedule.lines.reduce((sum, line) => sum + Number(line.amount), 0)
+  const request = state.requests.find((item) => item.id === schedule.requestId)
+  const paymentRequest = request?.paymentRequests?.find((item) => item.id === schedule.paymentRequestId)
+  if (schedule.kind === 'payment-request') {
+    return (
+      <>
+        <PageHead kicker="03 / Payments" title={schedule.number} lead={`${paymentScheduleTypeLabel(paymentRequest || schedule)} · prepared by ${personName(state, schedule.createdBy)}`}>
+          <StatusBadge map={SCHEDULE_STATUS} status={schedule.status} />
+        </PageHead>
+        <Notice>{PAYMENT_CONTROL}</Notice>
+        <article className="card card-pad">
+          <dl className="meta">
+            <div><dt>Date</dt><dd>{formatDate(schedule.date || paymentRequestScheduleDate(paymentRequest) || schedule.from)}</dd></div>
+            <div><dt>Schedule type</dt><dd>{paymentRequest?.scheduleType === 'recurrent' ? paymentScheduleLabel(paymentRequest) : (schedule.scheduleTypeLabel || paymentScheduleTypeLabel(paymentRequest || schedule))}</dd></div>
+            <div><dt>Request</dt><dd>{request ? <a href={`#/requests/${request.id}`}>{request.number} · {request.title}</a> : '—'}</dd></div>
+            <div><dt>Receiver details</dt><dd>{schedule.receiverDetails || paymentReceiverDetails(paymentRequest) || '—'}</dd></div>
+            <div><dt>Amount</dt><dd>{money(total)}</dd></div>
+            <div><dt>Payment request</dt><dd>{paymentRequest?.number || '—'}</dd></div>
+          </dl>
+        </article>
+        <article className="card card-pad">
+          <h2>Payments on This Schedule</h2>
+          {state.payments.filter((payment) => payment.scheduleId === schedule.id).map((payment) => (
+            <p key={payment.id}><a href={`#/payments/${payment.id}`}>{payment.number}</a> · {payment.status} · {money(disbursed(payment))}</p>
+          ))}
+        </article>
+      </>
+    )
+  }
   return (
     <>
       <PageHead kicker="03 / Payments" title={schedule.number} lead={`${formatDate(schedule.from)} to ${formatDate(schedule.to)} · prepared by ${personName(state, schedule.createdBy)}`}>
@@ -242,15 +288,18 @@ function PaymentDetail({ payment }) {
   const user = currentUser(state)
   const invoice = state.invoices.find((item) => item.id === payment.invoiceId)
   const supplier = supplierById(state, payment.supplierId)
+  const request = state.requests.find((item) => item.id === payment.requestId)
+  const paymentRequest = request?.paymentRequests?.find((item) => item.id === payment.paymentRequestId)
   const remaining = Number(payment.approvedAmount) - disbursed(payment)
   const [form, setForm] = useState({ date: todayISO(), reference: '', amount: remaining > 0 ? remaining : '', receiptName: '', fileId: '', mimeType: '' })
   const [fileError, setFileError] = useState('')
   const canConfirm = hasPrivilege(user, 'act_confirm_payment')
   const canNotify = hasPrivilege(user, 'act_notify_supplier')
   const failed = [...payment.notifications].reverse().find((item) => item.status === 'failed')
+  const receiver = payment.receiverDetails || paymentReceiverDetails(paymentRequest)
   return (
     <>
-      <PageHead kicker="03 / Payments" title={payment.number} lead={`${supplier?.name || 'Supplier'} · invoice ${invoice?.reference || ''}`}>
+      <PageHead kicker="03 / Payments" title={payment.number} lead={`${payment.vendorName || supplier?.name || 'Supplier'}${invoice?.reference ? ` · invoice ${invoice.reference}` : request ? ` · ${request.number}` : ''}`}>
         <StatusBadge map={PAYMENT_STATUS} status={payment.status} />
       </PageHead>
       <Notice>{PAYMENT_CONTROL}</Notice>
@@ -260,10 +309,24 @@ function PaymentDetail({ payment }) {
           <div><dt>Recorded</dt><dd>{money(disbursed(payment))}</dd></div>
           <div><dt>Remaining</dt><dd>{money(remaining)}</dd></div>
           <div><dt>Department</dt><dd>{payment.department}</dd></div>
+          {payment.paymentRequestId ? (
+            <>
+              <div><dt>Date</dt><dd>{formatDate(payment.scheduleDate || paymentRequestScheduleDate(paymentRequest))}</dd></div>
+              <div><dt>Schedule type</dt><dd>{paymentRequest?.scheduleType === 'recurrent' ? paymentScheduleLabel(paymentRequest) : paymentScheduleTypeLabel(paymentRequest || payment)}</dd></div>
+              <div><dt>Request</dt><dd>{request ? <a href={`#/requests/${request.id}`}>{request.number} · {request.title}</a> : '—'}</dd></div>
+              <div><dt>Receiver details</dt><dd>{receiver || '—'}</dd></div>
+            </>
+          ) : null}
         </dl>
         <h2>Payment Receiver</h2>
-        <p className="hint">{supplier?.name || 'Supplier'} · account details on the supplier file.</p>
-        <ReceiverAccount supplier={supplier} />
+        {payment.paymentRequestId ? (
+          <p>{receiver || 'No receiver details on this payment request.'}</p>
+        ) : (
+          <>
+            <p className="hint">{supplier?.name || 'Supplier'} · account details on the supplier file.</p>
+            <ReceiverAccount supplier={supplier} />
+          </>
+        )}
         <h2>Confirmations</h2>
         {payment.disbursements.length ? (
           <table className="table">

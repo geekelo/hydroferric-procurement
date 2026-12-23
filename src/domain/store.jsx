@@ -2,19 +2,19 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { api, apiEnabled, getToken, setToken } from '../lib/api.js'
 import { connectWorkspaceLive } from '../lib/live.js'
 import { createSeed } from './seed.js'
-import { reducer } from './reducer.js'
+import { ensureScheduledRequestPayments, reducer } from './reducer.js'
 import { ensureUncategorizedProject } from './projects.js'
 
 const KEY = 'hydroferric.procurement.v2'
 const StoreContext = createContext(null)
 
 function withSavedRequests(state) {
-  return ensureUncategorizedProject({
+  return ensureScheduledRequestPayments(ensureUncategorizedProject({
     ...state,
     requests: (state.requests || []).map((request) => (
       request.status === 'draft' ? { ...request, status: 'saved' } : request
     )),
-  })
+  }))
 }
 
 function withSupplierAccounts(state, seedSuppliers) {
