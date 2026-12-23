@@ -29,7 +29,7 @@ import { Icon } from '../components/Icons.jsx'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { canDeleteRequest } from '../domain/projects.js'
-import { PaymentRequestsCard } from '../components/PaymentRequests.jsx'
+import { PaymentRequestsCard, VendorReviewsCard } from '../components/PaymentRequests.jsx'
 import { ExecutionDatesCard } from '../components/ExecutionDates.jsx'
 import { Chain, ConfirmDialog, DecisionForm, Empty, Field, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
@@ -142,6 +142,7 @@ export function RequestDetail({ id }) {
       {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
       <ExecutionDatesCard request={request} user={user} store={store} />
       <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
+      <VendorReviewsCard request={request} user={user} store={store} state={state} />
       <CostFigures figures={requestFigures(state, request)} colorful />
       <ApprovedCostEditor request={request} user={user} locked={locked} />
       <article className="card rq-card rq-progress">
@@ -446,7 +447,7 @@ function RequestDecision({ request, level, user, state, store }) {
 }
 
 function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel }) {
-  const [form, setForm] = useState({ supplierId: state.suppliers[0]?.id || '', reference: '', amount: '', deliveryTerms: '', leadDays: '', validity: '', warranty: '', notes: '', attachmentName: '', fileId: '', fileType: '', priceNote: '', deliveryNote: '', qualityNote: '', complianceNote: '' })
+  const [form, setForm] = useState({ supplierId: state.suppliers.find((supplier) => supplier.status !== 'inactive')?.id || '', reference: '', amount: '', deliveryTerms: '', leadDays: '', validity: '', warranty: '', notes: '', attachmentName: '', fileId: '', fileType: '', priceNote: '', deliveryNote: '', qualityNote: '', complianceNote: '' })
   const [fileError, setFileError] = useState('')
   const [chosen, setChosen] = useState(quotes.find((quote) => quote.status === 'received')?.id || '')
   const [justification, setJustification] = useState('')

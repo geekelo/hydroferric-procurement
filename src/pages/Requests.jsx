@@ -5,6 +5,7 @@ import { displayStatus, isOpenPaymentRequest, isReturnedPaymentRequest, OPERATIO
 import { currentUser, projectById, visibleRequests } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { requestDates, requestMatches, vesselsOf } from '../domain/filters.js'
+import { visibleVendors } from '../domain/vendors.js'
 import { requestTotal } from '../domain/workflow.js'
 import { formatDate, money } from '../lib/format.js'
 import { Icon } from '../components/Icons.jsx'
@@ -77,7 +78,7 @@ export function Requests({ department: initialDepartment = '', paymentView = '',
         ) : null}
         <select value={vendor} onChange={(event) => setVendor(event.target.value)} aria-label="Vendor">
           <option value="">All vendors</option>
-          {[...state.suppliers].sort((a, b) => a.name.localeCompare(b.name)).map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+          {[...visibleVendors(state, user)].sort((a, b) => a.name.localeCompare(b.name)).map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
         </select>
         <select value={vessel} onChange={(event) => setVessel(event.target.value)} aria-label="Vessel where used" disabled={!vessels.length}>
           <option value="">All vessels</option>

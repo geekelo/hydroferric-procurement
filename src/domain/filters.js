@@ -90,14 +90,14 @@ function dayOf(value) {
   return value ? String(value).slice(0, 10) : ''
 }
 
-// Start: when the request was submitted. End: the last approval or verification sign-off before the first payment
-// (the final approval before accounts pay, which is job completion). Paid: the last disbursement date.
+// Start: execution start date, then the day the request was submitted.
+// End: execution end date. Closed: execution closed date, then the day the request was closed.
 export function requestDates(state, request) {
   const submitted = request.history?.find((entry) => /^Request submitted|^Request resubmitted/.test(entry.action))
-  const start = dayOf(submitted?.at || request.createdAt)
+  const start = dayOf(request.executionStartDate) || dayOf(submitted?.at || request.createdAt)
   const invoiceIds = new Set((state.invoices || []).filter((invoice) => invoice.requestId === request.id).map((invoice) => invoice.id))
   const paidDays = (state.payments || [])
-    .filter((payment) => invoiceIds.has(payment.invoiceId))
+    .filter((payment) => invoiceIds.has(payment.invoiceId) || payment.requestId === request.id)
     .flatMap((payment) => (payment.disbursements || []).map((entry) => dayOf(entry.date)))
     .filter(Boolean)
     .sort()
@@ -112,9 +112,17 @@ export function requestDates(state, request) {
   const beforePayment = [...signoffs, ...verified].filter((day) => !firstPaid || day <= firstPaid).sort()
   return {
     start,
-    end: beforePayment.at(-1) || '',
-    paid: paidDays.at(-1) || '',
+    end: dayOf(request.executionEndDate) || beforePayment.at(-1) || '',
+    paid: dayOf(request.executionClosedDate) || dayOf(request.closedAt) || paidDays.at(-1) || '',
+    closed: dayOf(request.executionClosedDate) || dayOf(request.closedAt) || '',
   }
+}
+
+export function requestInStartClosedRange(state, request, from, to) {
+  const dates = requestDates(state, request)
+  if (from && (!dates.start || dates.start < from)) return false
+  if (to && (!dates.closed || dates.closed > to)) return false
+  return true
 }
 
 // Suppliers that quoted on, were recommended for, or were issued an order for the request.
@@ -126,7 +134,31 @@ export function requestVendorIds(state, request) {
   for (const order of state.orders || []) {
     if (order.requestId === request.id && order.status !== 'cancelled') ids.add(order.supplierId)
   }
+  for (const item of request.paymentRequests || []) {
+    if (item.supplierId) ids.add(item.supplierId)
+  }
   return ids
+}
+
+export function requestVendorLabels(state, request) {
+  const names = new Set()
+  for (const id of requestVendorIds(state, request)) {
+    const name = (state.suppliers || []).find((item) => item.id === id)?.name
+    if (name) names.add(name)
+  }
+  for (const item of request.paymentRequests || []) {
+    if (item.vendorName) names.add(item.vendorName)
+  }
+  return [...names]
+}
+
+export function requestHasVendor(state, request, vendor) {
+  if (!vendor) return true
+  if (requestVendorIds(state, request).has(vendor)) return true
+  const labels = requestVendorLabels(state, request).map((name) => name.toLowerCase())
+  if (labels.includes(String(vendor).toLowerCase())) return true
+  const supplier = (state.suppliers || []).find((item) => item.id === vendor)
+  return Boolean(supplier && labels.includes(String(supplier.name || '').toLowerCase()))
 }
 
 // A request matches a payment term when any supplier that quoted on it, or was ordered from, has that term.
@@ -142,7 +174,7 @@ export function vesselsOf(requests) {
 export function requestMatches(state, request, { keyword = '', from = '', to = '', vessel = '', vendor = '' }) {
   const needle = keyword.trim().toLowerCase()
   if (needle) {
-    const vendors = [...requestVendorIds(state, request)].map((id) => state.suppliers.find((item) => item.id === id)?.name || '')
+    const vendors = requestVendorLabels(state, request)
     const text = [request.number, request.title, request.vessel || '', ...vendors].join(' ').toLowerCase()
     if (!text.includes(needle)) return false
   }
@@ -150,6 +182,6 @@ export function requestMatches(state, request, { keyword = '', from = '', to = '
   if (from && (!start || start < from)) return false
   if (to && (!start || start > to)) return false
   if (vessel && request.vessel !== vessel) return false
-  if (vendor && !requestVendorIds(state, request).has(vendor)) return false
+  if (vendor && !requestHasVendor(state, request, vendor)) return false
   return true
 }

@@ -430,7 +430,10 @@ export function searchRecords(state, query) {
   })
   state.orders.forEach((order) => push(`#/orders/${order.id}`, order.number, supplierById(state, order.supplierId)?.name || 'Purchase order'))
   state.invoices.forEach((invoice) => push(`#/invoices/${invoice.id}`, invoice.reference, supplierById(state, invoice.supplierId)?.name || 'Invoice'))
-  state.suppliers.forEach((supplier) => push(`#/suppliers/${supplier.id}`, supplier.name, supplier.category))
+  state.suppliers.forEach((supplier) => {
+    if (supplier.status === 'inactive' && user && !['admin', 'management'].includes(user.role)) return
+    push(`#/suppliers/${supplier.id}`, supplier.name, supplier.category)
+  })
   state.payments.forEach((payment) => push(`#/payments/${payment.id}`, payment.number, supplierById(state, payment.supplierId)?.name || 'Payment'))
   return hits.slice(0, 8)
 }

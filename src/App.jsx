@@ -18,7 +18,7 @@ import { RequestDetail } from './pages/RequestDetail.jsx'
 import { RequestForm } from './pages/RequestForm.jsx'
 import { PaymentRequests } from './pages/PaymentRequests.jsx'
 import { Requests } from './pages/Requests.jsx'
-import { SupplierDetail, SupplierForm } from './pages/Suppliers.jsx'
+import { SupplierDetail, SupplierForm, Suppliers } from './pages/Suppliers.jsx'
 import { LoadingScreen } from './components/LoadingScreen.jsx'
 import { Drawer, Empty } from './components/ui.jsx'
 
@@ -74,7 +74,7 @@ function Workspace() {
     activity: 'Activity',
     quotations: 'Quotations',
     orders: 'Purchase Orders',
-    suppliers: 'Suppliers',
+    suppliers: 'Vendors',
     invoices: 'Invoices',
     projects: 'Projects',
     payments: 'Payments',
@@ -119,7 +119,7 @@ function Workspace() {
     const [part, key, verb] = route.parts
     const query = route.search
     if (!part || part === 'overview' || part === 'dashboard' || part === 'approvals') return build(home)
-    if (!pageAllowed(desk, part, key, user)) return <Empty title="That page is not on your desk" action={homeLink} />
+    if (!pageAllowed(desk, part, key, user, verb)) return <Empty title="That page is not on your desk" action={homeLink} />
     if (part === 'desk' || part === 'pending') return <Desk tab={key === 'done' || part === 'done' ? 'done' : 'pending'} />
     if (part === 'done') return <Desk tab="done" />
     if (part === 'notifications') return <Notifications />
@@ -135,7 +135,9 @@ function Workspace() {
     if (part === 'account-requests') return <Requests key="account-requests" paymentView="account" />
     if (part === 'orders' && key) return <OrderDetail key={key} id={key} />
     if (part === 'suppliers' && key === 'new') return <SupplierForm key="new" />
+    if (part === 'suppliers' && verb === 'edit') return <SupplierForm key={`${key}-edit`} id={key} />
     if (part === 'suppliers' && key) return <SupplierDetail key={key} id={key} />
+    if (part === 'suppliers') return <Suppliers />
     if (part === 'invoices' && key === 'new') return <InvoiceForm key={query.get('po') || 'new'} poId={query.get('po') || ''} />
     if (part === 'invoices' && key) return <InvoiceDetail key={key} id={key} />
     if (part === 'projects' && key === 'new') return <ProjectForm key="new" />
@@ -181,27 +183,28 @@ function Workspace() {
   )
 }
 
-function pageAllowed(desk, section, id, user) {
+function pageAllowed(desk, section, id, user, verb = '') {
   if (!section || section === 'overview' || section === 'dashboard' || section === 'approvals') return true
   if (!canSeeSection(user, section)) return false
   if (['payment-requests', 'account-requests', 'disbursements'].includes(section)) {
     return isAccountsDepartment(user) || user.role === 'admin'
   }
   const lists = {
-    approving: ['desk', 'pending', 'done', 'projects', 'requests', 'notifications', 'comments', 'flagged'],
-    department: ['desk', 'pending', 'done', 'projects', 'requests', 'notifications', 'comments', 'flagged', 'reports'],
-    accounts: ['desk', 'pending', 'done', 'notifications', 'comments', 'flagged', 'payments', 'disbursements', 'payment-requests', 'account-requests', 'projects', 'requests', 'reports'],
-    executive: ['desk', 'pending', 'done', 'activity', 'projects', 'notifications', 'comments', 'flagged', 'requests', 'payments', 'reports'],
-    admin: ['desk', 'pending', 'done', 'activity', 'projects', 'notifications', 'comments', 'flagged', 'requests', 'payments', 'disbursements', 'payment-requests', 'account-requests', 'reports', 'admin'],
+    approving: ['desk', 'pending', 'done', 'projects', 'requests', 'suppliers', 'notifications', 'comments', 'flagged'],
+    department: ['desk', 'pending', 'done', 'projects', 'requests', 'suppliers', 'notifications', 'comments', 'flagged', 'reports'],
+    accounts: ['desk', 'pending', 'done', 'notifications', 'comments', 'flagged', 'payments', 'disbursements', 'payment-requests', 'account-requests', 'projects', 'requests', 'suppliers', 'reports'],
+    executive: ['desk', 'pending', 'done', 'activity', 'projects', 'notifications', 'comments', 'flagged', 'requests', 'payments', 'suppliers', 'reports'],
+    admin: ['desk', 'pending', 'done', 'activity', 'projects', 'notifications', 'comments', 'flagged', 'requests', 'payments', 'disbursements', 'payment-requests', 'account-requests', 'reports', 'admin', 'suppliers'],
   }
   if ((lists[desk] || []).includes(section)) {
     if (section === 'requests' && id === 'new') return hasPrivilege(user, 'act_create_request')
+    if (section === 'suppliers' && (id === 'new' || verb === 'edit')) return hasPrivilege(user, 'act_manage_suppliers')
     return true
   }
   if (section === 'requests' && id === 'new') return hasPrivilege(user, 'act_create_request')
   if (section === 'invoices' && id === 'new') return desk !== 'approving' && hasPrivilege(user, 'act_record_invoice')
   if (section === 'projects' && id === 'new') return desk === 'admin'
-  if (section === 'suppliers' && id === 'new') return desk !== 'approving' && hasPrivilege(user, 'act_manage_suppliers')
+  if (section === 'suppliers' && (id === 'new' || verb === 'edit')) return hasPrivilege(user, 'act_manage_suppliers')
   const records = ['requests', 'projects', 'payments', 'orders', 'invoices', 'suppliers']
   return Boolean(id) && records.includes(section) && canSeeSection(user, section)
 }

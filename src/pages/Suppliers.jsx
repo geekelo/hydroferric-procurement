@@ -1,25 +1,63 @@
 import { useState } from 'react'
 import { PAYMENT_TERMS } from '../domain/filters.js'
-import { currentUser } from '../domain/selectors.js'
+import { currentUser, personName } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { disbursed, invoiceOutstanding } from '../domain/workflow.js'
-import { money } from '../lib/format.js'
-import { Badge, Empty, Field, Modal, PageHead } from '../components/ui.jsx'
+import {
+  canManageVendors,
+  canSeeInactiveVendors,
+  vendorIsActive,
+  vendorUsedOnPayment,
+  visibleVendors,
+  withVendorDefaults,
+} from '../domain/vendors.js'
+import { formatWhen, money } from '../lib/format.js'
+import { Badge, ConfirmDialog, Empty, Field, Modal, PageHead } from '../components/ui.jsx'
 
-const EMPTY = { name: '', category: 'General', contactName: '', email: '', phone: '', address: '', taxId: '', status: 'active', paymentTerms: '', paymentDays: '', bankName: '', accountName: '', accountNumber: '', bankCode: '', documentName: '' }
+const EMPTY = {
+  name: '',
+  category: 'General',
+  contactName: '',
+  email: '',
+  phone: '',
+  address: '',
+  taxId: '',
+  specialNotes: '',
+  paymentTerms: '',
+  paymentDays: '',
+  bankName: '',
+  accountName: '',
+  accountNumber: '',
+  bankCode: '',
+  documentName: '',
+}
 
 export function Suppliers() {
   const { state } = useStore()
+  const user = currentUser(state)
+  const manage = canManageVendors(user)
+  const seeInactive = canSeeInactiveVendors(user)
+  const [tab, setTab] = useState('active')
   const [query, setQuery] = useState('')
   const needle = query.trim().toLowerCase()
-  const rows = state.suppliers.filter((supplier) => !needle || `${supplier.name} ${supplier.category}`.toLowerCase().includes(needle))
+  const pool = visibleVendors(state, user).filter((supplier) => {
+    if (!seeInactive) return vendorIsActive(supplier)
+    return tab === 'inactive' ? !vendorIsActive(supplier) : vendorIsActive(supplier)
+  })
+  const rows = pool.filter((supplier) => !needle || `${supplier.name} ${supplier.category}`.toLowerCase().includes(needle))
   return (
     <>
-      <PageHead kicker="02 / Procurement" title="Suppliers" lead="Profiles, quotation history, invoices and the email used for payment notices.">
-        <a className="btn btn-ghost" href="#/suppliers/new">Add supplier</a>
+      <PageHead kicker={manage ? 'Administration' : 'Vendors'} title="Vendors" lead={manage ? 'Add vendors, keep bank details, and set a vendor inactive or active with a reason.' : 'Active vendors, bank details and reviews.'}>
+        {manage ? <a className="btn btn-ghost" href="#/suppliers/new">Add vendor</a> : null}
       </PageHead>
+      {seeInactive ? (
+        <div className="tabs">
+          <button type="button" className={`tab ${tab === 'active' ? 'on' : ''}`} onClick={() => setTab('active')}>Active</button>
+          <button type="button" className={`tab ${tab === 'inactive' ? 'on' : ''}`} onClick={() => setTab('inactive')}>Inactive</button>
+        </div>
+      ) : null}
       <div className="toolbar">
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search suppliers" aria-label="Search suppliers" />
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search vendors" aria-label="Search vendors" />
       </div>
       <div className="cards">
         {rows.length ? rows.map((supplier) => {
@@ -27,14 +65,14 @@ export function Suppliers() {
           const open = state.invoices.filter((invoice) => invoice.supplierId === supplier.id && !['rejected', 'duplicate'].includes(invoice.status)).reduce((sum, invoice) => sum + invoiceOutstanding(invoice), 0)
           return (
             <a key={supplier.id} className="card card-pad supplier-card" href={`#/suppliers/${supplier.id}`}>
-              <Badge tone={supplier.status === 'active' ? 'good' : 'neutral'}>{supplier.status}</Badge>
+              <Badge tone={vendorIsActive(supplier) ? 'good' : 'neutral'}>{vendorIsActive(supplier) ? 'active' : 'inactive'}</Badge>
               <strong>{supplier.name}</strong>
               <span>{supplier.category}</span>
-              <span>{supplier.email || 'No email — notices will fail'}</span>
-              <em>Paid {money(paid)} · open {money(open)}</em>
+              <span>{supplier.bankName || supplier.accountNumber ? [supplier.bankName, supplier.accountNumber].filter(Boolean).join(' · ') : 'No bank details'}</span>
+              <em>{(supplier.reviews || []).length === 1 ? '1 review' : `${(supplier.reviews || []).length} reviews`} · Paid {money(paid)} · open {money(open)}</em>
             </a>
           )
-        }) : <Empty title="No suppliers yet" text="Add a supplier before collecting quotations." />}
+        }) : <Empty title={tab === 'inactive' ? 'No inactive vendors' : 'No vendors yet'} text={manage ? 'Add a vendor before a payment request can name one.' : 'Active vendors appear here once they are added.'} />}
       </div>
     </>
   )
@@ -42,78 +80,86 @@ export function Suppliers() {
 
 export function SupplierForm({ id }) {
   const { state, saveSupplier } = useStore()
-  const existing = state.suppliers.find((supplier) => supplier.id === id)
-  const [form, setForm] = useState(existing ? { ...existing, documentName: '' } : EMPTY)
-  if (id && !existing) return <Empty title="Supplier not found" />
+  const user = currentUser(state)
+  const existing = withVendorDefaults(state.suppliers.find((supplier) => supplier.id === id))
+  const [form, setForm] = useState(existing ? { ...EMPTY, ...existing, documentName: '' } : EMPTY)
+  if (!canManageVendors(user)) return <Empty title="You cannot add or edit vendors" />
+  if (id && !existing) return <Empty title="Vendor not found" />
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
   return (
     <>
-      <PageHead kicker="02 / Procurement" title={existing ? existing.name : 'New Supplier'} />
+      <PageHead kicker="Administration" title={existing ? existing.name : 'New Vendor'} />
       <form className="card card-pad stack" onSubmit={(event) => { event.preventDefault(); saveSupplier(form) }}>
-        <div className="form-grid">
-          <Field label="Name" className="span-2"><input value={form.name} onChange={set('name')} required /></Field>
-          <Field label="Category"><input value={form.category} onChange={set('category')} /></Field>
-          <Field label="Status">
-            <select value={form.status} onChange={set('status')}>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-          </Field>
-          <Field label="Payment terms">
-            <select value={form.paymentTerms || ''} onChange={set('paymentTerms')}>
-              <option value="">Not agreed</option>
-              {PAYMENT_TERMS.map((term) => <option key={term.id} value={term.id}>{term.label}</option>)}
-            </select>
-          </Field>
-          {form.paymentTerms === 'days' ? (
-            <Field label="Number of days" hint="Counted from the invoice date">
-              <input type="number" min="1" value={form.paymentDays || ''} onChange={set('paymentDays')} />
-            </Field>
-          ) : null}
-          <Field label="Contact"><input value={form.contactName} onChange={set('contactName')} /></Field>
-          <Field label="Email"><input type="email" value={form.email} onChange={set('email')} placeholder="Needed for payment notices" /></Field>
-          <Field label="Phone"><input value={form.phone} onChange={set('phone')} /></Field>
-          <Field label="Tax ID"><input value={form.taxId} onChange={set('taxId')} /></Field>
-          <Field label="Address" className="span-2"><input value={form.address} onChange={set('address')} /></Field>
-          <Field label="Account Name"><input value={form.accountName} onChange={set('accountName')} /></Field>
-          <Field label="Bank"><input value={form.bankName} onChange={set('bankName')} /></Field>
-          <Field label="Account Number"><input value={form.accountNumber} onChange={set('accountNumber')} /></Field>
-          <Field label="Bank Code"><input value={form.bankCode} onChange={set('bankCode')} /></Field>
-          <Field label="Add a document on file" className="span-2"><input value={form.documentName} onChange={set('documentName')} placeholder="Certificate name" /></Field>
-        </div>
-        <button className="btn btn-primary" type="submit">Save supplier</button>
+        <VendorFields form={form} set={set} />
+        <button className="btn btn-primary" type="submit">Save vendor</button>
       </form>
     </>
   )
 }
 
 export function SupplierDetail({ id }) {
-  const { state } = useStore()
+  const store = useStore()
+  const { state } = store
   const user = currentUser(state)
-  const supplier = state.suppliers.find((item) => item.id === id)
-  const [open, setOpen] = useState(false)
-  if (!supplier) return <Empty title="Supplier not found" />
+  const supplier = withVendorDefaults(state.suppliers.find((item) => item.id === id))
+  const manage = canManageVendors(user)
+  const [statusOpen, setStatusOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  if (!supplier) return <Empty title="Vendor not found" />
+  if (!vendorIsActive(supplier) && !canSeeInactiveVendors(user)) return <Empty title="Vendor not found" />
   const quotes = state.quotations.filter((quote) => quote.supplierId === id)
   const invoices = state.invoices.filter((invoice) => invoice.supplierId === id)
   const payments = state.payments.filter((payment) => payment.supplierId === id)
+  const used = vendorUsedOnPayment(state, supplier)
+  const nextStatus = vendorIsActive(supplier) ? 'inactive' : 'active'
   return (
     <>
-      <PageHead kicker="02 / Procurement" title={supplier.name} lead={`${supplier.category} · ${supplier.contactName || 'No contact'} · ${supplier.email || 'No email on file'}`}>
-        {['procurement', 'finance', 'admin'].includes(user.role) ? <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>Edit</button> : null}
+      <PageHead kicker={manage ? 'Administration' : 'Vendors'} title={supplier.name} lead={`${supplier.category} · ${supplier.contactName || 'No contact'} · ${supplier.email || 'No email on file'}`}>
+        {manage ? <a className="btn btn-ghost" href={`#/suppliers/${supplier.id}/edit`}>Edit</a> : null}
+        {manage ? (
+          <button className="btn btn-primary" type="button" onClick={() => { setStatusOpen(true); setReason(''); setReasonError('') }}>
+            {vendorIsActive(supplier) ? 'Set inactive' : 'Reactivate'}
+          </button>
+        ) : null}
+        {manage && !used ? <button className="btn btn-danger" type="button" onClick={() => setConfirmDelete(true)}>Delete</button> : null}
       </PageHead>
+      {!vendorIsActive(supplier) ? <p className="hint">Inactive. {supplier.statusReason || 'No reason recorded.'}</p> : null}
+      {manage && used ? <p className="hint">This vendor is on a payment, so it can be set inactive. It cannot be deleted.</p> : null}
       <article className="card card-pad">
         <dl className="meta">
           <div><dt>Phone</dt><dd>{supplier.phone || '—'}</dd></div>
           <div><dt>Address</dt><dd>{supplier.address || '—'}</dd></div>
           <div><dt>Tax ID</dt><dd>{supplier.taxId || '—'}</dd></div>
-          <div><dt>Status</dt><dd>{supplier.status}</dd></div>
+          <div><dt>Status</dt><dd>{vendorIsActive(supplier) ? 'Active' : 'Inactive'}</dd></div>
           <div><dt>Account Name</dt><dd>{supplier.accountName || '—'}</dd></div>
           <div><dt>Bank</dt><dd>{supplier.bankName || '—'}</dd></div>
           <div><dt>Account Number</dt><dd>{supplier.accountNumber || '—'}</dd></div>
           <div><dt>Bank Code</dt><dd>{supplier.bankCode || '—'}</dd></div>
         </dl>
-        <div className="chips">{supplier.documents.map((doc) => <span key={doc.id} className="chip">{doc.name}</span>)}</div>
+        <div className="chips">{(supplier.documents || []).map((doc) => <span key={doc.id} className="chip">{doc.name}</span>)}</div>
       </article>
+      {supplier.specialNotes ? (
+        <article className="card card-pad">
+          <h2>Special review notes</h2>
+          <p>{supplier.specialNotes}</p>
+        </article>
+      ) : null}
+      <article className="card card-pad">
+        <h2>Reviews</h2>
+        {(supplier.reviews || []).length ? supplier.reviews.map((review) => (
+          <p key={review.id}><strong>{personName(state, review.authorId)}</strong> · {review.requestNumber || 'Request'} · {formatWhen(review.at)}<br />{review.text}</p>
+        )) : <p className="hint">No reviews yet.</p>}
+      </article>
+      {manage && (supplier.statusHistory || []).length ? (
+        <article className="card card-pad">
+          <h2>Status history</h2>
+          {supplier.statusHistory.map((entry) => (
+            <p key={entry.id}>{entry.status === 'inactive' ? 'Set inactive' : 'Reactivated'} by {personName(state, entry.by)} · {formatWhen(entry.at)}<br />{entry.reason}</p>
+          ))}
+        </article>
+      ) : null}
       <div className="split">
         <article className="card card-pad">
           <h2>Quotations</h2>
@@ -126,34 +172,71 @@ export function SupplierDetail({ id }) {
           {!invoices.length && !payments.length ? <p className="hint">No invoices yet.</p> : null}
         </article>
       </div>
-      {open ? <EditSupplier supplier={supplier} onClose={() => setOpen(false)} /> : null}
+      {statusOpen ? (
+        <Modal title={nextStatus === 'inactive' ? 'Set vendor inactive' : 'Reactivate vendor'} onClose={() => setStatusOpen(false)}>
+          <form className="stack" onSubmit={(event) => {
+            event.preventDefault()
+            if (reason.trim().length < 3) {
+              setReasonError(nextStatus === 'inactive' ? 'Give a reason for setting this vendor inactive.' : 'Give a reason for reactivating this vendor.')
+              return
+            }
+            store.setVendorStatus(supplier.id, nextStatus, reason)
+            setStatusOpen(false)
+          }}>
+            <Field label={nextStatus === 'inactive' ? 'Reason for setting inactive' : 'Reason for reactivating'}>
+              <textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} required minLength={3} />
+            </Field>
+            {reasonError ? <p className="file-error">{reasonError}</p> : null}
+            <div className="btn-row">
+              <button className="btn btn-ghost" type="button" onClick={() => setStatusOpen(false)}>Cancel</button>
+              <button className="btn btn-primary" type="submit">{nextStatus === 'inactive' ? 'Set inactive' : 'Reactivate'}</button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
+      {confirmDelete ? (
+        <ConfirmDialog
+          title="Delete vendor"
+          text={`${supplier.name} has not been added to a payment. Delete this vendor?`}
+          confirmLabel="Delete"
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => { store.deleteVendor(supplier.id); setConfirmDelete(false) }}
+        />
+      ) : null}
     </>
   )
 }
 
-function EditSupplier({ supplier, onClose }) {
+function VendorFields({ form, set }) {
   return (
-    <Modal title="Edit Supplier" onClose={onClose} wide>
-      <SupplierFields supplier={supplier} onDone={onClose} />
-    </Modal>
+    <div className="form-grid">
+      <Field label="Name" className="span-2"><input value={form.name} onChange={set('name')} required /></Field>
+      <Field label="Category"><input value={form.category} onChange={set('category')} /></Field>
+      <Field label="Payment terms">
+        <select value={form.paymentTerms || ''} onChange={set('paymentTerms')}>
+          <option value="">Not agreed</option>
+          {PAYMENT_TERMS.map((term) => <option key={term.id} value={term.id}>{term.label}</option>)}
+        </select>
+      </Field>
+      {form.paymentTerms === 'days' ? (
+        <Field label="Number of days" hint="Counted from the invoice date">
+          <input type="number" min="1" value={form.paymentDays || ''} onChange={set('paymentDays')} />
+        </Field>
+      ) : null}
+      <Field label="Contact"><input value={form.contactName} onChange={set('contactName')} /></Field>
+      <Field label="Email"><input type="email" value={form.email} onChange={set('email')} placeholder="Needed for payment notices" /></Field>
+      <Field label="Phone"><input value={form.phone} onChange={set('phone')} /></Field>
+      <Field label="Tax ID"><input value={form.taxId} onChange={set('taxId')} /></Field>
+      <Field label="Address" className="span-2"><input value={form.address} onChange={set('address')} /></Field>
+      <Field label="Account Name"><input value={form.accountName} onChange={set('accountName')} /></Field>
+      <Field label="Bank"><input value={form.bankName} onChange={set('bankName')} /></Field>
+      <Field label="Account Number"><input value={form.accountNumber} onChange={set('accountNumber')} /></Field>
+      <Field label="Bank Code"><input value={form.bankCode} onChange={set('bankCode')} /></Field>
+      <Field label="Special review notes" className="span-2" hint="These notes pop up when this vendor is selected for a payment.">
+        <textarea rows={3} value={form.specialNotes || ''} onChange={set('specialNotes')} />
+      </Field>
+      <Field label="Add a document on file" className="span-2"><input value={form.documentName} onChange={set('documentName')} placeholder="Certificate name" /></Field>
+    </div>
   )
 }
 
-function SupplierFields({ supplier, onDone }) {
-  const { saveSupplier } = useStore()
-  const [form, setForm] = useState({ ...supplier, documentName: '' })
-  const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
-  return (
-    <form className="stack" onSubmit={(event) => { event.preventDefault(); saveSupplier(form); onDone() }}>
-      <Field label="Email"><input value={form.email} onChange={set('email')} /></Field>
-      <Field label="Phone"><input value={form.phone} onChange={set('phone')} /></Field>
-      <Field label="Address"><input value={form.address} onChange={set('address')} /></Field>
-      <Field label="Account Name"><input value={form.accountName || ''} onChange={set('accountName')} /></Field>
-      <Field label="Bank"><input value={form.bankName || ''} onChange={set('bankName')} /></Field>
-      <Field label="Account Number"><input value={form.accountNumber || ''} onChange={set('accountNumber')} /></Field>
-      <Field label="Bank Code"><input value={form.bankCode || ''} onChange={set('bankCode')} /></Field>
-      <Field label="Add document"><input value={form.documentName} onChange={set('documentName')} /></Field>
-      <button className="btn btn-primary" type="submit">Save</button>
-    </form>
-  )
-}

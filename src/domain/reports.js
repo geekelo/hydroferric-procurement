@@ -1,9 +1,11 @@
 import { formatDate, formatWhen, money } from '../lib/format.js'
-import { personName, projectById, supplierById } from './selectors.js'
+import { personName, projectById, requestFigures, supplierById } from './selectors.js'
 import { disbursed, invoiceOutstanding, requestTotal } from './workflow.js'
 import { REQUEST_STATUS, statusMeta } from './constants.js'
 import { effectiveInvoiceStatus, projectFigures } from './selectors.js'
-import { paymentTermLabel, requestDates, requestMatches, requestTermMatches, requestVendorIds, supplierTermMatches } from './filters.js'
+import { paymentTermLabel, requestDates, requestInStartClosedRange, requestMatches, requestTermMatches, requestVendorLabels, supplierTermMatches } from './filters.js'
+import { displayStatus } from './flags.js'
+import { PAYMENT_REQUEST_STATUS, allPaymentRequests, paymentRequestDisplayStatus, paymentScheduleTypeLabel } from './paymentRequests.js'
 
 function textMatches(keyword, ...parts) {
   const needle = String(keyword || '').trim().toLowerCase()
@@ -43,9 +45,30 @@ export function filterRequests(state, filters) {
   return state.requests
     .filter((request) => !f.department || request.department === f.department)
     .filter((request) => !f.projectId || request.projectId === f.projectId)
-    .filter((request) => !f.status || request.status === f.status)
-    .filter((request) => requestMatches(state, request, f))
+    .filter((request) => !f.status || request.status === f.status || displayStatus(state, request) === f.status)
+    .filter((request) => requestMatches(state, request, { ...f, from: '', to: '' }))
+    .filter((request) => requestInStartClosedRange(state, request, f.from, f.to))
     .filter((request) => requestTermMatches(state, request, f.terms, f.days))
+}
+
+export function filterPayments(state, filters) {
+  const f = parse(filters)
+  return allPaymentRequests(state)
+    .filter((item) => !item.archived)
+    .filter((item) => !f.department || item.department === f.department)
+    .filter((item) => !f.projectId || item.projectId === f.projectId)
+    .filter((item) => !f.status || paymentRequestDisplayStatus(item) === f.status || item.status === f.status)
+    .filter((item) => {
+      if (!f.vendor) return true
+      if (item.supplierId === f.vendor || item.vendorName === f.vendor) return true
+      const supplier = supplierById(state, f.vendor)
+      return Boolean(supplier && item.vendorName && item.vendorName.toLowerCase() === supplier.name.toLowerCase())
+    })
+    .filter((item) => {
+      const request = state.requests.find((row) => row.id === item.requestId)
+      return request ? requestInStartClosedRange(state, request, f.from, f.to) : !f.from && !f.to
+    })
+    .filter((item) => textMatches(f.keyword, item.number, item.requestNumber, item.requestTitle, item.vendorName, item.reason, item.paymentId))
 }
 
 export function filterInvoices(state, filters) {
@@ -91,10 +114,7 @@ export function requestCommitted(state, request) {
 }
 
 export function requestPaid(state, request) {
-  const invoiceIds = new Set(state.invoices.filter((invoice) => invoice.requestId === request.id).map((invoice) => invoice.id))
-  return state.payments
-    .filter((payment) => invoiceIds.has(payment.invoiceId) || payment.requestId === request.id)
-    .reduce((sum, payment) => sum + disbursed(payment), 0)
+  return requestFigures(state, request).actual
 }
 
 export function buildReport(state, kind, filters) {
@@ -114,16 +134,43 @@ export function buildReport(state, kind, filters) {
           Department: request.department,
           Project: projectById(state, request.projectId)?.name || '',
           Vessel: request.vessel || '',
-          Vendors: [...requestVendorIds(state, request)].map((id) => supplierById(state, id)?.name).filter(Boolean).join(', '),
-          Status: statusMeta(REQUEST_STATUS, request.status).label,
+          Vendors: requestVendorLabels(state, request).join(', '),
+          Status: statusMeta(REQUEST_STATUS, displayStatus(state, request)).label,
           Urgency: request.urgency,
           Requester: personName(state, request.requesterId),
           Estimate: money(requestTotal(request)),
+          'Approved cost': money(requestFigures(state, request).approved),
+          'Amount paid': money(requestFigures(state, request).actual),
           'Start date': formatDate(dates.start),
           'End date': formatDate(dates.end),
-          'Closed date (paid)': formatDate(dates.paid),
+          'Closed date': formatDate(dates.closed),
         }
       })
+  }
+
+  if (kind === 'payments') {
+    return filterPayments(state, filters).map((item) => {
+      const request = state.requests.find((row) => row.id === item.requestId)
+      const dates = request ? requestDates(state, request) : { start: '', end: '', closed: '' }
+      const payment = (state.payments || []).find((row) => row.id === item.paymentId || row.paymentRequestId === item.id)
+      const paidOn = payment?.disbursements?.at(-1)?.date || ''
+      return {
+        Payment: item.number,
+        Request: item.requestNumber,
+        Title: item.requestTitle,
+        Vendor: item.vendorName,
+        Type: item.kind === 'full' ? 'Full payment' : 'Part payment',
+        Amount: money(item.amount),
+        Status: statusMeta(PAYMENT_REQUEST_STATUS, paymentRequestDisplayStatus(item)).label,
+        Schedule: item.scheduleType ? paymentScheduleTypeLabel(item) : '—',
+        'Expected date': formatDate(item.expectedDate),
+        'Paid date': formatDate(paidOn),
+        Department: item.department,
+        Project: projectById(state, item.projectId)?.name || '',
+        'Start date': formatDate(dates.start),
+        'Closed date': formatDate(dates.closed),
+      }
+    })
   }
 
   if (kind === 'quotations') {

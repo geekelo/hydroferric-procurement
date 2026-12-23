@@ -50,7 +50,7 @@ export function RequestList({ project, openRequestId = '' }) {
   const vessels = vesselsOf(requests)
   const vendors = [...new Set(requests.flatMap((request) => [...requestVendorIds(state, request)]))]
     .map((id) => state.suppliers.find((item) => item.id === id))
-    .filter(Boolean)
+    .filter((item) => item && (item.status !== 'inactive' || ['admin', 'management'].includes(user.role)))
     .sort((a, b) => a.name.localeCompare(b.name))
   const shown = pool
     .filter((request) => status === 'all' || request.status === status)

@@ -24,6 +24,7 @@ import {
   paymentScheduleLabel,
 } from '../domain/paymentRequests.js'
 import { personName, supplierAccount, supplierById } from '../domain/selectors.js'
+import { activeVendors, canReviewVendorOnRequest, vendorReviewFor, vendorsOnRequestPayments, withVendorDefaults } from '../domain/vendors.js'
 import { formatDate, formatWhen, money } from '../lib/format.js'
 import { FileActions } from './FileActions.jsx'
 import { Icon } from './Icons.jsx'
@@ -72,6 +73,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
   const [schedule, setSchedule] = useState(EMPTY_SCHEDULE)
   const [scheduleError, setScheduleError] = useState('')
   const [pendingPaymentDelete, setPendingPaymentDelete] = useState(null)
+  const [vendorNotes, setVendorNotes] = useState(null)
   const rows = paymentRequestsOf(request)
   const canCreate = !locked && canCreatePaymentRequest(user, request)
   const beforeClose = rows.filter((item) => !item.addedAfterClose)
@@ -83,7 +85,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     if (source && canAddAnotherSchedule(user, request, source)) openAnotherSchedule(source)
   }, [addScheduleId, locked, request.id])
   const stages = invoiceStagesFor(request)
-  const suppliers = [...(state.suppliers || [])].filter((item) => item.status !== 'inactive').sort((a, b) => a.name.localeCompare(b.name))
+  const suppliers = activeVendors(state)
 
   function setField(key, value) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -95,12 +97,13 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     setForm((current) => ({
       ...current,
       supplierId,
-      vendorName: supplier?.name || current.vendorName,
+      vendorName: supplier?.name || '',
       bankName: account.bankName || current.bankName,
       accountName: account.accountName || current.accountName,
       accountNumber: account.accountNumber || current.accountNumber,
       bankCode: account.bankCode || current.bankCode,
     }))
+    if (supplier) setVendorNotes(supplier)
   }
 
   function paymentRequestFormError() {
@@ -108,7 +111,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     if (!['part', 'full'].includes(form.kind)) return 'Choose part payment or full payment.'
     if (form.reason.trim().length < 3) return 'Give a reason for payment.'
     if (form.invoiceApproved === 'yes' && !form.invoiceStageId) return 'Say which stage approved the invoice.'
-    if (form.vendorName.trim().length < 2) return 'Enter the vendor.'
+    if (!form.supplierId) return 'Choose an active vendor.'
     if (![form.bankName, form.accountName, form.accountNumber, form.paymentDetails].some((value) => String(value || '').trim())) {
       return 'Enter the bank or payment details.'
     }
@@ -149,14 +152,16 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
 
   function openAnotherSchedule(item) {
     setFromPaymentRequestId(item.id)
+    const previous = withVendorDefaults(supplierById(state, item.supplierId))
+    const keepVendor = previous && previous.status !== 'inactive'
     setForm({
       amount: item.amount ? String(item.amount) : '',
       kind: item.kind === 'full' ? 'full' : 'part',
       reason: item.reason || '',
       invoiceApproved: item.invoiceApproved ? 'yes' : 'no',
       invoiceStageId: item.invoiceStageId || '',
-      supplierId: item.supplierId || '',
-      vendorName: item.vendorName || '',
+      supplierId: keepVendor ? item.supplierId : '',
+      vendorName: keepVendor ? item.vendorName || '' : '',
       bankName: item.bankName || '',
       accountName: item.accountName || '',
       accountNumber: item.accountNumber || '',
@@ -257,17 +262,13 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
               </select>
             </Field>
           </div>
-          {suppliers.length ? (
-            <Field label="Vendor">
-              <select value={form.supplierId} onChange={(event) => chooseSupplier(event.target.value)}>
-                <option value="">Type the vendor below</option>
-                {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
-              </select>
-            </Field>
-          ) : null}
-          <Field label="Vendor name">
-            <input value={form.vendorName} onChange={(event) => setField('vendorName', event.target.value)} required />
+          <Field label="Vendor">
+            <select value={form.supplierId} onChange={(event) => chooseSupplier(event.target.value)} required>
+              <option value="">Choose an active vendor</option>
+              {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+            </select>
           </Field>
+          {!suppliers.length ? <p className="hint">No active vendors yet. The site admin or MD adds a vendor first.</p> : null}
           <div className="form-grid">
             <Field label="Bank">
               <input value={form.bankName} onChange={(event) => setField('bankName', event.target.value)} />
@@ -299,6 +300,27 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
             <button className="btn btn-primary" type="submit">{fromPaymentRequestId ? 'Add another schedule' : 'Make payment request'}</button>
           </div>
           </form>
+        </Modal>,
+        document.body,
+      ) : null}
+      {vendorNotes ? createPortal(
+        <Modal title={vendorNotes.name} onClose={() => setVendorNotes(null)}>
+          <div className="stack">
+            <p className="hint">{[vendorNotes.bankName, vendorNotes.accountName, vendorNotes.accountNumber, vendorNotes.bankCode].filter(Boolean).join(' · ') || 'No bank details on this vendor.'}</p>
+            {vendorNotes.specialNotes ? (
+              <>
+                <h3>Special review notes</h3>
+                <p>{vendorNotes.specialNotes}</p>
+              </>
+            ) : <p className="hint">No special review notes.</p>}
+            <h3>Reviews</h3>
+            {(vendorNotes.reviews || []).length ? vendorNotes.reviews.map((review) => (
+              <p key={review.id}><strong>{personName(state, review.authorId)}</strong> · {review.requestNumber || 'Request'}<br />{review.text}</p>
+            )) : <p className="hint">No reviews yet.</p>}
+            <div className="btn-row">
+              <button className="btn btn-primary" type="button" onClick={() => setVendorNotes(null)}>Continue</button>
+            </div>
+          </div>
         </Modal>,
         document.body,
       ) : null}
@@ -486,4 +508,41 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       </article>
     )
   }
+}
+
+export function VendorReviewsCard({ request, user, store, state }) {
+  const vendors = vendorsOnRequestPayments(state, request)
+  const [drafts, setDrafts] = useState({})
+  if (!vendors.length) return null
+  return (
+    <article className="card rq-card">
+      <h2 className="rq-h2"><Icon name="building" size={20} /> Vendor reviews</h2>
+      <p className="hint">The request creator can review each vendor added to a payment under this request.</p>
+      {vendors.map((vendor) => {
+        const mine = vendorReviewFor(vendor, request.id, user.id)
+        const canReview = canReviewVendorOnRequest(user, request, vendor, state)
+        const reviews = (vendor.reviews || []).filter((review) => review.requestId === request.id)
+        const draft = drafts[vendor.id] ?? mine?.text ?? ''
+        return (
+          <div key={vendor.id} className="stack">
+            <strong><a href={`#/suppliers/${vendor.id}`}>{vendor.name}</a></strong>
+            {reviews.length ? reviews.map((review) => (
+              <p key={review.id}><strong>{personName(state, review.authorId)}</strong> · {formatWhen(review.at)}<br />{review.text}</p>
+            )) : <p className="hint">No review yet.</p>}
+            {canReview ? (
+              <form className="stack" onSubmit={(event) => {
+                event.preventDefault()
+                store.reviewVendor({ vendorId: vendor.id, requestId: request.id, text: draft })
+              }}>
+                <Field label={mine ? 'Update your review' : 'Your review'}>
+                  <textarea rows={2} value={draft} onChange={(event) => setDrafts({ ...drafts, [vendor.id]: event.target.value })} required minLength={3} />
+                </Field>
+                <button className="btn btn-primary btn-small" type="submit">{mine ? 'Update review' : 'Save review'}</button>
+              </form>
+            ) : null}
+          </div>
+        )
+      })}
+    </article>
+  )
 }

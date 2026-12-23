@@ -1,7 +1,7 @@
 import { deskOf } from '../domain/desk.js'
-import { filterDisbursements, filterInvoices, filterProjects, filterRequests, requestCommitted, requestPaid } from '../domain/reports.js'
-import { effectiveInvoiceStatus, myTasks, projectFigures } from '../domain/selectors.js'
-import { invoiceOutstanding, requestTotal } from '../domain/workflow.js'
+import { filterDisbursements, filterInvoices, filterPayments, filterProjects, filterRequests, requestPaid } from '../domain/reports.js'
+import { effectiveInvoiceStatus, myTasks, projectFigures, requestFigures } from '../domain/selectors.js'
+import { invoiceOutstanding } from '../domain/workflow.js'
 import { money } from '../lib/format.js'
 
 function Chip({ label, value, note }) {
@@ -14,7 +14,7 @@ function Chip({ label, value, note }) {
   )
 }
 
-const CLOSED = ['closed', 'rejected', 'cancelled']
+const CLOSED = ['closed', 'rejected', 'cancelled', 'completed', 'paused', 'abandoned']
 const sum = (list, pick) => list.reduce((total, item) => total + Number(pick(item) || 0), 0)
 
 function strip(state, user, kind, filters) {
@@ -32,7 +32,17 @@ function strip(state, user, kind, filters) {
     ]
   }
 
-  if (kind === 'disbursements') {
+  if (kind === 'disbursements' || kind === 'payments') {
+    const payments = kind === 'payments' ? filterPayments(state, filters) : []
+    if (kind === 'payments') {
+      const disbursedRows = payments.filter((item) => item.status === 'disbursed')
+      return [
+        { label: 'Payments', value: payments.length },
+        { label: 'Disbursed', value: disbursedRows.length },
+        { label: 'Amount paid', value: money(sum(disbursedRows, (item) => item.amount)) },
+        { label: 'Vendors', value: new Set(payments.map((item) => item.vendorName).filter(Boolean)).size },
+      ]
+    }
     const entries = filterDisbursements(state, filters)
     return [
       { label: 'Payments', value: new Set(entries.map((entry) => entry.payment.id)).size },
@@ -71,8 +81,8 @@ function strip(state, user, kind, filters) {
   return [
     { label: 'Requests', value: requests.length },
     { label: 'Open', value: open.length },
-    { label: 'Amount committed', value: money(sum(requests, (request) => requestCommitted(state, request))) },
-    { label: 'Paid', value: money(sum(requests, (request) => requestPaid(state, request))) },
+    { label: 'Approved cost', value: money(sum(requests, (request) => requestFigures(state, request).approved)) },
+    { label: 'Amount paid', value: money(sum(requests, (request) => requestPaid(state, request))) },
   ]
 }
 
@@ -89,11 +99,11 @@ export function ReportSummary({ state, user, kind, filters, locked = '' }) {
   const waiting = desk === 'executive' || desk === 'admin' ? myTasks(state, user).filter((task) => task.kind === 'decision') : []
   const departments = showDepartments
     ? [...filterRequests(state, filters).reduce((map, request) => {
-        const row = map.get(request.department) || { department: request.department, requests: 0, open: 0, committed: 0, estimate: 0 }
+        const row = map.get(request.department) || { department: request.department, requests: 0, open: 0, approved: 0, paid: 0 }
         row.requests += 1
         if (!CLOSED.includes(request.status)) row.open += 1
-        row.committed += requestCommitted(state, request)
-        row.estimate += requestTotal(request)
+        row.approved += requestFigures(state, request).approved
+        row.paid += requestPaid(state, request)
         map.set(request.department, row)
         return map
       }, new Map()).values()].sort((a, b) => a.department.localeCompare(b.department))
@@ -116,7 +126,7 @@ export function ReportSummary({ state, user, kind, filters, locked = '' }) {
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Department</th><th>Requests</th><th>Open</th><th>Estimate</th><th>Amount Committed</th></tr>
+                <tr><th>Department</th><th>Requests</th><th>Open</th><th>Approved cost</th><th>Amount paid</th></tr>
               </thead>
               <tbody>
                 {departments.map((row) => (
@@ -124,8 +134,8 @@ export function ReportSummary({ state, user, kind, filters, locked = '' }) {
                     <td data-label="Department"><a className="link" href={`#/requests?department=${encodeURIComponent(row.department)}`}>{row.department}</a></td>
                     <td data-label="Requests">{row.requests}</td>
                     <td data-label="Open">{row.open}</td>
-                    <td data-label="Estimate">{money(row.estimate)}</td>
-                    <td data-label="Amount committed">{money(row.committed)}</td>
+                    <td data-label="Approved cost">{money(row.approved)}</td>
+                    <td data-label="Amount paid">{money(row.paid)}</td>
                   </tr>
                 ))}
               </tbody>

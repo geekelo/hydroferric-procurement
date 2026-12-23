@@ -9,6 +9,7 @@ import { canAddAnotherSchedule, canChangeRecurrentPayment, canCreatePaymentReque
 import { createSeed } from './seed.js'
 import { canCreateProject, canDeleteProject, canDeleteRequest, canEditProject, ensureUncategorizedProject, isUncategorizedProject, uncategorizedProject } from './projects.js'
 import { PAYMENT_TERMS } from './filters.js'
+import { canManageVendors, canReviewVendorOnRequest, vendorIsActive, vendorUsedOnPayment, withVendorDefaults } from './vendors.js'
 import {
   alreadyActed,
   applyDecision,
@@ -1355,9 +1356,9 @@ function cancelPo(state, { id, reason }) {
 
 function saveSupplier(state, payload) {
   const user = actor(state)
-  if (!hasPrivilege(user, 'act_manage_suppliers') || !can(user, ['procurement', 'finance'])) return deny(state, 'You do not have privilege to manage suppliers.')
+  if (!canManageVendors(user) || !hasPrivilege(user, 'act_manage_suppliers')) return deny(state, 'You do not have privilege to manage vendors.')
   const name = String(payload.name || '').trim()
-  if (name.length < 2) return deny(state, 'Enter the supplier name.')
+  if (name.length < 2) return deny(state, 'Enter the vendor name.')
   const record = {
     name,
     category: payload.category || 'General',
@@ -1366,7 +1367,7 @@ function saveSupplier(state, payload) {
     phone: payload.phone || '',
     address: payload.address || '',
     taxId: payload.taxId || '',
-    status: payload.status === 'inactive' ? 'inactive' : 'active',
+    specialNotes: String(payload.specialNotes || '').trim(),
     paymentTerms: PAYMENT_TERMS.some((term) => term.id === payload.paymentTerms) ? payload.paymentTerms : '',
     paymentDays: payload.paymentTerms === 'days' && Number(payload.paymentDays) > 0 ? Math.round(Number(payload.paymentDays)) : null,
     bankName: String(payload.bankName || '').trim(),
@@ -1375,27 +1376,94 @@ function saveSupplier(state, payload) {
     bankCode: String(payload.bankCode || '').trim(),
   }
   if (payload.id) {
-    const existing = state.suppliers.find((item) => item.id === payload.id)
-    if (!existing) return deny(state, 'Supplier not found.')
+    const existing = withVendorDefaults(state.suppliers.find((item) => item.id === payload.id))
+    if (!existing) return deny(state, 'Vendor not found.')
     const documents = payload.documentName
       ? [...existing.documents, { id: uid('doc'), name: payload.documentName }]
       : existing.documents
-    const next = { ...existing, ...record, documents }
+    const next = { ...existing, ...record, documents, status: existing.status }
     return flash(
-      audit({ ...state, suppliers: mapById(state.suppliers, payload.id, () => next) }, 'Supplier updated', 'supplier', payload.id, name),
+      audit({ ...state, suppliers: mapById(state.suppliers, payload.id, () => next) }, 'Vendor updated', 'supplier', payload.id, name),
       'good',
-      'Supplier updated.',
+      'Vendor updated.',
     )
   }
   const created = {
     ...record,
     id: uid('s'),
+    status: 'active',
+    statusReason: '',
+    statusHistory: [],
+    reviews: [],
     documents: payload.documentName ? [{ id: uid('doc'), name: payload.documentName }] : [],
   }
   return flash(
-    audit({ ...state, suppliers: [created, ...state.suppliers] }, 'Supplier added', 'supplier', created.id, name),
+    audit({ ...state, suppliers: [created, ...state.suppliers] }, 'Vendor added', 'supplier', created.id, name),
     'good',
     `${name} added.`,
+  )
+}
+
+function setVendorStatus(state, action) {
+  const user = actor(state)
+  if (!canManageVendors(user) || !hasPrivilege(user, 'act_manage_suppliers')) return deny(state, 'You do not have privilege to manage vendors.')
+  const vendor = withVendorDefaults(state.suppliers.find((item) => item.id === action.id))
+  if (!vendor) return deny(state, 'Vendor not found.')
+  const status = action.status === 'inactive' ? 'inactive' : action.status === 'active' ? 'active' : ''
+  if (!status) return deny(state, 'Choose active or inactive.')
+  if (vendor.status === status) return deny(state, status === 'inactive' ? 'This vendor is already inactive.' : 'This vendor is already active.')
+  const reason = String(action.reason || '').trim()
+  if (reason.length < 3) return deny(state, status === 'inactive' ? 'Give a reason for setting this vendor inactive.' : 'Give a reason for reactivating this vendor.')
+  const entry = { id: uid('vst'), at: nowIso(), by: user.id, status, reason }
+  const next = { ...vendor, status, statusReason: reason, statusHistory: [entry, ...vendor.statusHistory] }
+  const label = status === 'inactive' ? 'Vendor set inactive' : 'Vendor reactivated'
+  return flash(
+    audit({ ...state, suppliers: mapById(state.suppliers, vendor.id, () => next) }, label, 'supplier', vendor.id, `${vendor.name}: ${reason}`),
+    'good',
+    status === 'inactive' ? `${vendor.name} is inactive.` : `${vendor.name} is active again.`,
+  )
+}
+
+function deleteVendor(state, action) {
+  const user = actor(state)
+  if (!canManageVendors(user) || !hasPrivilege(user, 'act_manage_suppliers')) return deny(state, 'You do not have privilege to manage vendors.')
+  const vendor = withVendorDefaults(state.suppliers.find((item) => item.id === action.id))
+  if (!vendor) return deny(state, 'Vendor not found.')
+  if (vendorUsedOnPayment(state, vendor)) return deny(state, 'This vendor is on a payment. Set the vendor inactive instead of deleting.')
+  return flash(
+    audit({ ...state, suppliers: state.suppliers.filter((item) => item.id !== vendor.id) }, 'Vendor deleted', 'supplier', vendor.id, vendor.name),
+    'good',
+    `${vendor.name} deleted.`,
+    '#/suppliers',
+  )
+}
+
+function reviewVendor(state, action) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === action.requestId)
+  const vendor = withVendorDefaults(state.suppliers.find((item) => item.id === action.vendorId))
+  if (!request) return deny(state, 'Request not found.')
+  if (!vendor) return deny(state, 'Vendor not found.')
+  if (!canReviewVendorOnRequest(user, request, vendor, state)) return deny(state, 'Only the request creator can review a vendor used on payments under that request.')
+  const text = String(action.text || '').trim()
+  if (text.length < 3) return deny(state, 'Write the vendor review.')
+  const existing = vendor.reviews.find((review) => review.requestId === request.id && review.authorId === user.id)
+  const review = {
+    id: existing?.id || uid('vrv'),
+    requestId: request.id,
+    requestNumber: request.number,
+    authorId: user.id,
+    text,
+    at: nowIso(),
+  }
+  const reviews = existing
+    ? vendor.reviews.map((item) => (item.id === existing.id ? review : item))
+    : [review, ...vendor.reviews]
+  const next = { ...vendor, reviews }
+  return flash(
+    audit({ ...state, suppliers: mapById(state.suppliers, vendor.id, () => next) }, existing ? 'Vendor review updated' : 'Vendor reviewed', 'supplier', vendor.id, `${vendor.name} · ${request.number}`),
+    'good',
+    existing ? 'Vendor review updated.' : 'Vendor review saved.',
   )
 }
 
@@ -2825,8 +2893,9 @@ function createPaymentRequest(state, action) {
   const stages = invoiceStagesFor(request)
   const stage = stages.find((item) => item.id === action.invoiceStageId)
   if (invoiceApproved && !stage) return deny(state, 'Say which stage approved the invoice.')
-  const vendorName = String(action.vendorName || '').trim()
-  if (vendorName.length < 2) return deny(state, 'Enter the vendor.')
+  const supplier = withVendorDefaults(state.suppliers.find((item) => item.id === action.supplierId))
+  if (!supplier || !vendorIsActive(supplier)) return deny(state, 'Choose an active vendor.')
+  const vendorName = supplier.name
   const bankName = String(action.bankName || '').trim()
   const accountName = String(action.accountName || '').trim()
   const accountNumber = String(action.accountNumber || '').trim()
@@ -2845,7 +2914,7 @@ function createPaymentRequest(state, action) {
     invoiceApproved,
     invoiceStageId: invoiceApproved ? stage.id : '',
     invoiceStageLabel: invoiceApproved ? stage.label : '',
-    supplierId: String(action.supplierId || '').trim(),
+    supplierId: supplier.id,
     vendorName,
     bankName,
     accountName,
@@ -3583,6 +3652,12 @@ export function reducer(state, action) {
       return cancelPo(state, action)
     case 'save-supplier':
       return saveSupplier(state, action.supplier)
+    case 'set-vendor-status':
+      return setVendorStatus(state, action)
+    case 'delete-vendor':
+      return deleteVendor(state, action)
+    case 'review-vendor':
+      return reviewVendor(state, action)
     case 'save-invoice':
       return saveInvoice(state, action.invoice)
     case 'resolve-invoice':

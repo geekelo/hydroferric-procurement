@@ -4,6 +4,7 @@ import { connectWorkspaceLive } from '../lib/live.js'
 import { createSeed } from './seed.js'
 import { ensureApprovedCosts, ensurePaymentProgress, ensureRecurrentPaymentInstances, ensureScheduledRequestPayments, reducer } from './reducer.js'
 import { ensureUncategorizedProject } from './projects.js'
+import { withVendorDefaults } from './vendors.js'
 
 const KEY = 'hydroferric.procurement.v2'
 const StoreContext = createContext(null)
@@ -11,6 +12,7 @@ const StoreContext = createContext(null)
 function withSavedRequests(state) {
   return ensurePaymentProgress(ensureRecurrentPaymentInstances(ensureApprovedCosts(ensureScheduledRequestPayments(ensureUncategorizedProject({
     ...state,
+    suppliers: (state.suppliers || []).map(withVendorDefaults),
     requests: (state.requests || []).map((request) => (
       request.status === 'draft' ? { ...request, status: 'saved' } : request
     )),
@@ -23,13 +25,13 @@ function withSupplierAccounts(state, seedSuppliers) {
     ...state,
     suppliers: (state.suppliers || []).map((supplier) => {
       const fallback = seeded[supplier.id] || {}
-      return {
+      return withVendorDefaults({
         ...supplier,
         bankName: supplier.bankName || fallback.bankName || '',
         accountName: supplier.accountName || fallback.accountName || '',
         accountNumber: supplier.accountNumber || fallback.accountNumber || '',
         bankCode: supplier.bankCode || fallback.bankCode || '',
-      }
+      })
     }),
   }
 }
@@ -113,6 +115,9 @@ function LocalStoreProvider({ children }) {
       decideIncrease: (id, decision, comment) => dispatch({ type: 'decide-increase', id, decision, comment }),
       cancelPo: (id, reason) => dispatch({ type: 'cancel-po', id, reason }),
       saveSupplier: (supplier) => dispatch({ type: 'save-supplier', supplier }),
+      setVendorStatus: (id, status, reason) => dispatch({ type: 'set-vendor-status', id, status, reason }),
+      deleteVendor: (id) => dispatch({ type: 'delete-vendor', id }),
+      reviewVendor: (payload) => dispatch({ type: 'review-vendor', ...payload }),
       saveInvoice: (invoice) => dispatch({ type: 'save-invoice', invoice }),
       resolveInvoice: (id, decision, comment) => dispatch({ type: 'resolve-invoice', id, decision, comment }),
       saveVerification: (payload) => dispatch({ type: 'save-verification', ...payload }),
@@ -316,6 +321,9 @@ function ApiStoreProvider({ children }) {
       decideIncrease: (id, decision, comment) => { void run({ type: 'decide-increase', id, decision, comment }) },
       cancelPo: (id, reason) => { void run({ type: 'cancel-po', id, reason }) },
       saveSupplier: (supplier) => { void run({ type: 'save-supplier', supplier }) },
+      setVendorStatus: (id, status, reason) => { void run({ type: 'set-vendor-status', id, status, reason }) },
+      deleteVendor: (id) => { void run({ type: 'delete-vendor', id }) },
+      reviewVendor: (payload) => { void run({ type: 'review-vendor', ...payload }) },
       saveInvoice: (invoice) => { void run({ type: 'save-invoice', invoice }) },
       resolveInvoice: (id, decision, comment) => { void run({ type: 'resolve-invoice', id, decision, comment }) },
       saveVerification: (payload) => { void run({ type: 'save-verification', ...payload }) },

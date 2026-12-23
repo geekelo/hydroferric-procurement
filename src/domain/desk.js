@@ -62,12 +62,14 @@ const NAV = {
     { href: '#/desk', label: 'Desk', icon: 'check', badge: 'pending' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
     { href: '#/requests', label: 'Requests', icon: 'file' },
+    { href: '#/suppliers', label: 'Vendors', icon: 'building' },
     { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
   ],
   department: [
     { href: '#/desk', label: 'Desk', icon: 'check', badge: 'pending' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
     { href: '#/requests', label: 'Requests', icon: 'file' },
+    { href: '#/suppliers', label: 'Vendors', icon: 'building' },
     { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
     { href: '#/reports', label: 'Reports', icon: 'chart' },
   ],
@@ -77,6 +79,7 @@ const NAV = {
     { href: '#/payments', label: 'Payments', icon: 'pay' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
     { href: '#/requests', label: 'Requests', icon: 'file' },
+    { href: '#/suppliers', label: 'Vendors', icon: 'building' },
     { href: '#/reports', label: 'Reports', icon: 'chart' },
   ],
   executive: [
@@ -86,6 +89,7 @@ const NAV = {
     { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
     { href: '#/requests', label: 'Requests', icon: 'file' },
     { href: '#/payments', label: 'Payments', icon: 'pay' },
+    { href: '#/suppliers', label: 'Vendors', icon: 'building' },
     { href: '#/reports', label: 'Reports', icon: 'chart' },
   ],
 }
@@ -106,6 +110,7 @@ const NAV_PRIVILEGE = {
   '#/reports': 'see_reports',
   '#/activity': 'see_activity',
   '#/admin': 'see_admin',
+  '#/suppliers': 'see_suppliers',
 }
 
 export function accountNavFor(user) {
@@ -144,7 +149,8 @@ export function navFor(user) {
 
 export function reportKinds(user) {
   const desk = deskOf(user)
-  if (desk === 'accounts') return ['disbursements', 'invoices', 'requests']
+  if (desk === 'accounts') return ['payments']
   if (desk === 'department') return ['requests', 'projects']
-  return ['requests', 'disbursements', 'projects']
+  if (desk === 'executive' || desk === 'admin') return ['payments', 'requests']
+  return ['requests', 'payments']
 }
