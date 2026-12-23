@@ -110,6 +110,13 @@ export function canCreatePaymentRequest(user, request) {
   return user.role === 'admin' || request.requesterId === user.id
 }
 
+export function canAddAnotherSchedule(user, request, paymentRequest) {
+  if (!user || user.active === false || !request || request.archived || request.listedOnly || !paymentRequest) return false
+  if (paymentRequest.archived || paymentIsDeleted(paymentRequest)) return false
+  if (!['scheduled', 'processing', 'disbursed'].includes(paymentRequest.status)) return false
+  return user.role === 'admin' || user.role === 'finance' || user.department === 'Finance' || user.department === 'Accounts'
+}
+
 export function canDeletePaymentRequest(user, request, paymentRequest) {
   if (!canCreatePaymentRequest(user, request) || !paymentRequest) return false
   return paymentRequest.status === 'pending' && !paymentRequest.archived
@@ -387,6 +394,8 @@ export function normalizePaymentRequest(item) {
     receiptName: String(item?.receiptName || '').trim(),
     receiptFileId: String(item?.receiptFileId || '').trim(),
     receiptType: String(item?.receiptType || '').trim(),
+    addedAfterClose: Boolean(item?.addedAfterClose),
+    fromPaymentRequestId: String(item?.fromPaymentRequestId || '').trim(),
     recurrence: {
       frequency,
       weekdays: uniqueNumbers(item?.recurrence?.weekdays, 0, 6),

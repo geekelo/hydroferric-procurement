@@ -1,37 +1,51 @@
 import { useMemo, useState } from 'react'
-import { PAYMENT_REQUEST_STATUS, allPaymentRequests, OPEN_PAYMENT_REQUEST_RECORD_STATUSES } from '../domain/paymentRequests.js'
-import { projectById } from '../domain/selectors.js'
+import { PAYMENT_REQUEST_STATUS, SCHEDULED_PAYMENT_REQUEST_STATUSES, allPaymentRequests, OPEN_PAYMENT_REQUEST_RECORD_STATUSES, canAddAnotherSchedule } from '../domain/paymentRequests.js'
+import { currentUser, projectById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { formatDate, money } from '../lib/format.js'
 import { Empty, PageHead, StatusBadge } from '../components/ui.jsx'
 
 export function PaymentRequests({ tab = 'open' }) {
   const { state } = useStore()
+  const user = currentUser(state)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const returnedTab = tab === 'returned'
+  const acceptedTab = tab === 'accepted'
   const rows = useMemo(() => allPaymentRequests(state)
-    .filter((item) => returnedTab ? item.status === 'returned' && !item.archived : OPEN_PAYMENT_REQUEST_RECORD_STATUSES.includes(item.status) && !item.archived)
+    .filter((item) => {
+      if (item.archived) return false
+      if (returnedTab) return item.status === 'returned'
+      if (acceptedTab) return SCHEDULED_PAYMENT_REQUEST_STATUSES.includes(item.status)
+      return OPEN_PAYMENT_REQUEST_RECORD_STATUSES.includes(item.status)
+    })
     .filter((item) => !status || item.status === status)
     .filter((item) => {
       const needle = query.trim().toLowerCase()
       if (!needle) return true
       return [item.number, item.requestNumber, item.requestTitle, item.vendorName, item.reason].join(' ').toLowerCase().includes(needle)
     })
-    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))), [state, returnedTab, status, query])
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))), [state, returnedTab, acceptedTab, status, query])
   const openCount = allPaymentRequests(state).filter((item) => OPEN_PAYMENT_REQUEST_RECORD_STATUSES.includes(item.status) && !item.archived).length
   const returnedCount = allPaymentRequests(state).filter((item) => item.status === 'returned' && !item.archived).length
-  const statusOptions = returnedTab ? ['returned'] : OPEN_PAYMENT_REQUEST_RECORD_STATUSES
+  const acceptedCount = allPaymentRequests(state).filter((item) => SCHEDULED_PAYMENT_REQUEST_STATUSES.includes(item.status) && !item.archived).length
+  const statusOptions = returnedTab ? ['returned'] : acceptedTab ? SCHEDULED_PAYMENT_REQUEST_STATUSES : OPEN_PAYMENT_REQUEST_RECORD_STATUSES
+  const lead = returnedTab
+    ? 'Payment requests accounts sent back. The creator can archive or resend them.'
+    : acceptedTab
+      ? 'Scheduled payment requests. Add another schedule to start a new payment on the same requisition.'
+      : 'Payment requests waiting on accounts. Schedule or return a pending request from the requisition.'
 
   return (
     <>
       <PageHead
         kicker="Account"
         title="Payment requests"
-        lead={returnedTab ? 'Payment requests accounts sent back. The creator can archive or resend them.' : 'Payment requests waiting on accounts. Schedule or return a pending request from the requisition.'}
+        lead={lead}
       />
       <div className="cm-tabs desk-tabs" role="tablist" aria-label="Payment requests">
-        <a className={`cm-tab ${returnedTab ? '' : 'on'}`} href="#/payment-requests" role="tab" aria-selected={!returnedTab}>Open ({openCount})</a>
+        <a className={`cm-tab ${!returnedTab && !acceptedTab ? 'on' : ''}`} href="#/payment-requests" role="tab" aria-selected={!returnedTab && !acceptedTab}>Open ({openCount})</a>
+        <a className={`cm-tab ${acceptedTab ? 'on' : ''}`} href="#/payment-requests/accepted" role="tab" aria-selected={acceptedTab}>Accepted ({acceptedCount})</a>
         <a className={`cm-tab ${returnedTab ? 'on' : ''}`} href="#/payment-requests/returned" role="tab" aria-selected={returnedTab}>Returned ({returnedCount})</a>
       </div>
       <div className="toolbar filter-grid">
@@ -53,27 +67,37 @@ export function PaymentRequests({ tab = 'open' }) {
                 <th>Status</th>
                 <th>Expected</th>
                 <th>Amount</th>
+                {acceptedTab ? <th>Schedule</th> : null}
               </tr>
             </thead>
             <tbody>
-              {rows.map((item) => (
-                <tr key={item.id}>
-                  <td data-label="Number"><a className="link" href={`#/requests/${item.requestId}`}>{item.number}</a></td>
-                  <td data-label="Request">
-                    <strong>{item.requestNumber}</strong>
-                    <span className="muted">{item.requestTitle} · {projectById(state, item.projectId)?.code}</span>
-                  </td>
-                  <td data-label="Vendor">{item.vendorName}</td>
-                  <td data-label="Type">{item.kind === 'full' ? 'Full payment' : 'Part payment'}</td>
-                  <td data-label="Status"><StatusBadge map={PAYMENT_REQUEST_STATUS} status={item.status} /></td>
-                  <td data-label="Expected">{formatDate(item.expectedDate)}</td>
-                  <td className="num" data-label="Amount">{money(item.amount)}</td>
-                </tr>
-              ))}
+              {rows.map((item) => {
+                const request = (state.requests || []).find((row) => row.id === item.requestId)
+                const canAdd = acceptedTab && canAddAnotherSchedule(user, request, item)
+                return (
+                  <tr key={item.id}>
+                    <td data-label="Number"><a className="link" href={`#/requests/${item.requestId}`}>{item.number}</a></td>
+                    <td data-label="Request">
+                      <strong>{item.requestNumber}</strong>
+                      <span className="muted">{item.requestTitle} · {projectById(state, item.projectId)?.code}</span>
+                    </td>
+                    <td data-label="Vendor">{item.vendorName}</td>
+                    <td data-label="Type">{item.kind === 'full' ? 'Full payment' : 'Part payment'}</td>
+                    <td data-label="Status"><StatusBadge map={PAYMENT_REQUEST_STATUS} status={item.status} /></td>
+                    <td data-label="Expected">{formatDate(item.expectedDate)}</td>
+                    <td className="num" data-label="Amount">{money(item.amount)}</td>
+                    {acceptedTab ? (
+                      <td data-label="Schedule">
+                        {canAdd ? <a className="btn btn-small btn-primary" href={`#/requests/${item.requestId}?addSchedule=${item.id}`}>Add another schedule</a> : '—'}
+                      </td>
+                    ) : null}
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
-      ) : <Empty title="No payment requests in this view" text="Make a payment request on a requisition." />}
+      ) : <Empty title="No payment requests in this view" text={acceptedTab ? 'Scheduled payment requests appear here after accounts accepts them.' : 'Make a payment request on a requisition.'} />}
     </>
   )
 }

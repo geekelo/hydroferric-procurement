@@ -24,12 +24,13 @@ import { fileSize, formatWhen, money } from '../lib/format.js'
 import { ApprovedCostEditor, CostFigures, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock, canFileDocuments, canFileOnProject, documentStepsFor, documentsForRequest, stageSettled } from '../domain/documents.js'
 import { canOpenRequest } from '../domain/visibility.js'
-import { JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canRequestFlag, canSeeFlagRequests, canSetJobStatus, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag, requestIsClosed } from '../domain/flags.js'
+import { JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canRequestFlag, canSeeFlagRequests, canSeeRequestTimeline, canSetJobStatus, commentIsLeadership, displayStatus, executionDatesReady, openFlagRequests, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked } from '../domain/flags.js'
 import { Icon } from '../components/Icons.jsx'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { canDeleteRequest } from '../domain/projects.js'
 import { PaymentRequestsCard } from '../components/PaymentRequests.jsx'
+import { ExecutionDatesCard } from '../components/ExecutionDates.jsx'
 import { Chain, ConfirmDialog, DecisionForm, Empty, Field, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
 export function RequestDetail({ id }) {
@@ -52,6 +53,7 @@ export function RequestDetail({ id }) {
   const quoteLevel = request.status === 'recommended' ? pendingLevel(request.quoteApproval?.levels) : null
   const shownStatus = displayStatus(state, request)
   const locked = requestActionsLocked(state, request)
+  const paymentsLocked = requestPaymentsLocked(state, request)
   const focus = requestFocus()
   const canSource = !locked && ['procurement', 'admin'].includes(user.role) && ['approved', 'sourcing'].includes(request.status)
   const canClose = !locked && canCloseRequest(user, request)
@@ -138,7 +140,8 @@ export function RequestDetail({ id }) {
       {canSeeEditRequests(user) ? <EditRequestPanel request={request} state={state} store={store} /> : null}
       {openEditRequests(request).length && !canSeeEditRequests(user) ? <Notice>An Edit Request is waiting for the MD and the site admin. The current details stay in place until it is approved.</Notice> : null}
       {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
-      <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={locked} />
+      <ExecutionDatesCard request={request} user={user} store={store} />
+      <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
       <CostFigures figures={requestFigures(state, request)} colorful />
       <ApprovedCostEditor request={request} user={user} locked={locked} />
       <article className="card rq-card rq-progress">
@@ -225,6 +228,24 @@ export function RequestDetail({ id }) {
         </article>
         <RequestComments request={request} />
       </section>
+      {canSeeRequestTimeline(user) ? (
+        <article className="card rq-card rq-history">
+          <h2 className="rq-h2"><Icon name="audit" size={20} /> Timeline</h2>
+          <p className="hint">The MD and the site admin see every action on this request, including payments added after close.</p>
+          <Timeline items={[...request.history].reverse().map((item) => {
+            const author = (state.users || []).find((person) => person.id === item.actorId)
+            const lead = commentIsLeadership(state, item.actorId)
+            return {
+              id: `timeline-${item.id}`,
+              action: item.action,
+              meta: `${personName(state, item.actorId)} · ${formatWhen(item.at)}`,
+              comment: item.comment,
+              lead,
+              leadLabel: author?.role === 'admin' ? 'Site admin' : lead ? 'MD' : '',
+            }
+          })} />
+        </article>
+      ) : null}
       {confirmDelete ? (
         <ConfirmDialog
           title="Delete request"
@@ -281,7 +302,9 @@ function CloseRequestDialog({ request, figures, onCancel, onSubmit }) {
   const [outcome, setOutcome] = useState('')
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
-  const canSubmit = Boolean(allPaymentMade && fullyExecuted && understandNoReopen && outcome && (fullyExecuted !== 'yes' || !approvedStages.length || confirmedStageIds.length))
+  const datesReady = executionDatesReady(request)
+  const needsDates = outcome && outcome !== 'abandoning'
+  const canSubmit = Boolean(allPaymentMade && fullyExecuted && understandNoReopen && outcome && (fullyExecuted !== 'yes' || !approvedStages.length || confirmedStageIds.length) && (!needsDates || datesReady))
 
   function toggleStage(stepId) {
     setConfirmedStageIds((current) => (current.includes(stepId) ? current.filter((id) => id !== stepId) : [...current, stepId]))
@@ -351,6 +374,8 @@ function CloseRequestDialog({ request, figures, onCancel, onSubmit }) {
             <label className={`pay-choice-item ${outcome === 'completing' ? 'on' : ''}`}><input type="radio" name="close-outcome" checked={outcome === 'completing'} onChange={() => setOutcome('completing')} /> Completing</label>
           </div>
         </fieldset>
+        {needsDates && !datesReady ? <p className="file-error">Fill the start date, end date and closed date for execution before completing or closing this request. Abandoning can close without those dates.</p> : null}
+        {outcome === 'abandoning' && !request.executionClosedDate ? <p className="hint">Abandoning fills the closed date with today.</p> : null}
         <Field label="Notes">
           <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} />
         </Field>
@@ -662,6 +687,7 @@ function requestFocus() {
     stage: search.get('stage') || '',
     document: search.get('document') || '',
     comment: search.get('comment') || '',
+    addSchedule: search.get('addSchedule') || '',
   }
 }
 

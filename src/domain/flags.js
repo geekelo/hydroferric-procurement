@@ -152,6 +152,63 @@ export function requestActionsLocked(state, request) {
   return Boolean(request?.archived) || requestIsClosed(request) || requestHasFlag(state, request)
 }
 
+export function requestPaymentsLocked(state, request) {
+  return Boolean(request?.archived) || requestHasFlag(state, request)
+}
+
+export function canSeeRequestTimeline(user) {
+  return Boolean(user && user.active !== false && (user.role === 'management' || user.role === 'admin'))
+}
+
+export function canSetExecutionDates(user, request) {
+  if (!user || !request || user.active === false || request.archived || requestIsClosed(request)) return false
+  return request.requesterId === user.id || user.role === 'admin' || user.role === 'finance'
+}
+
+export function executionDatesReady(request) {
+  return Boolean(
+    request?.executionStartDate
+    && request?.executionStartStageId
+    && request?.executionEndDate
+    && request?.executionEndStageId
+    && request?.executionClosedDate
+    && request?.executionClosedStageId,
+  )
+}
+
+export const EXECUTION_DATE_KINDS = [
+  {
+    id: 'start',
+    title: 'Start date for execution',
+    dateLabel: 'Date',
+    stagePrompt: 'Add stage where the Purchasing order or Waybill or permission to execute was approved.',
+    dateKey: 'executionStartDate',
+    stageIdKey: 'executionStartStageId',
+    stageLabelKey: 'executionStartStageLabel',
+    history: 'Start date for execution recorded',
+  },
+  {
+    id: 'end',
+    title: 'End date for execution',
+    dateLabel: 'Date',
+    stagePrompt: 'Add stage where the execution was confirmed and approved.',
+    dateKey: 'executionEndDate',
+    stageIdKey: 'executionEndStageId',
+    stageLabelKey: 'executionEndStageLabel',
+    history: 'End date for execution recorded',
+  },
+  {
+    id: 'closed',
+    title: 'Closed date for execution',
+    dateLabel: 'Date of final payment',
+    stagePrompt: 'Add stage where the final invoice for payment was approved.',
+    dateKey: 'executionClosedDate',
+    stageIdKey: 'executionClosedStageId',
+    stageLabelKey: 'executionClosedStageLabel',
+    history: 'Closed date for execution recorded',
+  },
+]
+
 export function stageActionsLocked(state, request, stepId) {
   if (requestActionsLocked(state, request)) return true
   const step = documentStepsFor(request).find((item) => item.id === stepId)

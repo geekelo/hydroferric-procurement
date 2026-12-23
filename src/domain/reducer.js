@@ -1,11 +1,11 @@
-import { monthKey, uid } from '../lib/format.js'
+import { monthKey, todayISO, uid } from '../lib/format.js'
 import { roleLabel } from './constants.js'
 import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privileges.js'
 import { canDelegateStage, canManageRequest, requestCanRevise } from './desk.js'
 import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js'
 import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
-import { CLOSE_OUTCOMES, CLOSE_OUTCOME_LABELS, JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetJobStatus, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, requestIsClosed, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
-import { canChangeRecurrentPayment, canCreatePaymentRequest, canDeletePayment, canDeletePaymentRequest, canManagePaymentSchedule, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests } from './paymentRequests.js'
+import { CLOSE_OUTCOMES, CLOSE_OUTCOME_LABELS, EXECUTION_DATE_KINDS, JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetExecutionDates, canSetJobStatus, executionDatesReady, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
+import { canAddAnotherSchedule, canChangeRecurrentPayment, canCreatePaymentRequest, canDeletePayment, canDeletePaymentRequest, canManagePaymentSchedule, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests } from './paymentRequests.js'
 import { createSeed } from './seed.js'
 import { canCreateProject, canDeleteProject, canDeleteRequest, canEditProject, ensureUncategorizedProject, isUncategorizedProject, uncategorizedProject } from './projects.js'
 import { PAYMENT_TERMS } from './filters.js'
@@ -2085,6 +2085,32 @@ function approvedStageIds(request) {
   return documentStepsFor(request).filter((step) => step.decision === 'approved').map((step) => step.id)
 }
 
+function setExecutionDate(state, action) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === (action.requestId || action.id))
+  if (!request) return deny(state, 'Request not found.')
+  if (!canSetExecutionDates(user, request)) return deny(state, 'The creator, accounts or the site admin records the execution dates.')
+  const kind = EXECUTION_DATE_KINDS.find((item) => item.id === action.kind)
+  if (!kind) return deny(state, 'Choose the start date, end date or closed date for execution.')
+  const date = String(action.date || '').trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return deny(state, `Enter the ${kind.title.toLowerCase()}.`)
+  const approvedIds = new Set(approvedStageIds(request))
+  const stageId = String(action.stageId || '').trim()
+  if (!approvedIds.has(stageId)) return deny(state, kind.stagePrompt)
+  const stage = documentStepsFor(request).find((step) => step.id === stageId)
+  const nextRequest = addHistory({
+    ...request,
+    [kind.dateKey]: date,
+    [kind.stageIdKey]: stage.id,
+    [kind.stageLabelKey]: stage.label,
+  }, user.id, kind.history, `${date} · ${stage.label}`)
+  return flash(
+    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, kind.history, 'request', request.id, `${request.number} · ${date}`),
+    'good',
+    `${kind.title} saved.`,
+  )
+}
+
 function closeRequest(state, action) {
   const user = actor(state)
   const id = action.id || action.requestId
@@ -2107,6 +2133,9 @@ function closeRequest(state, action) {
   const outcomeKey = String(action.outcome || '').trim()
   const closeOutcome = CLOSE_OUTCOMES[outcomeKey] || (['completed', 'paused', 'abandoned'].includes(outcomeKey) ? outcomeKey : '')
   if (!closeOutcome) return deny(state, 'Choose whether you are closing, abandoning or completing.')
+  if (closeOutcome !== 'abandoned' && !executionDatesReady(request)) {
+    return deny(state, 'Fill the start date, end date and closed date for execution before completing or closing this request.')
+  }
   const approvedIds = new Set(approvedStageIds(request))
   const selected = [...new Set((Array.isArray(action.confirmedStageIds) ? action.confirmedStageIds : [])
     .map((item) => String(item || '').trim())
@@ -2124,6 +2153,7 @@ function closeRequest(state, action) {
     stageLabels.length ? `Confirmed stages: ${stageLabels.join(', ')}` : '',
     notes,
   ].filter(Boolean).join(' · ')
+  const abandonedClosedDate = closeOutcome === 'abandoned' && !request.executionClosedDate ? todayISO() : request.executionClosedDate
   const nextRequest = addHistory({
     ...request,
     status: 'closed',
@@ -2135,6 +2165,7 @@ function closeRequest(state, action) {
     closeAllPaymentMade: allPaymentMade,
     closeFullyExecuted: fullyExecuted,
     closeConfirmedStageIds: selected,
+    executionClosedDate: abandonedClosedDate || request.executionClosedDate || '',
     operationalStatus: closeOutcome,
     operationalStatusAt: nowIso(),
     operationalStatusBy: user.id,
@@ -2736,7 +2767,7 @@ function returnPaymentRequest(state, { requestId, note }) {
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
   if (!canReturnPaymentRequest(user, request)) return deny(state, 'Accounts returns a payment request.')
-  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before returning the payment request.')
+  if (requestPaymentsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before returning the payment request.')
   if (!isOpenPaymentRequest(state, request)) return deny(state, 'Only an open payment request can be returned.')
   const reason = String(note || '').trim()
   if (reason.length < 3) return deny(state, 'Say why the payment request is returned.')
@@ -2761,7 +2792,7 @@ function reopenPaymentRequest(state, { requestId, note }) {
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
   if (!canReopenPaymentRequest(user, request)) return deny(state, 'Accounts reopens a returned payment request.')
-  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before reopening the payment request.')
+  if (requestPaymentsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before reopening the payment request.')
   const nextRequest = addHistory({
     ...request,
     paymentReturned: false,
@@ -2780,8 +2811,10 @@ function createPaymentRequest(state, action) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === action.requestId)
   if (!request) return deny(state, 'Request not found.')
-  if (!canCreatePaymentRequest(user, request)) return deny(state, 'Only the creator or the site admin can make a payment request.')
-  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before making a payment request.')
+  const source = paymentRequestsOf(request).find((item) => item.id === action.fromPaymentRequestId)
+  const addingSchedule = Boolean(source && canAddAnotherSchedule(user, request, source))
+  if (!canCreatePaymentRequest(user, request) && !addingSchedule) return deny(state, 'Only the creator or the site admin can make a payment request.')
+  if (requestPaymentsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before making a payment request.')
   const amount = Number(action.amount)
   if (!Number.isFinite(amount) || amount <= 0) return deny(state, 'Enter the payment amount.')
   const kind = action.kind === 'full' ? 'full' : action.kind === 'part' ? 'part' : ''
@@ -2843,11 +2876,13 @@ function createPaymentRequest(state, action) {
     createdAt: nowIso(),
     statusBy: user.id,
     statusAt: nowIso(),
+    addedAfterClose: requestIsClosed(request),
+    fromPaymentRequestId: addingSchedule ? source.id : '',
   }
   const nextRequest = addHistory({
     ...request,
     paymentRequests: [created, ...paymentRequestsOf(request)],
-  }, user.id, 'Payment request made', `${created.number} · ${kind === 'full' ? 'Full payment' : 'Part payment'} · ${reason}`)
+  }, user.id, addingSchedule ? 'Another schedule added' : 'Payment request made', `${created.number} · ${kind === 'full' ? 'Full payment' : 'Part payment'} · ${reason}`)
   let nextState = {
     ...state,
     counters: numbered.counters,
@@ -2870,7 +2905,7 @@ function deletePaymentRequest(state, { requestId, paymentRequestId }) {
   if (!canDeletePaymentRequest(user, request, paymentRequest)) {
     return deny(state, paymentRequest.status === 'pending' ? 'Only the creator or the site admin can delete a pending payment request.' : 'A payment request can be deleted only while it is pending.')
   }
-  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before deleting a payment request.')
+  if (requestPaymentsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before deleting a payment request.')
   const nextRequest = addHistory({
     ...request,
     paymentRequests: paymentRequestsOf(request).filter((item) => item.id !== paymentRequest.id),
@@ -3019,11 +3054,17 @@ export function ensureRecurrentPaymentInstances(state) {
         counters = created.counters
         schedules = [created.schedule, ...schedules]
         payments = [created.payment, ...payments]
+        const afterClose = requestIsClosed(nextRequest)
         nextRequest = {
           ...nextRequest,
-          paymentRequests: [created.paymentRequest, ...paymentRequestsOf(nextRequest)],
+          paymentRequests: [{ ...created.paymentRequest, addedAfterClose: afterClose }, ...paymentRequestsOf(nextRequest)],
         }
-        nextRequest = addHistory(nextRequest, latest.statusBy || nextRequest.requesterId, 'Recurrent payment instance created', `${created.paymentRequest.number} · ${nextDate}`)
+        nextRequest = addHistory(
+          nextRequest,
+          latest.statusBy || nextRequest.requesterId,
+          afterClose ? 'Recurrent payment instance created after close' : 'Recurrent payment instance created',
+          `${created.paymentRequest.number} · ${nextDate}`,
+        )
         changed = true
       }
     }
@@ -3072,7 +3113,7 @@ function schedulePaymentRequest(state, action) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === action.requestId)
   if (!request) return deny(state, 'Request not found.')
-  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before scheduling a payment request.')
+  if (requestPaymentsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before scheduling a payment request.')
   const paymentRequest = paymentRequestsOf(request).find((item) => item.id === action.paymentRequestId)
   if (!paymentRequest) return deny(state, 'Payment request not found.')
   if (!canSchedulePaymentRequest(user, request, paymentRequest)) return deny(state, 'Accounts schedules a pending payment request.')
@@ -3119,7 +3160,7 @@ function setPaymentRequestStatus(state, { requestId, paymentRequestId, status, n
   const user = actor(state)
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
-  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before updating a payment request.')
+  if (requestPaymentsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before updating a payment request.')
   const paymentRequest = paymentRequestsOf(request).find((item) => item.id === paymentRequestId)
   if (!paymentRequest) return deny(state, 'Payment request not found.')
   const nextStatus = String(status || '')
@@ -3153,7 +3194,7 @@ function archivePaymentRequest(state, { requestId, paymentRequestId }) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
-  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before archiving a payment request.')
+  if (requestPaymentsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before archiving a payment request.')
   const paymentRequest = paymentRequestsOf(request).find((item) => item.id === paymentRequestId)
   if (!paymentRequest) return deny(state, 'Payment request not found.')
   if (!canManageReturnedPaymentRequest(user, request, paymentRequest)) return deny(state, 'The creator can archive a returned payment request.')
@@ -3180,7 +3221,7 @@ function resendPaymentRequest(state, { requestId, paymentRequestId }) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
-  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before resending a payment request.')
+  if (requestPaymentsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before resending a payment request.')
   const paymentRequest = paymentRequestsOf(request).find((item) => item.id === paymentRequestId)
   if (!paymentRequest) return deny(state, 'Payment request not found.')
   if (!canManageReturnedPaymentRequest(user, request, paymentRequest)) return deny(state, 'The creator can resend a returned payment request.')
@@ -3238,7 +3279,7 @@ function markPaymentsPaying(state, { paymentIds }) {
     if (payment.status !== 'authorised' && payment.status !== 'paying') return deny(state, `${payment.number} is not waiting on Scheduled payments.`)
     if (payment.paymentRequestId) {
       const found = findPaymentRequest(state, payment.paymentRequestId)
-      if (found.request && requestActionsLocked(state, found.request)) return deny(state, 'This request is flagged. Unflag it before paying.')
+      if (found.request && requestPaymentsLocked(state, found.request)) return deny(state, 'This request is flagged. Unflag it before paying.')
     }
   }
   let nextState = state
@@ -3454,7 +3495,26 @@ function flagBlock(state, action) {
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return null
   if (request.archived) return 'This request is archived.'
-  if (requestIsClosed(request)) return 'This request is closed. It cannot be reopened.'
+  if (requestIsClosed(request)) {
+    const paymentWhenClosed = new Set([
+      'create-payment-request',
+      'delete-payment-request',
+      'schedule-payment-request',
+      'set-payment-request-status',
+      'archive-payment-request',
+      'resend-payment-request',
+      'return-payment-request',
+      'reopen-payment-request',
+      'mark-payments-paying',
+      'confirm-payment',
+      'notify-supplier',
+      'stop-recurrent-payment',
+      'change-payment-schedule',
+      'delete-payment',
+    ])
+    if (paymentWhenClosed.has(action.type)) return null
+    return 'This request is closed. It cannot be reopened.'
+  }
   if (requestHasFlag(state, request)) {
     if (action.type === 'add-project-document') {
       const step = documentStepsFor(request).find((item) => item.id === action.category)
@@ -3607,6 +3667,8 @@ export function reducer(state, action) {
       return archiveFlaggedRequest(state, action)
     case 'set-operational-status':
       return setOperationalStatus(state, action)
+    case 'set-execution-date':
+      return setExecutionDate(state, action)
     case 'set-approved-cost':
       return setApprovedCost(state, action)
     case 'return-payment-request':

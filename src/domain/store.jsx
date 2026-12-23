@@ -154,6 +154,7 @@ function LocalStoreProvider({ children }) {
       ignoreEditRequest: (requestId, editRequestId) => dispatch({ type: 'ignore-edit-request', requestId, editRequestId }),
       archiveFlaggedRequest: (requestId, note = '') => dispatch({ type: 'archive-flagged-request', requestId, note }),
       setOperationalStatus: (requestId, status, note = '') => dispatch({ type: 'set-operational-status', requestId, status, note }),
+      setExecutionDate: (payload) => dispatch({ type: 'set-execution-date', ...payload }),
       setApprovedCost: (requestId, amount) => dispatch({ type: 'set-approved-cost', requestId, amount }),
       returnPaymentRequest: (requestId, note) => dispatch({ type: 'return-payment-request', requestId, note }),
       reopenPaymentRequest: (requestId, note = '') => dispatch({ type: 'reopen-payment-request', requestId, note }),
