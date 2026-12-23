@@ -25,7 +25,10 @@ export function defaultDocumentFlow() {
 
 export function normalizeDocumentStep(step) {
   const id = String(step?.id || '').trim()
-  const label = String(step?.label || '').trim()
+  const storedLabel = String(step?.label || '').trim()
+  const label = id === 'request' && (!storedLabel || storedLabel === 'Request initiating documents')
+    ? 'Request Initiating Documents'
+    : storedLabel
   const before = String(step?.before || 'the next action can proceed').trim()
   const storedDescription = String(step?.description || '').trim()
   const description = storedDescription && !(id === 'request' && storedDescription === 'the request can be approved')
