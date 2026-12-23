@@ -304,13 +304,22 @@ function JobStatusCard({ request, user, store }) {
   return (
     <article className="card rq-card">
       <h2 className="rq-h2">Job Status <InfoTip label="Job status instructions">The creator sets the job status while the work is underway. After a payment the request stays partly paid, or moves to paid when the approved cost is covered. Each change is recorded in history.</InfoTip></h2>
-      <div className="btn-row">
-        {JOB_STATUSES.map((status) => (
-          <button key={status} className={`btn btn-small ${request.operationalStatus === status ? 'btn-primary' : 'btn-ghost'}`} type="button" onClick={() => store.setOperationalStatus(request.id, status)}>
-            {REQUEST_STATUS[status].label}
-          </button>
-        ))}
-      </div>
+      <label className="field rq-job-status">
+        <span>Status</span>
+        <select
+          value={JOB_STATUSES.includes(request.operationalStatus) ? request.operationalStatus : ''}
+          onChange={(event) => {
+            if (event.target.value && event.target.value !== request.operationalStatus) {
+              store.setOperationalStatus(request.id, event.target.value)
+            }
+          }}
+        >
+          {JOB_STATUSES.includes(request.operationalStatus) ? null : <option value="">Choose a status</option>}
+          {JOB_STATUSES.map((status) => (
+            <option key={status} value={status}>{REQUEST_STATUS[status].label}</option>
+          ))}
+        </select>
+      </label>
     </article>
   )
 }
