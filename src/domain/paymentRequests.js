@@ -240,6 +240,21 @@ export function paymentRequestScheduleDate(item, today = todayISO()) {
   return item.expectedDate || ''
 }
 
+export function paymentRequestOccurrenceDate(item, from, to) {
+  if (!item) return ''
+  if (item.scheduleType === 'one-off' || !item.scheduleType) return item.scheduleDate || item.expectedDate || ''
+  const next = paymentRequestScheduleDate(item)
+  if (next && (!from || next >= from) && (!to || next <= to)) return next
+  const start = parseDay(from)
+  const end = parseDay(to)
+  if (!start || !end || start > end) return next
+  for (const cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+    const iso = dayISO(cursor)
+    if (paymentRequestOccursInRange(item, iso, iso)) return iso
+  }
+  return next
+}
+
 export function paymentScheduleLabel(item) {
   if (!item || item.scheduleType === 'one-off') {
     return item?.scheduleDate ? `One-time · ${item.scheduleDate}` : 'One-time'

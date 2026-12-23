@@ -7,7 +7,7 @@ import { useStore } from '../domain/store.jsx'
 import { disbursed, invoiceOutstanding, lockedAmount, pendingLevel, userMayDecide, alreadyActed } from '../domain/workflow.js'
 import { formatDate, formatWhen, money, todayISO } from '../lib/format.js'
 import { PAYMENT_WINDOWS, dateInRange, paymentTermLabel, paymentWindowRange } from '../domain/filters.js'
-import { paymentReceiverDetails, paymentRequestOccursInRange, paymentRequestScheduleDate, paymentScheduleLabel, paymentScheduleTypeLabel, scheduledPaymentRequests } from '../domain/paymentRequests.js'
+import { paymentReceiverDetails, paymentRequestOccurrenceDate, paymentRequestOccursInRange, paymentRequestScheduleDate, paymentScheduleLabel, paymentScheduleTypeLabel, scheduledPaymentRequests } from '../domain/paymentRequests.js'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { DecisionForm, Empty, Field, Notice, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
@@ -155,13 +155,17 @@ export function Payments({ view = 'all' }) {
               </p>
             )) : <p className="hint">No scheduled payment requests in this filter.</p>}
             <h2>Schedules</h2>
-            {visibleSchedules.length ? visibleSchedules.map((schedule) => (
+            {visibleSchedules.length ? visibleSchedules.map((schedule) => {
+              const item = schedule.kind === 'payment-request' ? scheduledPaymentRequests(state).find((row) => row.id === schedule.paymentRequestId) : null
+              const shownDate = item ? paymentRequestOccurrenceDate(item, range.from, range.to) : (schedule.date || schedule.from)
+              return (
               <p key={schedule.id}>
                 <a href={`#/payments/${schedule.id}`}>{schedule.number}</a>
-                {' · '}{schedule.kind === 'payment-request' ? `${formatDate(schedule.date || schedule.from)} · ${schedule.scheduleTypeLabel || paymentScheduleTypeLabel(schedule)}` : `${formatDate(schedule.from)} – ${formatDate(schedule.to)}`}
+                {' · '}{schedule.kind === 'payment-request' ? `${formatDate(shownDate)} · ${schedule.scheduleTypeLabel || paymentScheduleTypeLabel(schedule)}` : `${formatDate(schedule.from)} – ${formatDate(schedule.to)}`}
                 {' · '}<StatusBadge map={SCHEDULE_STATUS} status={schedule.status} />
               </p>
-            )) : <p className="hint">No schedules in this filter.</p>}
+              )
+            }) : <p className="hint">No schedules in this filter.</p>}
           </article>
         ) : null}
         {canDisbursements ? (
