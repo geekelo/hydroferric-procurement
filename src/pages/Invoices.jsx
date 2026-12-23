@@ -9,7 +9,7 @@ import { downloadCsv, downloadExcel } from '../lib/export.js'
 import { Icon } from '../components/Icons.jsx'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
-import { Empty, Field, Notice, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
+import { Empty, Field, InfoTip, Notice, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
 
 export function Invoices() {
   const { state } = useStore()
@@ -35,7 +35,7 @@ export function Invoices() {
 
   return (
     <>
-      <PageHead kicker="03 / Payments" title="Invoices" lead="Invoices are tied to a purchase order. Duplicates and amounts above the order are flagged before anyone can schedule a payment.">
+      <PageHead kicker="03 / Payments" title="Invoices" info="Invoices are tied to a purchase order. Duplicates and amounts above the order are flagged before anyone can schedule a payment.">
         {['finance', 'procurement', 'admin'].includes(user.role) ? <a className="btn btn-primary" href="#/invoices/new">Record invoice</a> : null}
         <button className="btn btn-ghost btn-small" type="button" onClick={() => exportRows('csv')}>CSV</button>
         <button className="btn btn-ghost btn-small" type="button" onClick={() => exportRows('xls')}>Excel</button>
@@ -95,7 +95,7 @@ export function InvoiceForm({ poId }) {
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
   return (
     <>
-      <PageHead kicker="03 / Payments" title="Record an Invoice" lead="Use the supplier’s own invoice reference. A repeated reference is kept and flagged, not silently dropped." />
+      <PageHead kicker="03 / Payments" title="Record an Invoice" info="Use the supplier’s own invoice reference. A repeated reference is kept and flagged, not silently dropped." />
       <form className="card card-pad stack" onSubmit={(event) => { event.preventDefault(); saveInvoice({ ...form, amount: Number(form.amount) }) }}>
         <div className="form-grid">
           <Field label="Purchase order" className="span-2">
@@ -131,7 +131,7 @@ export function InvoiceForm({ poId }) {
               {form.attachmentName ? <FileActions fileId={form.fileId} name={form.attachmentName} type={form.fileType} compact /> : null}
               {fileError ? <p className="hint file-error">{fileError}</p> : null}
             </Field>
-          ) : <p className="hint span-2">The invoice file is added on the request by the HOD, procurement, accounts, the MD or the site admin.</p>}
+          ) : <p className="hint span-2"><InfoTip label="Invoice file instructions">The invoice file is added on the request by the HOD, procurement, accounts, the MD or the site admin.</InfoTip></p>}
         </div>
         {order ? <p className="hint">Order total {money(order.total)}. Supplier {supplierById(state, order.supplierId)?.name}.</p> : null}
         <button className="btn btn-primary" type="submit">Save invoice</button>

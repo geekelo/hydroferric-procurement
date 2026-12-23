@@ -15,23 +15,21 @@ import { useStore } from '../domain/store.jsx'
 import {
   alreadyActed,
   pendingLevel,
-  requestTotal,
   userMayDecide,
 } from '../domain/workflow.js'
 import { requestIsSaved } from '../domain/desk.js'
 import { canDirectlyEditRequest, canRequestEdit, canSeeEditRequests, openEditRequests } from '../domain/edits.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
-import { ApprovedCostEditor, CostFigures, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
+import { ApprovedCostEditor, CostFigures, DOCUMENT_WORKFLOW_INFO, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock, canFileDocuments, canFileOnProject, documentStepsFor, documentsForRequest, stageSettled } from '../domain/documents.js'
 import { canOpenRequest } from '../domain/visibility.js'
-import { JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canRequestFlag, canSeeFlagRequests, canSeeRequestTimeline, canSetJobStatus, commentIsLeadership, displayStatus, executionDatesReady, openFlagRequests, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked } from '../domain/flags.js'
+import { JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canRequestFlag, canSeeFlagRequests, canSeeRequestTimeline, canSetJobStatus, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked } from '../domain/flags.js'
 import { Icon } from '../components/Icons.jsx'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { canDeleteRequest } from '../domain/projects.js'
 import { PaymentRequestsCard, VendorReviewsCard } from '../components/PaymentRequests.jsx'
-import { ExecutionDatesCard } from '../components/ExecutionDates.jsx'
-import { Chain, ConfirmDialog, DecisionForm, Empty, Field, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
+import { Chain, ConfirmDialog, DecisionForm, Empty, Field, InfoTip, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
 export function RequestDetail({ id }) {
   const store = useStore()
@@ -136,7 +134,6 @@ export function RequestDetail({ id }) {
       {canSeeEditRequests(user) ? <EditRequestPanel request={request} state={state} store={store} /> : null}
       {openEditRequests(request).length && !canSeeEditRequests(user) ? <Notice>An Edit Request is waiting for the MD and the site admin. The current details stay in place until it is approved.</Notice> : null}
       {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
-      <ExecutionDatesCard request={request} user={user} store={store} />
       <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
       <VendorReviewsCard request={request} user={user} store={store} state={state} />
       <CostFigures figures={requestFigures(state, request)} colorful />
@@ -155,18 +152,17 @@ export function RequestDetail({ id }) {
           <div>
             <RqFact icon="admin" label="Creator">{personName(state, request.requesterId)}</RqFact>
             <RqFact icon="project" label="Project"><a href={`#/projects/${project?.id}`}>{project?.name}</a></RqFact>
-            <RqFact icon="invoice" label="Estimate">{money(requestTotal(request))}</RqFact>
+            <RqFact icon="quotes" label="Description">{request.justification}</RqFact>
           </div>
         </div>
         <div className="rq-items">
           <table className="table">
-            <thead><tr><th>Description</th><th>Qty</th><th className="num">Estimate</th></tr></thead>
+            <thead><tr><th>Description</th><th>Qty</th></tr></thead>
             <tbody>
               {request.items.map((item) => (
                 <tr key={item.id}>
                   <td data-label="Description">{item.description}</td>
                   <td data-label="Qty">{item.qty} {item.unit}</td>
-                  <td className="num" data-label="Estimate"><strong>{money(item.qty * item.unitCost)}</strong></td>
                 </tr>
               ))}
             </tbody>
@@ -197,14 +193,13 @@ export function RequestDetail({ id }) {
       <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={locked ? null : quoteLevel} />
       {canClose ? (
         <article className="card rq-card">
-          <h2 className="rq-h2">Close Request</h2>
-          <p className="hint">The creator closes the request. Once closed it cannot be reopened, and edit status becomes Closed.</p>
+          <h2 className="rq-h2">Close Request <InfoTip label="Close request instructions">The creator closes the request. Once closed it cannot be reopened, and edit status becomes Closed.</InfoTip></h2>
           <button className="btn btn-primary" type="button" onClick={() => setCloseOpen(true)}>Close request</button>
         </article>
       ) : null}
       <article className="card rq-card">
-        <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow</h2>
-        <DocumentWorkflow request={request} allowed={canFileOnProject(user, project)} focusStage={focus.stage} focusDocument={focus.document} focusComment={focus.comment} />
+        <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip></h2>
+        <DocumentWorkflow request={request} allowed={canFileOnProject(user, project)} focusStage={focus.stage} focusDocument={focus.document} focusComment={focus.comment} hideFlowInfo />
       </article>
       <section className="rq-pair">
         <article className="card rq-card rq-history">
@@ -227,8 +222,7 @@ export function RequestDetail({ id }) {
       </section>
       {canSeeRequestTimeline(user) ? (
         <article className="card rq-card rq-history">
-          <h2 className="rq-h2"><Icon name="audit" size={20} /> Timeline</h2>
-          <p className="hint">The MD and the site admin see every action on this request, including payments added after close.</p>
+          <h2 className="rq-h2"><Icon name="audit" size={20} /> Timeline <InfoTip label="Timeline instructions">The MD and the site admin see every action on this request, including payments added after close.</InfoTip></h2>
           <Timeline items={[...request.history].reverse().map((item) => {
             const author = (state.users || []).find((person) => person.id === item.actorId)
             const lead = commentIsLeadership(state, item.actorId)
@@ -293,8 +287,7 @@ function JobStatusCard({ request, user, store }) {
   if (!canJob) return null
   return (
     <article className="card rq-card">
-      <h2 className="rq-h2">Job Status</h2>
-      <p className="hint">The creator sets the job status while the work is underway. After a payment the request stays partly paid, or moves to paid when the approved cost is covered. Each change is recorded in history.</p>
+      <h2 className="rq-h2">Job Status <InfoTip label="Job status instructions">The creator sets the job status while the work is underway. After a payment the request stays partly paid, or moves to paid when the approved cost is covered. Each change is recorded in history.</InfoTip></h2>
       <div className="btn-row">
         {JOB_STATUSES.map((status) => (
           <button key={status} className={`btn btn-small ${request.operationalStatus === status ? 'btn-primary' : 'btn-ghost'}`} type="button" onClick={() => store.setOperationalStatus(request.id, status)}>
@@ -315,9 +308,7 @@ function CloseRequestDialog({ request, figures, onCancel, onSubmit }) {
   const [outcome, setOutcome] = useState('')
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
-  const datesReady = executionDatesReady(request)
-  const needsDates = outcome && outcome !== 'abandoning'
-  const canSubmit = Boolean(allPaymentMade && fullyExecuted && understandNoReopen && outcome && (fullyExecuted !== 'yes' || !approvedStages.length || confirmedStageIds.length) && (!needsDates || datesReady))
+  const canSubmit = Boolean(allPaymentMade && fullyExecuted && understandNoReopen && outcome && (fullyExecuted !== 'yes' || !approvedStages.length || confirmedStageIds.length))
 
   function toggleStage(stepId) {
     setConfirmedStageIds((current) => (current.includes(stepId) ? current.filter((id) => id !== stepId) : [...current, stepId]))
@@ -387,8 +378,6 @@ function CloseRequestDialog({ request, figures, onCancel, onSubmit }) {
             <label className={`pay-choice-item ${outcome === 'completing' ? 'on' : ''}`}><input type="radio" name="close-outcome" checked={outcome === 'completing'} onChange={() => setOutcome('completing')} /> Completing</label>
           </div>
         </fieldset>
-        {needsDates && !datesReady ? <p className="file-error">Fill the start date, end date and closed date for execution before completing or closing this request. Abandoning can close without those dates.</p> : null}
-        {outcome === 'abandoning' && !request.executionClosedDate ? <p className="hint">Abandoning fills the closed date with today.</p> : null}
         <Field label="Notes">
           <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} />
         </Field>
@@ -541,7 +530,7 @@ function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel
                 {form.attachmentName ? <FileActions fileId={form.fileId} name={form.attachmentName} type={form.fileType} compact /> : null}
                 {fileError ? <p className="hint file-error">{fileError}</p> : null}
               </Field>
-            ) : <p className="hint span-2">The quotation file is added on the request by the HOD, procurement, accounts, the MD or the site admin.</p>}
+            ) : <p className="hint span-2"><InfoTip label="Quotation file instructions">The quotation file is added on the request by the HOD, procurement, accounts, the MD or the site admin.</InfoTip></p>}
           </div>
           <button className="btn btn-teal" type="submit">Add quotation</button>
         </form>
@@ -640,8 +629,7 @@ function EditRequestPanel({ request, state, store }) {
   if (!rows.length) return null
   return (
     <article className="card rq-card flag-request-panel">
-      <h2 className="rq-h2"><Icon name="edit" size={20} /> Edit Requests</h2>
-      <p className="hint">Only the MD and the site admin see these requests. Approve one to replace the current details, or ignore it.</p>
+      <h2 className="rq-h2"><Icon name="edit" size={20} /> Edit Requests <InfoTip label="Edit request instructions">Only the MD and the site admin see these requests. Approve one to replace the current details, or ignore it.</InfoTip></h2>
       {rows.map((item) => (
         <div key={item.id} className="flag-request-row">
           <div>
@@ -665,8 +653,7 @@ function FlagRequestPanel({ request, state, store }) {
   if (!rows.length) return null
   return (
     <article className="card rq-card flag-request-panel">
-      <h2 className="rq-h2"><Icon name="flag" size={20} /> Flag Requests</h2>
-      <p className="hint">Only the MD and the site admin see these requests. Ignore one, or flag the request with a compulsory comment.</p>
+      <h2 className="rq-h2"><Icon name="flag" size={20} /> Flag Requests <InfoTip label="Flag request instructions">Only the MD and the site admin see these requests. Ignore one, or flag the request with a compulsory comment.</InfoTip></h2>
       {rows.map((item) => (
         <div key={item.id} className="flag-request-row">
           <div>

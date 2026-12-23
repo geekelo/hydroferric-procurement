@@ -47,7 +47,7 @@ export function Suppliers() {
   const rows = pool.filter((supplier) => !needle || `${supplier.name} ${supplier.category}`.toLowerCase().includes(needle))
   return (
     <>
-      <PageHead kicker={manage ? 'Administration' : 'Vendors'} title="Vendors" lead={manage ? 'Add vendors, keep bank details, and set a vendor inactive or active with a reason.' : 'Active vendors, bank details and reviews.'}>
+      <PageHead kicker={manage ? 'Administration' : 'Vendors'} title="Vendors" info={manage ? 'Add vendors, keep bank details, and set a vendor inactive or active with a reason.' : 'Active vendors, bank details and reviews.'}>
         {manage ? <a className="btn btn-ghost" href="#/suppliers/new">Add vendor</a> : null}
       </PageHead>
       {seeInactive ? (

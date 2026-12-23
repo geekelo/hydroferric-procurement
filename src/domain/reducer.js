@@ -4,7 +4,7 @@ import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privi
 import { canDelegateStage, canManageRequest, requestCanRevise } from './desk.js'
 import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js'
 import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
-import { CLOSE_OUTCOMES, CLOSE_OUTCOME_LABELS, EXECUTION_DATE_KINDS, JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetExecutionDates, canSetJobStatus, executionDatesReady, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
+import { CLOSE_OUTCOMES, CLOSE_OUTCOME_LABELS, EXECUTION_DATE_KINDS, JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetExecutionDates, canSetJobStatus, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
 import { canAddAnotherSchedule, canChangeRecurrentPayment, canCreatePaymentRequest, canDeletePayment, canDeletePaymentRequest, canManagePaymentSchedule, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests } from './paymentRequests.js'
 import { createSeed } from './seed.js'
 import { canCreateProject, canDeleteProject, canDeleteRequest, canEditProject, ensureUncategorizedProject, isUncategorizedProject, uncategorizedProject } from './projects.js'
@@ -2201,9 +2201,6 @@ function closeRequest(state, action) {
   const outcomeKey = String(action.outcome || '').trim()
   const closeOutcome = CLOSE_OUTCOMES[outcomeKey] || (['completed', 'paused', 'abandoned'].includes(outcomeKey) ? outcomeKey : '')
   if (!closeOutcome) return deny(state, 'Choose whether you are closing, abandoning or completing.')
-  if (closeOutcome !== 'abandoned' && !executionDatesReady(request)) {
-    return deny(state, 'Fill the start date, end date and closed date for execution before completing or closing this request.')
-  }
   const approvedIds = new Set(approvedStageIds(request))
   const selected = [...new Set((Array.isArray(action.confirmedStageIds) ? action.confirmedStageIds : [])
     .map((item) => String(item || '').trim())

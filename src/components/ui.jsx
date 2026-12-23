@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { REQUEST_STATUS, requestStatusParts, statusMeta } from '../domain/constants.js'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { FileActions } from './FileActions.jsx'
@@ -21,12 +22,98 @@ export function StatusBadge({ map, status }) {
   return <Badge tone={meta.tone}>{meta.label}</Badge>
 }
 
-export function PageHead({ kicker, title, lead, children, wideLead = false }) {
+export function InfoTip({ label = 'Instructions', children }) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState({ top: 0, left: 0, width: 320 })
+  const button = useRef(null)
+  const pop = useRef(null)
+  const id = useRef(`info-${Math.random().toString(36).slice(2, 9)}`)
+
+  function place() {
+    const rect = button.current?.getBoundingClientRect()
+    if (!rect) return
+    const width = Math.min(320, window.innerWidth - 24)
+    let left = rect.left
+    if (left + width > window.innerWidth - 12) left = window.innerWidth - width - 12
+    if (left < 12) left = 12
+    const height = pop.current?.offsetHeight || 160
+    let top = rect.bottom + 8
+    if (top + height > window.innerHeight - 12) top = Math.max(12, rect.top - height - 8)
+    setPos({ top, left, width })
+  }
+
+  useLayoutEffect(() => {
+    if (!open) return undefined
+    place()
+    const frame = window.requestAnimationFrame(place)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return undefined
+    const onDoc = (event) => {
+      if (button.current?.contains(event.target) || pop.current?.contains(event.target)) return
+      setOpen(false)
+    }
+    const onKey = (event) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDoc)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  return (
+    <span className={`info-tip ${open ? 'open' : ''}`}>
+      <button
+        ref={button}
+        className="info-tip-btn"
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        aria-controls={id.current}
+        onClick={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          setOpen((value) => !value)
+        }}
+      >
+        <Icon name="info" size={15} />
+      </button>
+      {open ? createPortal(
+        <span
+          ref={pop}
+          className="info-tip-pop"
+          id={id.current}
+          role="note"
+          style={{ top: pos.top, left: pos.left, width: pos.width }}
+        >
+          {children}
+        </span>,
+        document.body,
+      ) : null}
+    </span>
+  )
+}
+
+export function PageHead({ kicker, title, lead, info, children, wideLead = false }) {
   return (
     <header className="page-head">
       <div>
         <p className="kicker">{kicker}</p>
-        <h1>{title}</h1>
+        <div className="page-title">
+          <h1>{title}</h1>
+          {info ? <InfoTip label={`${title} instructions`}>{info}</InfoTip> : null}
+        </div>
         {lead ? <p className={`lead${wideLead ? ' wide' : ''}`}>{lead}</p> : null}
       </div>
       {children ? <div className="head-actions">{children}</div> : null}

@@ -52,7 +52,7 @@ export function Reports() {
 
   return (
     <>
-      <PageHead kicker={accounts ? 'Accounts' : user.role === 'requester' ? user.department : 'Reports'} title="Reports" lead={lead}>
+      <PageHead kicker={accounts ? 'Accounts' : user.role === 'requester' ? user.department : 'Reports'} title="Reports" info={lead}>
         <button className="btn btn-ghost" type="button" onClick={() => downloadPdf(`${fileStem}.pdf`, rows, headers, accounts ? 'Accounts Payments Report' : 'Report')}>PDF</button>
         <button className="btn btn-primary" type="button" onClick={() => downloadXlsx(`${fileStem}.xlsx`, rows, 'Report', headers)}>XLSX</button>
       </PageHead>

@@ -5,7 +5,7 @@ import { currentUser, personName } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { ResolveNoteForm } from '../components/Documents.jsx'
 import { Icon } from '../components/Icons.jsx'
-import { PageHead } from '../components/ui.jsx'
+import { InfoTip, PageHead } from '../components/ui.jsx'
 import { formatWhen, monthKey, monthLabel } from '../lib/format.js'
 import { AVATAR_TONES, initials } from '../lib/people.js'
 
@@ -38,7 +38,7 @@ export function Comments() {
       <PageHead
         kicker="Comments"
         title="Comments"
-        lead="New comments stay open until the creator closes them. Closed comments move to archive after 30 days, grouped by year and month."
+        info="New comments stay open until the creator closes them. Closed comments move to archive after 30 days, grouped by year and month."
       />
 
       <div className="cm-tabs" role="tablist" aria-label="Comment lists">
@@ -96,7 +96,7 @@ export function Comments() {
             </header>
             {resolved.length
               ? resolved.map((comment) => <CommentItem key={comment.id} state={state} user={user} store={store} comment={comment} mode="resolved" />)
-              : <p className="hint">Closed comments stay here until they are hidden, archived, or 30 days have passed.</p>}
+              : <p className="hint"><InfoTip label="Closed comment instructions">Closed comments stay here until they are hidden, archived, or 30 days have passed.</InfoTip></p>}
           </>
         ) : null}
 

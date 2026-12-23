@@ -11,7 +11,7 @@ export function Approvals() {
   const tasks = myTasks(state, user).filter((task) => task.kind === 'decision')
   return (
     <>
-      <PageHead kicker="02 / Procurement" title="Approvals" lead="Request reviews, quotation approvals, payment authorisations and order increases land here when they are yours to decide." />
+      <PageHead kicker="02 / Procurement" title="Approvals" info="Request reviews, quotation approvals, payment authorisations and order increases land here when they are yours to decide." />
       {tasks.length ? (
         <div className="stack">
           {tasks.map((task) => <DecisionCard key={task.id} task={task} state={state} />)}

@@ -12,7 +12,7 @@ import { useStore } from '../domain/store.jsx'
 import { paymentLevels, quotationLevels, requestLevels } from '../domain/workflow.js'
 import { money } from '../lib/format.js'
 import { downloadJson } from '../lib/export.js'
-import { Badge, Empty, Field, Modal, PageHead } from '../components/ui.jsx'
+import { Badge, Empty, Field, InfoTip, Modal, PageHead } from '../components/ui.jsx'
 
 export function Admin() {
   const { state } = useStore()
@@ -23,7 +23,7 @@ export function Admin() {
   }
   return (
     <>
-      <PageHead kicker="Administration" title="Users and Roles" lead="Add an officer, choose their role, and set what they can see and which actions they may take." />
+      <PageHead kicker="Administration" title="Users and Roles" info="Add an officer, choose their role, and set what they can see and which actions they may take." />
       <div className="tabs">
         {[['people', 'People'], ['policy', 'Approval Policy'], ['backup', 'Backup']].map(([id, label]) => (
           <button key={id} type="button" className={`tab ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)}>{label}</button>
@@ -122,8 +122,7 @@ function PersonModal({ person, onClose, onSave }) {
         <section className="priv-panel">
           <div className="card-head">
             <div>
-              <h3>Privileges</h3>
-              <p className="hint">Role defaults for {roleLabel(form.role)}. Turn items off to limit this person, or on to grant more than the role usually allows.</p>
+              <h3>Privileges <InfoTip label="Privilege instructions">Role defaults for {roleLabel(form.role)}. Turn items off to limit this person, or on to grant more than the role usually allows.</InfoTip></h3>
             </div>
             <button className="btn btn-ghost btn-small" type="button" onClick={resetPrivileges} disabled={!customCount}>
               Reset to Role Default
@@ -193,7 +192,7 @@ function Policy() {
   const pays = paymentLevels(Number(sample) || 0, { ...policy, paymentManagementAbove: Number(policy.paymentManagementAbove) })
   return (
     <form className="card card-pad stack" onSubmit={(event) => { event.preventDefault(); savePolicy(policy) }}>
-      <p className="hint">A request at or under the first ceiling can skip review. The next ceiling adds finance. Above that, management joins the chain. An officer who already approved an earlier level cannot approve the next one.</p>
+      <p className="hint"><InfoTip label="Approval ceiling instructions">A request at or under the first ceiling can skip review. The next ceiling adds finance. Above that, management joins the chain. An officer who already approved an earlier level cannot approve the next one.</InfoTip></p>
       <div className="form-grid">
         <Field label="Single Approver Up To"><input type="number" min="0" value={policy.singleLevelBelow} onChange={set('singleLevelBelow')} /></Field>
         <Field label="Reviewer and Approver Up To"><input type="number" min="0" value={policy.bandStandard} onChange={set('bandStandard')} /></Field>

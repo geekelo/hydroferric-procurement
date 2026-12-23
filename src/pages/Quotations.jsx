@@ -17,7 +17,7 @@ export function Quotations() {
 
   return (
     <>
-      <PageHead kicker="02 / Procurement" title="Quotations" lead="Compare price, delivery, warranty and the notes recorded against each offer. A purchase order is created only after the designated approver accepts a recommendation." />
+      <PageHead kicker="02 / Procurement" title="Quotations" info="Compare price, delivery, warranty and the notes recorded against each offer. A purchase order is created only after the designated approver accepts a recommendation." />
       <div className="toolbar">
         <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Quotation status">
           <option value="">All statuses</option>

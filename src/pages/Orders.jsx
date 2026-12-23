@@ -7,7 +7,7 @@ import { formatDate, formatWhen, money } from '../lib/format.js'
 import { downloadCsv, downloadExcel } from '../lib/export.js'
 import { downloadPurchaseOrderPdf } from '../lib/pdf.js'
 import { PoDocument } from '../components/PoDocument.jsx'
-import { Badge, Empty, Field, Notice, PageHead, StatusBadge, Timeline } from '../components/ui.jsx'
+import { Badge, Empty, Field, InfoTip, Notice, PageHead, StatusBadge, Timeline } from '../components/ui.jsx'
 
 export function Orders() {
   const { state } = useStore()
@@ -33,7 +33,7 @@ export function Orders() {
 
   return (
     <>
-      <PageHead kicker="02 / Procurement" title="Purchase Orders" lead={PO_CONTROL}>
+      <PageHead kicker="02 / Procurement" title="Purchase Orders" info={PO_CONTROL}>
         <button className="btn btn-ghost btn-small" type="button" onClick={() => exportRows('csv')}>CSV</button>
         <button className="btn btn-ghost btn-small" type="button" onClick={() => exportRows('xls')}>Excel</button>
       </PageHead>
@@ -143,7 +143,7 @@ export function OrderDetail({ id }) {
       {canRevise ? (
         <form className="card card-pad stack no-print" onSubmit={(event) => { event.preventDefault(); revisePo({ id: order.id, reason, deliveryTerms, total: Number(total) }) }}>
           <h2>Log a Revision</h2>
-          <p className="hint">A lower total or a delivery change is logged immediately. A higher total waits for the designated approver.</p>
+          <p className="hint"><InfoTip label="Order revision instructions">A lower total or a delivery change is logged immediately. A higher total waits for the designated approver.</InfoTip></p>
           <Field label="Revised total"><input type="number" min="1" value={total} onChange={(event) => setTotal(event.target.value)} /></Field>
           <Field label="Delivery terms"><input value={deliveryTerms} onChange={(event) => setDeliveryTerms(event.target.value)} /></Field>
           <Field label="Reason"><textarea rows={2} value={reason} onChange={(event) => setReason(event.target.value)} required /></Field>

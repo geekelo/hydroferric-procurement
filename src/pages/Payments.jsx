@@ -25,7 +25,7 @@ import {
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { downloadXlsx } from '../lib/export.js'
-import { DecisionForm, Empty, Field, Modal, Notice, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
+import { DecisionForm, Empty, Field, InfoTip, Modal, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
 
 function shift(days) {
   const date = new Date()
@@ -153,13 +153,17 @@ export function Payments({ view = 'all' }) {
       <PageHead
         kicker={view === 'all' ? '03 / Payments' : 'Account'}
         title={view === 'disbursements' ? 'Disbursements' : view === 'schedules' ? 'Scheduled Payments' : 'Payments'}
-        lead={view === 'disbursements'
-          ? 'Recorded bank confirmations and the amounts already paid.'
-          : view === 'schedules'
-            ? 'Collate invoices that fall due in a window, then obtain authorisation for the scheduled payment.'
-            : 'Collate invoices that fall due in a window, obtain authorisation, then record the bank confirmation and receipt.'}
+        info={(
+          <>
+            <p>{view === 'disbursements'
+              ? 'Recorded bank confirmations and the amounts already paid.'
+              : view === 'schedules'
+                ? 'Collate invoices that fall due in a window, then obtain authorisation for the scheduled payment.'
+                : 'Collate invoices that fall due in a window, obtain authorisation, then record the bank confirmation and receipt.'}</p>
+            <p>{PAYMENT_CONTROL}</p>
+          </>
+        )}
       />
-      <Notice>{PAYMENT_CONTROL}</Notice>
       {activePanel !== 'paying' ? (
         <div className="toolbar filter-grid">
           <select value={windowId} onChange={(event) => setWindowId(event.target.value)} aria-label="Payment filter">
@@ -400,10 +404,9 @@ function ScheduleDetail({ schedule }) {
   if (schedule.kind === 'payment-request') {
     return (
       <>
-        <PageHead kicker="03 / Payments" title={schedule.number} lead={`${paymentScheduleTypeLabel(paymentRequest || schedule)} · prepared by ${personName(state, schedule.createdBy)}`}>
+        <PageHead kicker="03 / Payments" title={schedule.number} lead={`${paymentScheduleTypeLabel(paymentRequest || schedule)} · prepared by ${personName(state, schedule.createdBy)}`} info={PAYMENT_CONTROL}>
           <StatusBadge map={SCHEDULE_STATUS} status={schedule.status} />
         </PageHead>
-        <Notice>{PAYMENT_CONTROL}</Notice>
         <article className="card card-pad">
           <dl className="meta">
             <div><dt>Date</dt><dd>{formatDate(schedule.date || paymentRequestScheduleDate(paymentRequest) || schedule.from)}</dd></div>
@@ -425,10 +428,9 @@ function ScheduleDetail({ schedule }) {
   }
   return (
     <>
-      <PageHead kicker="03 / Payments" title={schedule.number} lead={`${formatDate(schedule.from)} to ${formatDate(schedule.to)} · prepared by ${personName(state, schedule.createdBy)}`}>
+      <PageHead kicker="03 / Payments" title={schedule.number} lead={`${formatDate(schedule.from)} to ${formatDate(schedule.to)} · prepared by ${personName(state, schedule.createdBy)}`} info={PAYMENT_CONTROL}>
         <StatusBadge map={SCHEDULE_STATUS} status={schedule.status} />
       </PageHead>
-      <Notice>{PAYMENT_CONTROL}</Notice>
       <article className="card card-pad">
         <table className="table">
           <thead><tr><th>Invoice</th><th>Supplier</th><th>Due</th><th>Scheduled</th></tr></thead>
@@ -496,10 +498,9 @@ function PaymentDetail({ payment }) {
   const canRecord = canConfirm && remaining > 0 && !payment.deleted && payment.status !== 'deleted' && (!requestPayment || payment.status === 'paying' || payment.status === 'confirmed')
   return (
     <>
-      <PageHead kicker="03 / Payments" title={payment.number} lead={`${payment.vendorName || supplier?.name || 'Supplier'}${invoice?.reference ? ` · invoice ${invoice.reference}` : request ? ` · ${request.number}` : ''}`}>
+      <PageHead kicker="03 / Payments" title={payment.number} lead={`${payment.vendorName || supplier?.name || 'Supplier'}${invoice?.reference ? ` · invoice ${invoice.reference}` : request ? ` · ${request.number}` : ''}`} info={PAYMENT_CONTROL}>
         <StatusBadge map={PAYMENT_STATUS} status={payment.status} />
       </PageHead>
-      <Notice>{PAYMENT_CONTROL}</Notice>
       <article className="card card-pad">
         <dl className="meta">
           <div><dt>Authorised</dt><dd>{money(payment.approvedAmount)}</dd></div>
@@ -545,7 +546,7 @@ function PaymentDetail({ payment }) {
           </table>
         ) : <p className="hint">No bank confirmation has been recorded yet.</p>}
       </article>
-      {requestPayment && payment.status === 'authorised' ? <p className="hint">Select this payment on Scheduled payments and click Paying before recording the disbursement.</p> : null}
+      {requestPayment && payment.status === 'authorised' ? <p className="hint"><InfoTip label="Payment recording instructions">Select this payment on Scheduled payments and click Paying before recording the disbursement.</InfoTip></p> : null}
       {payment.deleted || payment.status === 'deleted' ? <p className="hint">Payment deleted by {personName(state, payment.deletedBy)}.</p> : null}
       {canRecord ? (
         <form className="card card-pad stack" onSubmit={(event) => {
@@ -595,7 +596,7 @@ function PaymentDetail({ payment }) {
             <button className="btn btn-teal" type="button" onClick={() => notifySupplier(payment.id)}>{failed ? 'Retry Notice' : 'Notify Supplier'}</button>
           ) : null}
         </div>
-        <p className="hint">Notices go out only after a confirmation is on file. To {supplier?.email || 'no email'}.</p>
+        <p className="hint"><InfoTip label="Supplier notice instructions">Notices go out only after a confirmation is on file. To {supplier?.email || 'no email'}.</InfoTip></p>
         {payment.notifications.length ? (
           <Timeline items={[...payment.notifications].reverse().map((item) => ({
             id: item.id,

@@ -11,7 +11,9 @@ import { fileSize, formatDate, formatWhen, money, monthKey, monthLabel } from '.
 import { AVATAR_TONES, initials } from '../lib/people.js'
 import { Icon } from './Icons.jsx'
 import { PAYMENT_TERMS, requestDates, requestMatches, requestTermMatches, requestVendorIds, vesselsOf } from '../domain/filters.js'
-import { ConfirmDialog, Drawer, Field, Modal, StatusBadge } from './ui.jsx'
+import { ConfirmDialog, Drawer, Field, InfoTip, Modal, StatusBadge } from './ui.jsx'
+
+export const DOCUMENT_WORKFLOW_INFO = 'This request starts with initiating documents. Add a stage with its name and description. After it is created, the stage is locked. Locked stages can be reordered. Accept or reject each document, then approve or disapprove the stage. When the open stage is approved, the next stage opens.'
 import { FileActions } from './FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 
@@ -65,8 +67,10 @@ export function RequestList({ project, openRequestId = '' }) {
   return (
     <section className="req-board">
       <div>
-        <h2>Requests</h2>
-        <p className="hint">{requests.length} {requests.length === 1 ? 'request' : 'requests'} on this project. You can open only the requests you created.</p>
+        <div className="req-board-head">
+          <h2>Requests</h2>
+          <InfoTip label="Project request instructions">{requests.length} {requests.length === 1 ? 'request' : 'requests'} on this project. You can open only the requests you created.</InfoTip>
+        </div>
         <div className="cm-tabs" role="tablist" aria-label="Project requests">
           <button className={`cm-tab ${tab === 'mine' ? 'on' : ''}`} type="button" onClick={() => setTab('mine')}>My Requests ({mine.length})</button>
           <button className={`cm-tab ${tab === 'others' ? 'on' : ''}`} type="button" onClick={() => setTab('others')}>Other Requests ({others.length})</button>
@@ -279,7 +283,11 @@ function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
           <StatusBadge map={REQUEST_STATUS} status={displayStatus(state, request)} />
         </div>
         <RequestProgress request={request} state={state} />
-        <p className="doc-note">Everyone can view the flow. Only the HOD, procurement, accounts, the MD or the site admin can upload. Approving officers review and comment.</p>
+        <div className="doc-flow-info">
+          <InfoTip label="Document workflow instructions">
+            <p>Everyone can view the flow. Only the HOD, procurement, accounts, the MD or the site admin can upload. Approving officers review and comment.</p>
+          </InfoTip>
+        </div>
       </div>
       <DocumentWorkflow request={request} allowed={allowed} onFile={onFile} />
     </div>
@@ -287,7 +295,7 @@ function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
 }
 
 // Full document flow: visible to everyone who can open the request. Uploads stay with non-approval roles.
-export function DocumentWorkflow({ request, allowed = false, onFile = null, focusStage = '', focusDocument = '', focusComment = '' }) {
+export function DocumentWorkflow({ request, allowed = false, onFile = null, focusStage = '', focusDocument = '', focusComment = '', hideFlowInfo = false }) {
   const { state, addProjectDocument, addRequestFlowStep, removeRequestFlowStep, reorderRequestFlowStep, assignDocumentApprover, approveDocument, rejectDocument, approveFlowStep, rejectFlowStep, deleteDocument, setMobilizationPayment, addMobilizationReceipt } = useStore()
   const user = currentUser(state)
   const project = state.projects.find((item) => item.id === request.projectId)
@@ -380,11 +388,16 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null, focu
   if (!step) return <p className="hint">No document stages on this request yet.</p>
   return (
     <>
+      {hideFlowInfo ? null : (
+        <div className="doc-flow-info doc-flow-info-mobile">
+          <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip>
+        </div>
+      )}
       <div className="doc-work">
         <aside className="stack">
-          <div>
-            <h3 className="doc-work-title">Document Workflow</h3>
-            <p className="hint">This request starts with initiating documents. Add a stage with its name and description. After it is created, the stage is locked. Locked stages can be reordered. Accept or reject each document, then approve or disapprove the stage. When the open stage is approved, the next stage opens.</p>
+          <div className="doc-work-title">
+            <h3>Document Workflow</h3>
+            {hideFlowInfo ? null : <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip>}
           </div>
           {steps.map((item, index) => {
             const locked = stepLock(state, request, item.id)
@@ -598,18 +611,20 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
         />
       ) : null}
       {frozen ? <StageNotice tone="lock" icon="flag" title={requestIsClosed(request) ? 'Request Closed' : 'Request Flagged'}>{requestIsClosed(request) ? 'This request is closed. Stage actions stay locked.' : uploadOpen ? 'Review stays locked until this request is unflagged. Uploads are still allowed on this flagged stage.' : 'Actions stay locked until this request is unflagged.'}</StageNotice> : null}
-      <section className="doc-stage-notes" aria-label="Stage instructions">
-        <p className="doc-stage-notes-label">Instructions</p>
-        <ul>
-          <li>The name and description of this stage are locked.</li>
-          <li>Accept or reject each filed document first. A rejected document does not block the stage. Then approve or disapprove the stage.</li>
-          <li>The next stage opens only after this stage is approved.</li>
-          {step.decision === 'rejected' ? <li>This stage is disapproved. Upload a replacement, then review the documents again.</li> : null}
-          {canRemove ? <li>No document has been accepted or rejected on this stage yet.</li> : null}
-          <li>Comments sit under the document they belong to. They cannot be deleted.</li>
-          {!allowed && !waiting ? <li>View only. The HOD, procurement, accounts, the MD or the site admin uploads documents for this stage.</li> : null}
-        </ul>
-      </section>
+      <div className="doc-stage-tools">
+        <InfoTip label="Stage instructions">
+          <ul>
+            <li>The name and description of this stage are locked.</li>
+            <li>Accept or reject each filed document first. A rejected document does not block the stage. Then approve or disapprove the stage.</li>
+            <li>The next stage opens only after this stage is approved.</li>
+            {step.decision === 'rejected' ? <li>This stage is disapproved. Upload a replacement, then review the documents again.</li> : null}
+            {canRemove ? <li>No document has been accepted or rejected on this stage yet.</li> : null}
+            <li>Comments sit under the document they belong to. They cannot be deleted.</li>
+            {!allowed && !waiting ? <li>View only. The HOD, procurement, accounts, the MD or the site admin uploads documents for this stage.</li> : null}
+            <li>Assign an officer from any department to review documents and decide this stage.</li>
+          </ul>
+        </InfoTip>
+      </div>
       {canRemove ? (
         <div className="doc-flow-remove">
           <button className="btn btn-small btn-ghost" type="button" onClick={onRemove}>Remove stage</button>
@@ -633,13 +648,6 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
               <p className="doc-assign-prior">Previously reviewed by {priorApproverNames.join(', ')}</p>
             ) : null}
             {approvedName ? <strong className="doc-assign-name">{approvedName}</strong> : null}
-            <p>
-              {step.decision === 'approved'
-                ? 'This officer approved the stage.'
-                : approvedName
-                  ? 'This officer reviews the documents and decides this stage.'
-                  : 'Assign an officer from any department to review documents and decide this stage.'}
-            </p>
           </StageNotice>
           {canChangeApproval ? (
             changingApproval ? (
@@ -792,7 +800,11 @@ export function ApprovedCostEditor({ request, user, locked = false }) {
       <Field label="Approved cost">
         <input type="number" min="1" value={amount} onChange={(event) => setAmount(event.target.value)} required />
       </Field>
-      <p className="hint">{figures.approvedStage === 'Entered by creator' ? 'Entered by the creator. The creator can change this amount.' : figures.approvedStage ? `Approved on ${figures.approvedStage}. The creator can change this amount.` : 'The creator can enter the approved cost. It is also filled when a stage that contains a quotation is approved.'}</p>
+      <div className="doc-stage-tools">
+        <InfoTip label="Approved cost instructions">
+          {figures.approvedStage === 'Entered by creator' ? 'Entered by the creator. The creator can change this amount.' : figures.approvedStage ? `Approved on ${figures.approvedStage}. The creator can change this amount.` : 'The creator can enter the approved cost. It is also filled when a stage that contains a quotation is approved.'}
+        </InfoTip>
+      </div>
       <button className="btn btn-primary btn-small" type="submit">{figures.approved > 0 ? 'Update approved cost' : 'Save approved cost'}</button>
     </form>
   )

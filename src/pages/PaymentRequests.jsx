@@ -41,7 +41,7 @@ export function PaymentRequests({ tab = 'open' }) {
       <PageHead
         kicker="Account"
         title="Payment Requests"
-        lead={lead}
+        info={lead}
       />
       <div className="cm-tabs desk-tabs" role="tablist" aria-label="Payment Requests">
         <a className={`cm-tab ${!returnedTab && !acceptedTab ? 'on' : ''}`} href="#/payment-requests" role="tab" aria-selected={!returnedTab && !acceptedTab}>Open ({openCount})</a>

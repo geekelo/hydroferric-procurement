@@ -28,7 +28,7 @@ import { activeVendors, canReviewVendorOnRequest, vendorReviewFor, vendorsOnRequ
 import { formatDate, formatWhen, money } from '../lib/format.js'
 import { FileActions } from './FileActions.jsx'
 import { Icon } from './Icons.jsx'
-import { ConfirmDialog, Empty, Field, Modal, Notice, StatusBadge } from './ui.jsx'
+import { ConfirmDialog, Empty, Field, InfoTip, Modal, Notice, StatusBadge } from './ui.jsx'
 
 const EMPTY_FORM = {
   amount: '',
@@ -221,10 +221,9 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
   return (
     <article className="card rq-card">
       <div className="rq-payreq-head">
-        <h2 className="rq-h2"><Icon name="invoice" size={20} /> Payment Requests</h2>
+        <h2 className="rq-h2"><Icon name="invoice" size={20} /> Payment Requests <InfoTip label="Payment request instructions">A payment request sits on this requisition. It is separate from the document stages.</InfoTip></h2>
         {canCreate ? <button className="btn btn-primary" type="button" onClick={() => { setFromPaymentRequestId(''); setForm(EMPTY_FORM); setFormError(''); setOpen(true) }}>Make payment request</button> : null}
       </div>
-      <p className="hint">A payment request sits on this requisition. It is separate from the document stages.</p>
       {rows.length ? (
         <div className="rq-payreq-list">
           {beforeClose.map((item) => renderPaymentRequest(item))}
@@ -516,8 +515,7 @@ export function VendorReviewsCard({ request, user, store, state }) {
   if (!vendors.length) return null
   return (
     <article className="card rq-card">
-      <h2 className="rq-h2"><Icon name="building" size={20} /> Vendor Reviews</h2>
-      <p className="hint">The request creator can review each vendor added to a payment under this request.</p>
+      <h2 className="rq-h2"><Icon name="building" size={20} /> Vendor Reviews <InfoTip label="Vendor review instructions">The request creator can review each vendor added to a payment under this request.</InfoTip></h2>
       {vendors.map((vendor) => {
         const mine = vendorReviewFor(vendor, request.id, user.id)
         const canReview = canReviewVendorOnRequest(user, request, vendor, state)

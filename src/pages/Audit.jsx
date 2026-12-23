@@ -26,7 +26,7 @@ export function Audit() {
   }))
   return (
     <>
-      <PageHead kicker="05 / Oversight" title="Audit Trail" lead="Decisions, revisions, payment confirmations and supplier notices are kept with the officer and the time.">
+      <PageHead kicker="05 / Oversight" title="Audit Trail" info="Decisions, revisions, payment confirmations and supplier notices are kept with the officer and the time.">
         <button className="btn btn-ghost btn-small" type="button" onClick={() => downloadCsv('hydroferric-audit.csv', data)}>CSV</button>
         <button className="btn btn-ghost btn-small" type="button" onClick={() => downloadExcel('hydroferric-audit.xls', data)}>Excel</button>
       </PageHead>

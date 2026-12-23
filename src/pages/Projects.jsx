@@ -17,7 +17,7 @@ export function Projects() {
   const projects = visibleProjects(state, user)
   return (
     <>
-      <PageHead kicker={user.role === 'finance' ? 'Accounts' : user.department} title="Projects" lead="Create a project, then add requests to it. Requests with no other project stay in Uncategorized Requests.">
+      <PageHead kicker={user.role === 'finance' ? 'Accounts' : user.department} title="Projects" info="Create a project, then add requests to it. Requests with no other project stay in Uncategorized Requests.">
         {canCreateProject(user) ? <a className="btn btn-ghost" href="#/projects/new">New project</a> : null}
       </PageHead>
       <div className="stack">
