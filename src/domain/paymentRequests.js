@@ -1,4 +1,5 @@
 import { todayISO } from '../lib/format.js'
+import { isRequestOfficer } from './desk.js'
 import { documentStepsFor } from './documents.js'
 
 function isAccountsUser(user) {
@@ -107,7 +108,7 @@ export function paidPaymentRequestAmount(request) {
 
 export function canCreatePaymentRequest(user, request) {
   if (!user || user.active === false || !request || request.archived || request.closed || ['completed', 'paused', 'abandoned', 'closed'].includes(request.status) || request.listedOnly) return false
-  return user.role === 'admin' || request.requesterId === user.id
+  return user.role === 'admin' || isRequestOfficer(user, request)
 }
 
 export function canAddAnotherSchedule(user, request, paymentRequest) {
@@ -171,7 +172,7 @@ export function canReturnPaymentRequestRecord(user, request, paymentRequest) {
 export function canManageReturnedPaymentRequest(user, request, paymentRequest) {
   if (!user || user.active === false || !request || request.archived || !paymentRequest) return false
   if (paymentRequest.status !== 'returned' || paymentRequest.archived) return false
-  return user.role === 'admin' || paymentRequest.createdBy === user.id || request.requesterId === user.id
+  return user.role === 'admin' || paymentRequest.createdBy === user.id || isRequestOfficer(user, request)
 }
 
 export function invoiceStagesFor(request) {

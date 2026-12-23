@@ -207,10 +207,10 @@ export function myTasks(state, user) {
   const today = todayISO()
 
   for (const request of openableRequests(state, user)) {
-    if (request.requesterId === user.id && (request.status === 'saved' || request.status === 'draft')) {
+    if ((request.oicId || request.requesterId) === user.id && (request.status === 'saved' || request.status === 'draft')) {
       tasks.push({ id: `saved-${request.id}`, kind: 'work', type: 'saved', recordId: request.id, title: `Submit ${request.number}`, detail: request.title, href: `#/requests/${request.id}` })
     }
-    if (request.requesterId === user.id && request.status === 'returned') {
+    if ((request.oicId || request.requesterId) === user.id && request.status === 'returned') {
       tasks.push({ id: `return-${request.id}`, kind: 'work', type: 'returned', recordId: request.id, title: `Revise ${request.number}`, detail: 'Returned with comments. Update it and resubmit.', href: `#/requests/${request.id}/edit` })
     }
     const level = request.status === 'in_approval' ? pendingLevel(request.approval?.levels) : null

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { INVOICE_STATUS } from '../domain/constants.js'
 import { canFileDocuments } from '../domain/documents.js'
+import { isRequestParty } from '../domain/desk.js'
 import { currentUser, effectiveInvoiceStatus, personName, projectById, supplierById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { invoiceOutstanding } from '../domain/workflow.js'
@@ -15,7 +16,7 @@ export function Invoices() {
   const { state } = useStore()
   const user = currentUser(state)
   const [status, setStatus] = useState('')
-  const own = new Set(state.requests.filter((request) => request.requesterId === user.id).map((request) => request.id))
+  const own = new Set(state.requests.filter((request) => isRequestParty(user, request)).map((request) => request.id))
   const rows = state.invoices
     .filter((invoice) => user.role !== 'requester' || own.has(invoice.requestId))
     .filter((invoice) => !status || invoice.status === status || effectiveInvoiceStatus(invoice) === status)

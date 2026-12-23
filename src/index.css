@@ -322,6 +322,8 @@ p { margin: 0; }
 .rq-items .table td { border-top: 1px solid var(--line); }
 .rq-items .table tr:first-child td { border-top: 0; }
 .rq-file { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #e7f0f6; color: var(--purple-deep); padding: 8px 14px; }
+.rq-desc-docs { display: grid; gap: 8px; margin-top: 14px; }
+.rq-desc-docs h3 { margin: 0; font-size: 0.92rem; }
 .file-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .file-actions.compact { gap: 6px; }
 .file-actions .btn { display: inline-flex; align-items: center; gap: 6px; }

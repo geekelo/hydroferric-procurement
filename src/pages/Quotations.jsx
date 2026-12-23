@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { QUOTE_STATUS } from '../domain/constants.js'
+import { isRequestParty } from '../domain/desk.js'
 import { currentUser, requestById, supplierById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { money, formatDate } from '../lib/format.js'
@@ -9,7 +10,7 @@ export function Quotations() {
   const { state } = useStore()
   const user = currentUser(state)
   const [status, setStatus] = useState('')
-  const own = new Set(state.requests.filter((request) => request.requesterId === user.id).map((request) => request.id))
+  const own = new Set(state.requests.filter((request) => isRequestParty(user, request)).map((request) => request.id))
   const rows = state.quotations
     .filter((quote) => user.role !== 'requester' || own.has(quote.requestId))
     .filter((quote) => !status || quote.status === status)

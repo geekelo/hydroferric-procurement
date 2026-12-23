@@ -2,15 +2,42 @@ import { canSeePayments, hasPrivilege } from './privileges.js'
 
 const APPROVING = ['reviewer', 'approver', 'verifier']
 
-// Department heads raise requisitions. Only the request creator and the site admin manage a request.
+// Department heads raise requisitions. The OIC and the site admin manage a request.
 export function isHod(user) {
   return Boolean(user && ['requester', 'procurement'].includes(user.role))
 }
 
-// Only the person who created the request, and the site admin, manage that request.
+export function requestOfficerId(request) {
+  return request?.oicId || request?.requesterId || ''
+}
+
+export function isRequestCreator(user, request) {
+  return Boolean(user && request && user.id === request.requesterId)
+}
+
+export function isRequestOfficer(user, request) {
+  return Boolean(user && request && user.id === requestOfficerId(request))
+}
+
+export function isRequestParty(user, request) {
+  return isRequestCreator(user, request) || isRequestOfficer(user, request)
+}
+
+// The OIC manages the request. Older records without an OIC treat the creator as the OIC.
 export function canManageRequest(user, request) {
   if (!user || !request || user.active === false) return false
-  return user.role === 'admin' || request.requesterId === user.id
+  return user.role === 'admin' || isRequestOfficer(user, request)
+}
+
+export function ensureRequestOfficers(state) {
+  if (!state?.requests) return state
+  let changed = false
+  const requests = state.requests.map((request) => {
+    if (request.oicId) return request
+    changed = true
+    return { ...request, oicId: request.requesterId || null }
+  })
+  return changed ? { ...state, requests } : state
 }
 
 export function requestIsSaved(request) {
@@ -21,7 +48,7 @@ export function requestCanRevise(request) {
   return requestIsSaved(request) || request?.status === 'returned'
 }
 
-// The creator names the officer for a stage. The site admin can do the same.
+// The OIC names the officer for a stage. The site admin can do the same.
 export function canDelegateStage(user, request) {
   return canManageRequest(user, request)
 }

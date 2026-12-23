@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { PO_CONTROL, PO_STATUS } from '../domain/constants.js'
+import { isRequestParty } from '../domain/desk.js'
 import { currentUser, personName, projectById, requestById, supplierById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { lineAmount } from '../domain/workflow.js'
@@ -13,7 +14,7 @@ export function Orders() {
   const { state } = useStore()
   const user = currentUser(state)
   const [status, setStatus] = useState('')
-  const own = new Set(state.requests.filter((request) => request.requesterId === user.id).map((request) => request.id))
+  const own = new Set(state.requests.filter((request) => isRequestParty(user, request)).map((request) => request.id))
   const rows = state.orders
     .filter((order) => user.role !== 'requester' || own.has(order.requestId))
     .filter((order) => !status || order.status === status)

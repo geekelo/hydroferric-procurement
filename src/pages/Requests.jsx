@@ -47,7 +47,7 @@ export function Requests({ department: initialDepartment = '', paymentView = '',
       : 'Requests waiting on accounts. These are processing, unpaid, partly paid, or paid until the creator closes them.')
     : paymentView === 'account'
       ? 'Requests with payment statuses, from processing through partly paid, paid, completed, paused and abandoned.'
-      : 'Requests you created. Open a row to follow that requisition.'
+      : 'Requests you created, and requests where you are the OIC. Open a row to follow that requisition.'
   const title = paymentView === 'open' ? 'Payment Requests' : 'Requests'
   const statusOptions = paymentStatuses
     ? paymentStatuses.map((id) => [id, REQUEST_STATUS[id]]).filter(([, meta]) => meta)

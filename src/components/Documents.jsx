@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { REQUEST_STATUS, URGENCIES } from '../domain/constants.js'
-import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, listedPriorApproverIds, looksLikeQuotation, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
+import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, listedPriorApproverIds, looksLikeQuotation, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
 import { canFlag, commentIsLeadership, displayStatus, documentActionsLocked, requestActionsLocked, requestIsClosed, stageActionsLocked, stageAllowsFlaggedUpload } from '../domain/flags.js'
 import { currentUser, personName, requestFigures } from '../domain/selectors.js'
+import { isRequestParty, requestOfficerId } from '../domain/desk.js'
 import { canOpenProjectRequest, projectRequests } from '../domain/visibility.js'
 import { useStore } from '../domain/store.jsx'
 import { requestTotal } from '../domain/workflow.js'
@@ -42,12 +43,11 @@ export function RequestList({ project, openRequestId = '' }) {
   const [terms, setTerms] = useState('')
   const [days, setDays] = useState('')
   const user = currentUser(state)
-  const allowed = canFileOnProject(user, project)
   const showTerms = ['finance', 'admin'].includes(user.role)
   const requests = projectRequests(state, user, project)
   const [tab, setTab] = useState('mine')
-  const mine = requests.filter((request) => request.requesterId === user.id)
-  const others = requests.filter((request) => request.requesterId !== user.id)
+  const mine = requests.filter((request) => isRequestParty(user, request))
+  const others = requests.filter((request) => !isRequestParty(user, request))
   const pool = tab === 'mine' ? mine : others
   const vessels = vesselsOf(requests)
   const vendors = [...new Set(requests.flatMap((request) => [...requestVendorIds(state, request)]))]
@@ -69,7 +69,7 @@ export function RequestList({ project, openRequestId = '' }) {
       <div>
         <div className="req-board-head">
           <h2>Requests</h2>
-          <InfoTip label="Project request instructions">{requests.length} {requests.length === 1 ? 'request' : 'requests'} on this project. You can open only the requests you created.</InfoTip>
+          <InfoTip label="Project request instructions">{requests.length} {requests.length === 1 ? 'request' : 'requests'} on this project. You can open the requests you created and the requests where you are the OIC.</InfoTip>
         </div>
         <div className="cm-tabs" role="tablist" aria-label="Project requests">
           <button className={`cm-tab ${tab === 'mine' ? 'on' : ''}`} type="button" onClick={() => setTab('mine')}>My Requests ({mine.length})</button>
@@ -137,7 +137,7 @@ export function RequestList({ project, openRequestId = '' }) {
           <RequestDocuments
             state={state}
             request={openRequest}
-            allowed={allowed}
+            allowed={canFileOnRequest(user, openRequest, project)}
             onOpenRequest={() => setOpenId('')}
             onFile={async (category, file, description, amount) => {
               const stored = await storeUploadedFile(file)
@@ -213,7 +213,7 @@ function RequestPopupHead({ request, project, state }) {
       <span className="req-ico"><Icon name="file" size={18} /></span>
       <span className="popup-copy">
         <strong>{request.number} <span>|</span> {request.title}</strong>
-        <span>Requisition for {project?.name} · Creator: {personName(state, request.requesterId)} · Requested on {formatWhen(requestedAt(request))}</span>
+        <span>Requisition for {project?.name} · Creator: {personName(state, request.requesterId)} · OIC: {personName(state, requestOfficerId(request))} · Requested on {formatWhen(requestedAt(request))}</span>
       </span>
       <StatusBadge map={REQUEST_STATUS} status={displayStatus(state, request)} />
     </div>
@@ -227,6 +227,7 @@ function RequisitionFacts({ state, request, project }) {
     <section className="req-facts">
       <div>
         <Fact icon="admin" label="Creator">{personName(state, request.requesterId)}</Fact>
+        <Fact icon="admin" label="OIC">{personName(state, requestOfficerId(request))}</Fact>
         <Fact icon="building" label="Department">{request.department}</Fact>
         <Fact icon="flag" label="Urgency"><span className={`badge tone-${tone}`}>{urgency?.label || request.urgency}</span></Fact>
       </div>
@@ -234,7 +235,22 @@ function RequisitionFacts({ state, request, project }) {
         <Fact icon="project" label="Project"><a href={`#/projects/${project?.id}`}>{project?.name}</a></Fact>
         <Fact icon="calendar" label="Date requested">{formatWhen(requestedAt(request))}</Fact>
         <Fact icon="invoice" label="Estimate (total)">{money(requestTotal(request))}</Fact>
+        <Fact icon="quotes" label="Description">{request.justification}</Fact>
       </div>
+      {request.attachments?.length ? (
+        <div className="rq-desc-docs">
+          <h3>Description Documents</h3>
+          <div className="chips">
+            {request.attachments.map((file) => (
+              <span key={file.id} className="chip rq-file">
+                <Icon name="clip" size={16} />
+                {file.name}
+                {file.fileId ? <FileActions fileId={file.fileId} name={file.name} type={file.type} compact /> : null}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div className="req-items">
         <h3><Icon name="box" size={16} /> Items ({request.items?.length || 0})</h3>
         <table>
@@ -300,7 +316,7 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null, focu
   const user = currentUser(state)
   const project = state.projects.find((item) => item.id === request.projectId)
   const locked = requestActionsLocked(state, request)
-  const canUpload = !request.archived && (allowed || canFileOnProject(user, project))
+  const canUpload = !request.archived && (allowed || canFileOnRequest(user, request, project))
   const canEditFlow = !locked && canEditDocumentFlow(user, request, state)
   const [stageName, setStageName] = useState('')
   const [stageDescription, setStageDescription] = useState('')
@@ -784,7 +800,7 @@ export function ApprovedCostEditor({ request, user, locked = false }) {
   const { state, setApprovedCost } = useStore()
   const figures = requestFigures(state, request)
   const [amount, setAmount] = useState(figures.approved > 0 ? String(figures.approved) : '')
-  const canEdit = Boolean(user && request && user.id === request.requesterId && !locked && !request.archived)
+  const canEdit = Boolean(user && request && user.id === (request.oicId || request.requesterId) && !locked && !request.archived)
   useEffect(() => {
     setAmount(figures.approved > 0 ? String(figures.approved) : '')
   }, [figures.approved, request?.id])
@@ -802,7 +818,7 @@ export function ApprovedCostEditor({ request, user, locked = false }) {
       </Field>
       <div className="doc-stage-tools">
         <InfoTip label="Approved cost instructions">
-          {figures.approvedStage === 'Entered by creator' ? 'Entered by the creator. The creator can change this amount.' : figures.approvedStage ? `Approved on ${figures.approvedStage}. The creator can change this amount.` : 'The creator can enter the approved cost. It is also filled when a stage that contains a quotation is approved.'}
+          {figures.approvedStage === 'Entered by creator' ? 'Entered by the OIC. The OIC can change this amount.' : figures.approvedStage ? `Approved on ${figures.approvedStage}. The OIC can change this amount.` : 'The OIC can enter the approved cost. It is also filled when a stage that contains a quotation is approved.'}
         </InfoTip>
       </div>
       <button className="btn btn-primary btn-small" type="submit">{figures.approved > 0 ? 'Update approved cost' : 'Save approved cost'}</button>

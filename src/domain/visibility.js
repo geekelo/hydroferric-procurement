@@ -1,3 +1,4 @@
+import { isRequestOfficer, isRequestParty, requestOfficerId } from './desk.js'
 import { isUncategorizedProject } from './projects.js'
 
 const ALL_RECORDS = new Set(['admin', 'finance', 'management'])
@@ -25,12 +26,12 @@ export function ownsProject(state, user, projectId) {
 export function canOpenRequest(state, user, request) {
   if (!user || !request) return false
   if (seesAllRecords(user)) return true
-  if (request.requesterId === user.id) return true
+  if (isRequestParty(user, request)) return true
   return requestAssignedTo(request, user.id)
 }
 
 export function canOpenProjectRequest(user, request) {
-  return Boolean(user && request && request.requesterId === user.id)
+  return Boolean(user && request && isRequestParty(user, request))
 }
 
 export function openableRequests(state, user) {
@@ -38,19 +39,19 @@ export function openableRequests(state, user) {
   return (state.requests || []).filter((request) => canOpenRequest(state, user, request))
 }
 
-// Requests page: every user sees only the requests they created.
+// Requests page: requests this person created, plus requests where they are the OIC.
 export function visibleRequests(state, user) {
   if (!user) return []
-  return (state.requests || []).filter((request) => request.requesterId === user.id)
+  return (state.requests || []).filter((request) => isRequestParty(user, request))
 }
 
 export function canSeeProject(state, user, project) {
   if (!user || !project) return false
   if (project.ownerId === user.id) return true
-  return (state.requests || []).some((request) => request.projectId === project.id && request.requesterId === user.id)
+  return (state.requests || []).some((request) => request.projectId === project.id && isRequestParty(user, request))
 }
 
-// Projects page: owned projects, plus projects where this person created a request.
+// Projects page: owned projects, plus projects where this person created a request or is the OIC.
 export function visibleProjects(state, user) {
   if (!user) return []
   return (state.projects || []).filter((project) => canSeeProject(state, user, project))
@@ -81,6 +82,7 @@ function listedRequest(request) {
     title: request.title,
     projectId: request.projectId,
     requesterId: request.requesterId,
+    oicId: requestOfficerId(request),
     department: request.department,
     status: request.status,
     operationalStatus: request.operationalStatus,
@@ -103,7 +105,7 @@ function stripPrivateRequests(request, user) {
     const { flagRequests, ...rest } = next
     next = rest
   }
-  if (!(user.role === 'admin' || user.role === 'management' || next.requesterId === user.id) && next.editRequests) {
+  if (!(user.role === 'admin' || user.role === 'management' || next.requesterId === user.id || isRequestOfficer(user, next)) && next.editRequests) {
     const { editRequests, ...rest } = next
     next = rest
   }

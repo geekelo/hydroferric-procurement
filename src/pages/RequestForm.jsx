@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { DEPARTMENTS, UNITS, URGENCIES } from '../domain/constants.js'
-import { canManageRequest } from '../domain/desk.js'
+import { canManageRequest, requestOfficerId } from '../domain/desk.js'
 import { canDirectlyEditRequest, canRequestEdit } from '../domain/edits.js'
 import { requestIsClosed } from '../domain/flags.js'
 import { currentUser, requestById } from '../domain/selectors.js'
@@ -9,7 +9,7 @@ import { uncategorizedProject } from '../domain/projects.js'
 import { useStore } from '../domain/store.jsx'
 import { requestTotal } from '../domain/workflow.js'
 import { money } from '../lib/format.js'
-import { Empty, Field, Notice, PageHead } from '../components/ui.jsx'
+import { Empty, Field, FilesField, Notice, PageHead } from '../components/ui.jsx'
 
 const emptyLine = (id) => ({ id, description: '', qty: 1, unit: 'pcs', unitCost: '' })
 
@@ -27,9 +27,14 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
   const [urgency, setUrgency] = useState(existing?.urgency || 'normal')
   const [vessel, setVessel] = useState(existing?.vessel || '')
   const [justification, setJustification] = useState(existing?.justification || '')
+  const [oicId, setOicId] = useState(existing ? requestOfficerId(existing) : user.id)
+  const [attachments, setAttachments] = useState(existing?.attachments || [])
   const [items, setItems] = useState(existing?.items?.map((item) => ({ ...item, unitCost: item.unitCost })) || [emptyLine('line-1')])
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
+  const officers = [...(state.users || [])]
+    .filter((person) => person.active !== false)
+    .sort((a, b) => a.name.localeCompare(b.name))
 
   if (id && !existing) return <Empty title="Request Not Found" text="It may have been removed with a backup restore." />
   if (existing && requestIsClosed(existing)) {
@@ -42,7 +47,7 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
     return <Empty title="This Request Can No Longer Be Edited" text="Send an Edit Request. The MD and the site admin can approve it, and the new details then replace the current ones." action={<a className="btn btn-primary" href={`#/requests/${id}/edit-request`}>Edit Request</a>} />
   }
   if (existing && !canManageRequest(user, existing)) {
-    return <Empty title="This Request Belongs to Another Requester" />
+    return <Empty title="Only the OIC Can Edit This Request" text="You can open the request and follow its progress." action={<a className="btn btn-primary" href={`#/requests/${id}`}>Open request</a>} />
   }
   if (!existing && !projects.length) {
     return <Empty title="No Project Is Available" text="Create a project, or wait for Uncategorized Requests to be ready." action={<a className="btn btn-primary" href="#/projects/new">New project</a>} />
@@ -61,14 +66,16 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
       urgency,
       vessel,
       justification,
+      oicId,
       items: items.map((item) => ({ ...item, qty: Number(item.qty), unitCost: Number(item.unitCost) })),
-      attachments: existing?.attachments || [],
+      attachments,
     }
   }
 
   function problem(body) {
     if (body.title.trim().length < 3) return 'Give the request a title of at least 3 characters.'
     if (!body.projectId) return 'Allocate the request to a project.'
+    if (!body.oicId) return 'Choose the OIC for this request.'
     if (body.justification.trim().length < 8) return 'Add a justification of at least 8 characters.'
     if (!body.items.length) return 'Add at least one line.'
     if (body.items.some((item) => String(item.description || '').trim().length < 2 || !(item.qty > 0) || Number.isNaN(item.unitCost) || item.unitCost < 0)) {
@@ -128,10 +135,21 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
               {URGENCIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
           </Field>
+          <Field label="OIC" hint="The officer in charge. You can choose yourself. Only the OIC can edit this request and assign a reviewer.">
+            <select value={oicId} onChange={(event) => setOicId(event.target.value)} required>
+              {officers.map((person) => (
+                <option key={person.id} value={person.id}>{person.name}{person.id === user.id ? ' (you)' : ''}</option>
+              ))}
+            </select>
+          </Field>
           <Field label="Vessel where used" hint="Optional. The name of the vessel or unit the items are for."><input value={vessel} onChange={(event) => setVessel(event.target.value)} placeholder="e.g. Kaduna clarifier 2" /></Field>
           <Field label="Justification" className="span-2">
             <textarea rows={3} value={justification} onChange={(event) => setJustification(event.target.value)} required />
           </Field>
+          <div className="span-2">
+            <FilesField label="Description Documents" files={attachments} onChange={setAttachments} />
+            <small className="hint">Optional. These files sit with the description and give insight on the request. They do not need acceptance or approval.</small>
+          </div>
           {editingRequest ? (
             <Field label="Reason for this Edit Request" className="span-2">
               <textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} required minLength={3} placeholder="Why these details need to change" />

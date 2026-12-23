@@ -1,9 +1,9 @@
 import { monthKey, todayISO, uid } from '../lib/format.js'
 import { roleLabel } from './constants.js'
 import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privileges.js'
-import { canDelegateStage, canManageRequest, requestCanRevise } from './desk.js'
+import { canDelegateStage, canManageRequest, ensureRequestOfficers, requestCanRevise, requestOfficerId } from './desk.js'
 import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js'
-import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
+import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
 import { CLOSE_OUTCOMES, CLOSE_OUTCOME_LABELS, EXECUTION_DATE_KINDS, JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetExecutionDates, canSetJobStatus, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
 import { canAddAnotherSchedule, canChangeRecurrentPayment, canCreatePaymentRequest, canDeletePayment, canDeletePaymentRequest, canManagePaymentSchedule, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests } from './paymentRequests.js'
 import { createSeed } from './seed.js'
@@ -65,9 +65,9 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
   const user = actor(state)
   const project = state.projects.find((item) => item.id === projectId)
   if (!project) return deny(state, 'Project not found.')
-  if (!canFileOnProject(user, project)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can upload documents.')
   const request = state.requests.find((item) => item.id === requestId && item.projectId === projectId)
   if (!request) return deny(state, 'Choose the request this document belongs to.')
+  if (!canFileOnRequest(user, request, project)) return deny(state, 'Only the OIC, the HOD, procurement, accounts, the MD and the site admin can upload documents.')
   const step = documentStepsFor(request).find((item) => item.id === category)
   if (!step) return deny(state, "Choose a document category on this request's flow.")
   const fileName = String(name || '').trim()
@@ -405,7 +405,8 @@ function deleteDocument(state, { projectId, documentId }) {
   const user = actor(state)
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!project || !document) return deny(state, 'Document not found.')
-  if (!canFileOnProject(user, project)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can delete an unreviewed document.')
+  const request = requestForDocument(state, document)
+  if (!canFileOnRequest(user, request, project)) return deny(state, 'Only the OIC, the HOD, procurement, accounts, the MD and the site admin can delete an unreviewed document.')
   if (document.status === 'approved' || document.status === 'rejected') {
     return deny(state, 'An approved or rejected document cannot be deleted.')
   }
@@ -588,8 +589,9 @@ function addMobilizationReceipt(state, { projectId, documentId, name, size, desc
   const user = actor(state)
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!project) return deny(state, 'Project not found.')
-  if (!canFileOnProject(user, project)) return deny(state, 'Only the HOD, procurement, accounts, the MD and the site admin can upload documents.')
   if (!document) return deny(state, 'Mobilisation invoice not found.')
+  const request = requestForDocument(state, document)
+  if (!canFileOnRequest(user, request, project)) return deny(state, 'Only the OIC, the HOD, procurement, accounts, the MD and the site admin can upload documents.')
   if (document.paymentStatus !== 'paid') return deny(state, 'Mark the mobilisation invoice paid before uploading its receipt.')
   const fileName = String(name || '').trim()
   const about = String(description || '').trim()
@@ -698,7 +700,7 @@ function setApprovedCost(state, { requestId, amount }) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
-  if (!user || user.id !== request.requesterId) return deny(state, 'The creator enters the approved cost.')
+  if (!user || user.id !== requestOfficerId(request)) return deny(state, 'The OIC enters the approved cost.')
   if (request.archived) return deny(state, 'This request is archived.')
   if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before changing the approved cost.')
   const value = Number(amount)
@@ -745,6 +747,7 @@ function normaliseRequest(payload) {
     urgency: payload.urgency || 'normal',
     vessel: String(payload.vessel || '').trim(),
     justification: String(payload.justification || '').trim(),
+    oicId: String(payload.oicId || '').trim() || null,
     items: (payload.items || []).map((item) => ({
       id: item.id || uid('item'),
       description: String(item.description || '').trim(),
@@ -767,6 +770,7 @@ function validateRequest(draft, state) {
   if (!draft.department) return 'Choose a department.'
   if (!state.projects.some((project) => project.id === draft.projectId)) return 'Allocate the request to a project.'
   if (draft.justification.length < 8) return 'Add a short justification.'
+  if (draft.oicId && !state.users.some((person) => person.id === draft.oicId && person.active !== false)) return 'Choose an active officer as the OIC.'
   if (!draft.items.length) return 'Add at least one line.'
   if (draft.items.some((item) => item.description.length < 2 || !(item.qty > 0) || Number.isNaN(item.unitCost) || item.unitCost < 0)) {
     return 'Each line needs a description, a quantity and a cost.'
@@ -804,7 +808,7 @@ function saveRequest(state, payload) {
     const existing = state.requests.find((item) => item.id === draft.id)
     if (!existing) return deny(state, 'Request not found.')
     if (!requestCanRevise(existing)) return deny(state, 'Only a saved or a returned request can be edited.')
-    if (!canManageRequest(user, existing)) return deny(state, 'You can edit your own requests.')
+    if (!canManageRequest(user, existing)) return deny(state, 'Only the OIC can edit this request.')
     if (existing.archived) return deny(state, 'This request is archived.')
     if (requestHasFlag(state, existing)) return deny(state, 'This request is flagged. Send an Edit Request if the details need to change.')
     const next = addHistory(
@@ -814,6 +818,7 @@ function saveRequest(state, payload) {
         id: existing.id,
         status: existing.status === 'draft' ? 'saved' : existing.status,
         requesterId: existing.requesterId,
+        oicId: draft.oicId || existing.oicId || existing.requesterId,
         number: existing.number,
         createdAt: existing.createdAt,
         approval: existing.approval,
@@ -826,8 +831,16 @@ function saveRequest(state, payload) {
     )
     const updated = { ...state, requests: mapById(state.requests, existing.id, () => next) }
     const moved = draft.projectId !== existing.projectId ? moveRequestProject(updated, existing.id, existing.projectId, draft.projectId) : updated
+    let nextState = audit(moved, 'Request updated', 'request', existing.id, next.number)
+    if (next.oicId && next.oicId !== (existing.oicId || existing.requesterId) && next.oicId !== user.id) {
+      nextState = notify(nextState, [next.oicId], {
+        title: `${next.number} Assigned to You as OIC`,
+        body: `${next.title} is now on your desk.`,
+        href: `#/requests/${existing.id}`,
+      })
+    }
     return flash(
-      audit(moved, 'Request updated', 'request', existing.id, next.number),
+      nextState,
       'good',
       'Request saved.',
     )
@@ -842,6 +855,7 @@ function saveRequest(state, payload) {
       number: numbered.number,
       status: 'saved',
       requesterId: user.id,
+      oicId: draft.oicId || user.id,
       createdAt: nowIso(),
       approval: null,
       quoteApproval: null,
@@ -852,14 +866,22 @@ function saveRequest(state, payload) {
     user.id,
     'Request saved',
   )
+  let nextState = audit(
+    { ...state, counters: numbered.counters, requests: [created, ...state.requests] },
+    'Request saved',
+    'request',
+    created.id,
+    created.number,
+  )
+  if (created.oicId && created.oicId !== user.id) {
+    nextState = notify(nextState, [created.oicId], {
+      title: `${created.number} Assigned to You as OIC`,
+      body: `${created.title} is now on your desk.`,
+      href: `#/requests/${created.id}`,
+    })
+  }
   return flash(
-    audit(
-      { ...state, counters: numbered.counters, requests: [created, ...state.requests] },
-      'Request saved',
-      'request',
-      created.id,
-      created.number,
-    ),
+    nextState,
     'good',
     `${created.number} saved.`,
     `#/requests/${created.id}`,
@@ -870,7 +892,7 @@ function submitRequest(state, id) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === id)
   if (!request) return deny(state, 'Request not found.')
-  if (!canManageRequest(user, request)) return deny(state, 'You can submit your own requests.')
+  if (!canManageRequest(user, request)) return deny(state, 'Only the OIC can submit this request.')
   if (!requestCanRevise(request)) return deny(state, 'This request is not ready to submit.')
   const requestDocs = approvalBlock(state, request, 'request')
   if (requestDocs) return deny(state, requestDocs)
@@ -2724,6 +2746,7 @@ function applyApprovedEdit(state, request, proposed) {
     justification: proposed.justification,
     items: proposed.items,
     attachments: proposed.attachments,
+    oicId: proposed.oicId || request.oicId || request.requesterId,
   }
   if (request.status === 'in_approval' && requestTotal(next) !== requestTotal(request)) {
     next.approval = { levels: freshLevels(requestLevels(requestTotal(next), state.policy)) }
@@ -2878,7 +2901,7 @@ function createPaymentRequest(state, action) {
   if (!request) return deny(state, 'Request not found.')
   const source = paymentRequestsOf(request).find((item) => item.id === action.fromPaymentRequestId)
   const addingSchedule = Boolean(source && canAddAnotherSchedule(user, request, source))
-  if (!canCreatePaymentRequest(user, request) && !addingSchedule) return deny(state, 'Only the creator or the site admin can make a payment request.')
+  if (!canCreatePaymentRequest(user, request) && !addingSchedule) return deny(state, 'Only the OIC or the site admin can make a payment request.')
   if (requestPaymentsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before making a payment request.')
   const amount = Number(action.amount)
   if (!Number.isFinite(amount) || amount <= 0) return deny(state, 'Enter the payment amount.')
@@ -3049,7 +3072,7 @@ function requestPaymentRecords(state, request, paymentRequest, userId) {
   }
 }
 
-export { ensureApprovedCosts }
+export { ensureApprovedCosts, ensureRequestOfficers }
 
 export function ensurePaymentProgress(state) {
   if (!state?.requests) return state
@@ -3512,7 +3535,7 @@ function setOperationalStatus(state, { requestId, status, note }) {
   if (nextStatus === 'paid_completed') {
     if (!canMarkPaidCompleted(user)) return deny(state, 'Accounts records a request as paid and completed.')
   } else if (JOB_STATUSES.includes(nextStatus)) {
-    if (!canSetJobStatus(user, request)) return deny(state, 'Only the creator can set the job status.')
+    if (!canSetJobStatus(user, request)) return deny(state, 'Only the OIC can set the job status.')
   } else {
     return deny(state, 'Choose a job status.')
   }

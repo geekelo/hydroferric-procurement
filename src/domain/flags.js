@@ -1,3 +1,4 @@
+import { isRequestOfficer, isRequestParty } from './desk.js'
 import { documentStepsFor } from './documents.js'
 import { pendingPaymentRequestCount as pendingPaymentRequestRecordCount } from './paymentRequests.js'
 import { requestAssignedTo } from './visibility.js'
@@ -81,7 +82,7 @@ export function canSeeFlagRequests(user) {
 export function canRequestFlag(user, request) {
   if (!user || !request || user.active === false || request.archived || requestIsClosed(request)) return false
   if (canFlag(user)) return false
-  if (request.requesterId === user.id) return true
+  if (isRequestParty(user, request)) return true
   return requestAssignedTo(request, user.id)
 }
 
@@ -114,7 +115,7 @@ export function stripFlagRequests(state, user) {
 
 export function canArchiveFlagged(user, request) {
   if (!user || !request || user.active === false) return false
-  return user.role === 'management' || user.role === 'admin' || request.requesterId === user.id
+  return user.role === 'management' || user.role === 'admin' || isRequestParty(user, request)
 }
 
 export function requestIsClosed(request) {
@@ -122,12 +123,12 @@ export function requestIsClosed(request) {
 }
 
 export function canSetJobStatus(user, request) {
-  return Boolean(user && request && user.active !== false && request.requesterId === user.id && !requestIsClosed(request))
+  return Boolean(user && request && user.active !== false && isRequestOfficer(user, request) && !requestIsClosed(request))
 }
 
 export function canCloseRequest(user, request) {
   if (!user || !request || user.active === false || request.archived || requestIsClosed(request)) return false
-  if (request.requesterId !== user.id) return false
+  if (!isRequestOfficer(user, request)) return false
   return !['draft', 'saved', 'cancelled', 'rejected'].includes(request.status)
 }
 
@@ -162,7 +163,7 @@ export function canSeeRequestTimeline(user) {
 
 export function canSetExecutionDates(user, request) {
   if (!user || !request || user.active === false || request.archived || requestIsClosed(request)) return false
-  return request.requesterId === user.id || user.role === 'admin' || user.role === 'finance'
+  return isRequestOfficer(user, request) || user.role === 'admin' || user.role === 'finance'
 }
 
 export function executionDatesReady(request) {
@@ -253,7 +254,7 @@ export function flagIsStale(state, request, now = Date.now()) {
 export function canSeeFlaggedRequest(state, user, request) {
   if (!user || !request) return false
   if (user.role === 'management' || user.role === 'admin' || user.role === 'finance') return true
-  if (request.requesterId === user.id) return true
+  if (isRequestParty(user, request)) return true
   const project = (state.projects || []).find((item) => item.id === request.projectId)
   if (project?.ownerId === user.id) return true
   if ((request.documentFlow || []).some((step) => step.approverId === user.id)) return true

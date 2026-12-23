@@ -17,11 +17,11 @@ import {
   pendingLevel,
   userMayDecide,
 } from '../domain/workflow.js'
-import { requestIsSaved } from '../domain/desk.js'
+import { isRequestCreator, isRequestOfficer, requestIsSaved, requestOfficerId } from '../domain/desk.js'
 import { canDirectlyEditRequest, canRequestEdit, canSeeEditRequests, openEditRequests } from '../domain/edits.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
 import { ApprovedCostEditor, CostFigures, DOCUMENT_WORKFLOW_INFO, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
-import { approvalBlock, canFileDocuments, canFileOnProject, documentStepsFor, documentsForRequest, stageSettled } from '../domain/documents.js'
+import { approvalBlock, canFileDocuments, canFileOnRequest, documentStepsFor, documentsForRequest, stageSettled } from '../domain/documents.js'
 import { canOpenRequest } from '../domain/visibility.js'
 import { JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canRequestFlag, canSeeFlagRequests, canSeeRequestTimeline, canSetJobStatus, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked } from '../domain/flags.js'
 import { Icon } from '../components/Icons.jsx'
@@ -119,7 +119,7 @@ export function RequestDetail({ id }) {
         <div>
           <h1>{shownStatus === 'flagged' ? <><Icon name="flag" size={20} /> </> : null}{request.title}</h1>
           <p className="lead">{request.justification}</p>
-          <p className="rq-creator"><Icon name="admin" size={16} /> Created by <strong>{personName(state, request.requesterId)}</strong></p>
+          <p className="rq-creator"><Icon name="admin" size={16} /> Created by <strong>{personName(state, request.requesterId)}</strong> · OIC <strong>{personName(state, requestOfficerId(request))}</strong></p>
         </div>
         <div className="rq-mark">
           <small>Request status</small>
@@ -127,6 +127,7 @@ export function RequestDetail({ id }) {
           {closed ? <small>Edit status is Closed</small> : null}
         </div>
       </header>
+      {isRequestCreator(user, request) && !isRequestOfficer(user, request) && user.role !== 'admin' ? <Notice>You created this request. The OIC edits it and assigns the reviewer. You can follow progress here.</Notice> : null}
       {closed ? <Notice tone="warn">This request is closed. Edit status is Closed. It cannot be reopened.</Notice> : null}
       {closed && request.closeNotes ? <Notice>{request.closeNotes}</Notice> : null}
       {locked && !closed ? <Notice tone="warn">{request.archived ? 'This flagged request is archived. Actions stay locked.' : 'This request is flagged. Approval, stages and new stages stay locked until it is unflagged. Uploads stay open on a flagged stage. Request details stay locked.'}</Notice> : null}
@@ -151,6 +152,7 @@ export function RequestDetail({ id }) {
           </div>
           <div>
             <RqFact icon="admin" label="Creator">{personName(state, request.requesterId)}</RqFact>
+            <RqFact icon="admin" label="OIC">{personName(state, requestOfficerId(request))}</RqFact>
             <RqFact icon="project" label="Project"><a href={`#/projects/${project?.id}`}>{project?.name}</a></RqFact>
             <RqFact icon="quotes" label="Description">{request.justification}</RqFact>
           </div>
@@ -169,14 +171,17 @@ export function RequestDetail({ id }) {
           </table>
         </div>
         {request.attachments?.length ? (
-          <div className="chips">
-            {request.attachments.map((file) => (
-              <span key={file.id} className="chip rq-file">
-                <Icon name="clip" size={16} />
-                {file.name} · {fileSize(file.size)}
-                {file.fileId ? <FileActions fileId={file.fileId} name={file.name} type={file.type} compact /> : null}
-              </span>
-            ))}
+          <div className="rq-desc-docs">
+            <h3>Description Documents</h3>
+            <div className="chips">
+              {request.attachments.map((file) => (
+                <span key={file.id} className="chip rq-file">
+                  <Icon name="clip" size={16} />
+                  {file.name} · {fileSize(file.size)}
+                  {file.fileId ? <FileActions fileId={file.fileId} name={file.name} type={file.type} compact /> : null}
+                </span>
+              ))}
+            </div>
           </div>
         ) : null}
         {related.length ? (
@@ -193,13 +198,13 @@ export function RequestDetail({ id }) {
       <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={locked ? null : quoteLevel} />
       {canClose ? (
         <article className="card rq-card">
-          <h2 className="rq-h2">Close Request <InfoTip label="Close request instructions">The creator closes the request. Once closed it cannot be reopened, and edit status becomes Closed.</InfoTip></h2>
+          <h2 className="rq-h2">Close Request <InfoTip label="Close request instructions">The OIC closes the request. Once closed it cannot be reopened, and edit status becomes Closed.</InfoTip></h2>
           <button className="btn btn-primary" type="button" onClick={() => setCloseOpen(true)}>Close request</button>
         </article>
       ) : null}
       <article className="card rq-card">
         <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip></h2>
-        <DocumentWorkflow request={request} allowed={canFileOnProject(user, project)} focusStage={focus.stage} focusDocument={focus.document} focusComment={focus.comment} hideFlowInfo />
+        <DocumentWorkflow request={request} allowed={canFileOnRequest(user, request, project)} focusStage={focus.stage} focusDocument={focus.document} focusComment={focus.comment} hideFlowInfo />
       </article>
       <section className="rq-pair">
         <article className="card rq-card rq-history">

@@ -1,4 +1,4 @@
-import { canManageRequest } from './desk.js'
+import { canManageRequest, isRequestCreator, isRequestOfficer } from './desk.js'
 import { hasPrivilege } from './privileges.js'
 import { approvalCandidates, usersForLevel } from './workflow.js'
 
@@ -111,8 +111,6 @@ const APPROVAL_ROLES = new Set(['reviewer', 'approver', 'verifier'])
 // Non-approval roles file documents: HOD (requester), procurement, accounts, MD and site admin.
 const UPLOAD_ROLES = ['requester', 'procurement', 'finance', 'management', 'admin']
 const APPROVE_ROLES = ['reviewer', 'approver', 'verifier', 'management', 'admin']
-const APPROVED_REQUEST = new Set(['approved', 'sourcing', 'recommended', 'po_issued', 'closed', 'completed', 'paused', 'abandoned'])
-
 export function canFileDocuments(user) {
   return Boolean(user && hasPrivilege(user, 'act_file_documents') && UPLOAD_ROLES.includes(user.role) && !APPROVAL_ROLES.has(user.role))
 }
@@ -173,6 +171,13 @@ export function canFileOnProject(user, project) {
   return true
 }
 
+export function canFileOnRequest(user, request, project) {
+  if (!user || user.active === false || !request) return false
+  if (canManageRequest(user, request)) return true
+  if (isRequestCreator(user, request) && !isRequestOfficer(user, request)) return false
+  return canFileOnProject(user, project)
+}
+
 export function canEditDocumentFlow(user, request, _state) {
   return canManageRequest(user, request)
 }
@@ -181,6 +186,7 @@ export function canEditDocumentFlow(user, request, _state) {
 export function canCommentOnRequest(user, state, request) {
   if (!user || !request || user.active === false) return false
   if (['management', 'finance', 'admin', 'procurement', 'approver', 'reviewer', 'verifier'].includes(user.role)) return true
+  if (isRequestOfficer(user, request)) return true
   if (user.role === 'requester' && (request.requesterId === user.id || request.department === user.department)) return true
   const levels = [...(request.approval?.levels || []), ...(request.quoteApproval?.levels || [])]
   if (levels.some((level) => usersForLevel(state, level).includes(user.id))) return true
@@ -192,7 +198,7 @@ export const COMMENT_ARCHIVE_DAYS = 30
 
 export function canResolveRequestComments(user, request) {
   if (!user || !request || user.active === false) return false
-  if (request.requesterId === user.id) return true
+  if (request.requesterId === user.id || isRequestOfficer(user, request)) return true
   return user.role === 'requester' && request.department === user.department
 }
 
@@ -306,22 +312,6 @@ export function documentsForRequest(state, request) {
   if (!request) return []
   const project = state.projects.find((item) => item.id === request.projectId)
   const rows = []
-  for (const file of request.attachments || []) {
-    push(rows, {
-      id: `att-${file.id}`,
-      category: 'request',
-      name: file.name,
-      size: file.size,
-      type: file.type || '',
-      fileId: file.fileId || '',
-      requestId: request.id,
-      uploadedBy: request.requesterId,
-      uploadedAt: request.createdAt,
-      source: 'Request',
-      status: APPROVED_REQUEST.has(request.status) ? 'approved' : 'pending',
-      stored: false,
-    })
-  }
   for (const quote of state.quotations.filter((item) => item.requestId === request.id && item.attachmentName && ['approved', 'recommended'].includes(item.status))) {
     push(rows, {
       id: `quote-${quote.id}`,

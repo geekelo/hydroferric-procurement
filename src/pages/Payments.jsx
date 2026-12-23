@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { PAYMENT_CONTROL, PAYMENT_STATUS, SCHEDULE_STATUS } from '../domain/constants.js'
-import { isAccountsDepartment } from '../domain/desk.js'
+import { isAccountsDepartment, isRequestOfficer, isRequestParty } from '../domain/desk.js'
 import { hasPrivilege } from '../domain/privileges.js'
 import { accountSummary, currentUser, personName, supplierById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
@@ -80,7 +80,7 @@ export function Payments({ view = 'all' }) {
   ].filter(Boolean)
   const activePanel = availablePanels.includes(panel) ? panel : (availablePanels[0] || 'schedules')
   const range = paymentWindowRange(windowId)
-  const own = new Set(state.requests.filter((request) => request.requesterId === user.id).map((request) => request.id))
+  const own = new Set(state.requests.filter((request) => isRequestParty(user, request)).map((request) => request.id))
   const eligible = useMemo(() => state.invoices.filter((invoice) => {
     if (!['approved', 'partially_paid'].includes(invoice.status)) return false
     if (invoice.dueDate < from || invoice.dueDate > to) return false
@@ -107,12 +107,12 @@ export function Payments({ view = 'all' }) {
       return !(schedule.to < range.from || schedule.from > range.to)
     })
   const visibleScheduledRequests = scheduledOnlyPaymentRequests(state)
-    .filter((item) => user.role !== 'requester' || item.requesterId === user.id || item.createdBy === user.id)
+    .filter((item) => user.role !== 'requester' || item.requesterId === user.id || isRequestOfficer(user, state.requests.find((request) => request.id === item.requestId)) || item.createdBy === user.id)
     .filter((item) => paymentRequestOccursInRange(item, range.from, range.to))
   const payingRequests = payingPaymentRequests(state)
-    .filter((item) => user.role !== 'requester' || item.requesterId === user.id || item.createdBy === user.id)
+    .filter((item) => user.role !== 'requester' || item.requesterId === user.id || isRequestOfficer(user, state.requests.find((request) => request.id === item.requestId)) || item.createdBy === user.id)
   const disbursedRequests = disbursedPaymentRequests(state)
-    .filter((item) => user.role !== 'requester' || item.requesterId === user.id || item.createdBy === user.id)
+    .filter((item) => user.role !== 'requester' || item.requesterId === user.id || isRequestOfficer(user, state.requests.find((request) => request.id === item.requestId)) || item.createdBy === user.id)
   const visiblePayments = state.payments
     .filter((payment) => !payment.deleted && payment.status !== 'deleted')
     .filter((payment) => payment.status === 'confirmed' || (!payment.paymentRequestId && disbursed(payment) > 0))

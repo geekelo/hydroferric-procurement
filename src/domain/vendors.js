@@ -72,7 +72,7 @@ export function vendorsOnRequestPayments(state, request) {
 
 export function canReviewVendorOnRequest(user, request, vendor, state) {
   if (!user || !request || !vendor || user.active === false) return false
-  if (request.requesterId !== user.id) return false
+  if ((request.oicId || request.requesterId) !== user.id) return false
   return vendorsOnRequestPayments(state, request).some((item) => item.id === vendor.id)
 }
 
