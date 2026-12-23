@@ -84,6 +84,8 @@ function listedRequest(request) {
     department: request.department,
     status: request.status,
     operationalStatus: request.operationalStatus,
+    closeOutcome: request.closeOutcome,
+    closed: request.closed,
     urgency: request.urgency,
     vessel: request.vessel,
     createdAt: request.createdAt,

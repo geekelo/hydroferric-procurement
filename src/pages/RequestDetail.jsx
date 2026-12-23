@@ -21,10 +21,10 @@ import {
 import { requestIsSaved } from '../domain/desk.js'
 import { canDirectlyEditRequest, canRequestEdit, canSeeEditRequests, openEditRequests } from '../domain/edits.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
-import { CostFigures, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
+import { ApprovedCostEditor, CostFigures, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock, canFileDocuments, canFileOnProject, documentStepsFor, documentsForRequest, stageSettled } from '../domain/documents.js'
 import { canOpenRequest } from '../domain/visibility.js'
-import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canRequestFlag, canSeeFlagRequests, canSetJobStatus, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag } from '../domain/flags.js'
+import { JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canRequestFlag, canSeeFlagRequests, canSetJobStatus, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag, requestIsClosed } from '../domain/flags.js'
 import { Icon } from '../components/Icons.jsx'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
@@ -37,6 +37,7 @@ export function RequestDetail({ id }) {
   const { state } = store
   const user = currentUser(state)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [closeOpen, setCloseOpen] = useState(false)
   const request = state.requests.find((item) => item.id === id)
   if (!request) return <Empty title="Request not found" />
   if (request.listedOnly || !canOpenRequest(state, user, request)) {
@@ -53,7 +54,8 @@ export function RequestDetail({ id }) {
   const locked = requestActionsLocked(state, request)
   const focus = requestFocus()
   const canSource = !locked && ['procurement', 'admin'].includes(user.role) && ['approved', 'sourcing'].includes(request.status)
-  const canClose = !locked && ['procurement', 'finance', 'admin'].includes(user.role) && request.status === 'po_issued'
+  const canClose = !locked && canCloseRequest(user, request)
+  const closed = requestIsClosed(request)
 
   const filed = documentsForRequest(state, request)
   const steps = documentStepsFor(request).map((step) => ({
@@ -82,7 +84,7 @@ export function RequestDetail({ id }) {
           <strong>{request.number}</strong>
         </nav>
         <div className="rq-drawer-actions">
-          {canFlag(user) && !request.archived ? (
+          {canFlag(user) && !request.archived && !closed ? (
             <FlagControl
               flagged={request.flagged}
               flagLabel="Flag request"
@@ -123,18 +125,22 @@ export function RequestDetail({ id }) {
           <small>Request status</small>
           <span className={`rq-status tone-${statusMeta(REQUEST_STATUS, shownStatus).tone}`}>
             {shownStatus === 'flagged' ? <Icon name="flag" size={16} /> : <i className="rq-status-dot" aria-hidden="true" />}
-            {['approved', 'closed', 'po_issued', 'paid_completed'].includes(shownStatus) ? <Icon name="check" size={16} /> : null}
+            {['approved', 'closed', 'po_issued', 'paid_completed', 'completed'].includes(shownStatus) ? <Icon name="check" size={16} /> : null}
             {statusMeta(REQUEST_STATUS, shownStatus).label}
           </span>
+          {closed ? <small>Edit status is Closed</small> : null}
         </div>
       </header>
-      {locked ? <Notice tone="warn">{request.archived ? 'This flagged request is archived. Actions stay locked.' : 'This request is flagged. Approval, stages and new stages stay locked until it is unflagged. Uploads stay open on a flagged stage. Request details stay locked.'}</Notice> : null}
+      {closed ? <Notice tone="warn">This request is closed. Edit status is Closed. It cannot be reopened.</Notice> : null}
+      {closed && request.closeNotes ? <Notice>{request.closeNotes}</Notice> : null}
+      {locked && !closed ? <Notice tone="warn">{request.archived ? 'This flagged request is archived. Actions stay locked.' : 'This request is flagged. Approval, stages and new stages stay locked until it is unflagged. Uploads stay open on a flagged stage. Request details stay locked.'}</Notice> : null}
       {canSeeFlagRequests(user) ? <FlagRequestPanel request={request} state={state} store={store} /> : null}
       {canSeeEditRequests(user) ? <EditRequestPanel request={request} state={state} store={store} /> : null}
       {openEditRequests(request).length && !canSeeEditRequests(user) ? <Notice>An Edit Request is waiting for the MD and the site admin. The current details stay in place until it is approved.</Notice> : null}
       {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
       <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={locked} />
       <CostFigures figures={requestFigures(state, request)} colorful />
+      <ApprovedCostEditor request={request} user={user} locked={locked} />
       <article className="card rq-card rq-progress">
         <Progress steps={steps} />
       </article>
@@ -189,11 +195,11 @@ export function RequestDetail({ id }) {
       {request.status === 'returned' ? <Notice tone="warn">Returned. Edit the request and resubmit so the approval chain can start again.</Notice> : null}
       {request.status === 'approved' && canSource ? <Notice>Approved. Collect at least two supplier quotations, then recommend one.</Notice> : null}
       <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={locked ? null : quoteLevel} />
-      {canClose && !locked ? (
+      {canClose ? (
         <article className="card rq-card">
-          <h2 className="rq-h2">Close-out</h2>
-          <p className="hint">Close the request once the invoice is paid and any required verification is approved.</p>
-          <button className="btn btn-primary" type="button" onClick={() => store.closeRequest(request.id)}>Close request</button>
+          <h2 className="rq-h2">Close request</h2>
+          <p className="hint">The creator closes the request. Once closed it cannot be reopened, and edit status becomes Closed.</p>
+          <button className="btn btn-primary" type="button" onClick={() => setCloseOpen(true)}>Close request</button>
         </article>
       ) : null}
       <article className="card rq-card">
@@ -228,37 +234,132 @@ export function RequestDetail({ id }) {
           onConfirm={() => { store.deleteRequest(request.id); setConfirmDelete(false) }}
         />
       ) : null}
+      {closeOpen && !closed ? (
+        <CloseRequestDialog
+          request={request}
+          figures={requestFigures(state, request)}
+          onCancel={() => setCloseOpen(false)}
+          onSubmit={(payload) => store.closeRequest({ id: request.id, ...payload })}
+        />
+      ) : null}
     </div>
   )
 }
 
 function JobStatusCard({ request, user, store }) {
   const canJob = canSetJobStatus(user, request) && request.operationalStatus && request.operationalStatus !== 'paid_completed'
-  const canPaid = canMarkPaidCompleted(user) && request.operationalStatus && request.operationalStatus !== 'paid_completed'
-  if (!canJob && !canPaid) return null
+  if (!canJob) return null
   const labels = {
     unpaid_in_progress: 'Unpaid in progress',
     partly_paid_in_progress: 'Partly paid in progress',
+    paid_in_progress: 'Paid in progress',
     unpaid_done: 'Unpaid done',
     partly_paid_done: 'Partly paid done',
+    paid_done: 'Paid done',
   }
   return (
     <article className="card rq-card">
       <h2 className="rq-h2">Job status</h2>
-      <p className="hint">The creator sets the job status while the work is underway. Accounts marks the request paid and completed when disbursement is made in full. Each change is recorded in history.</p>
-      {canJob ? (
-        <div className="btn-row">
-          {JOB_STATUSES.map((status) => (
-            <button key={status} className={`btn btn-small ${request.operationalStatus === status ? 'btn-primary' : 'btn-ghost'}`} type="button" onClick={() => store.setOperationalStatus(request.id, status)}>
-              {labels[status]}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {canPaid ? (
-        <button className="btn btn-primary" type="button" onClick={() => store.setOperationalStatus(request.id, 'paid_completed')}>Paid and completed</button>
-      ) : null}
+      <p className="hint">The creator sets the job status while the work is underway. After a payment the request stays partly paid, or moves to paid when the approved cost is covered. Each change is recorded in history.</p>
+      <div className="btn-row">
+        {JOB_STATUSES.map((status) => (
+          <button key={status} className={`btn btn-small ${request.operationalStatus === status ? 'btn-primary' : 'btn-ghost'}`} type="button" onClick={() => store.setOperationalStatus(request.id, status)}>
+            {labels[status]}
+          </button>
+        ))}
+      </div>
     </article>
+  )
+}
+
+function CloseRequestDialog({ request, figures, onCancel, onSubmit }) {
+  const approvedStages = documentStepsFor(request).filter((step) => step.decision === 'approved')
+  const [allPaymentMade, setAllPaymentMade] = useState('')
+  const [fullyExecuted, setFullyExecuted] = useState('')
+  const [confirmedStageIds, setConfirmedStageIds] = useState([])
+  const [understandNoReopen, setUnderstandNoReopen] = useState(false)
+  const [outcome, setOutcome] = useState('')
+  const [notes, setNotes] = useState('')
+  const [saving, setSaving] = useState(false)
+  const canSubmit = Boolean(allPaymentMade && fullyExecuted && understandNoReopen && outcome && (fullyExecuted !== 'yes' || !approvedStages.length || confirmedStageIds.length))
+
+  function toggleStage(stepId) {
+    setConfirmedStageIds((current) => (current.includes(stepId) ? current.filter((id) => id !== stepId) : [...current, stepId]))
+  }
+
+  return (
+    <Modal title="Close request" onClose={onCancel} wide className="close-popup">
+      <form
+        className="close-form"
+        onSubmit={async (event) => {
+          event.preventDefault()
+          if (!canSubmit || saving) return
+          setSaving(true)
+          try {
+            await onSubmit({
+              allPaymentMade,
+              fullyExecuted,
+              confirmedStageIds: fullyExecuted === 'yes' ? confirmedStageIds : [],
+              understandNoReopen: true,
+              outcome,
+              notes,
+            })
+          } finally {
+            setSaving(false)
+          }
+        }}
+      >
+        <p className="hint">Paid {money(figures.actual)} of approved {money(figures.approved)}.</p>
+        <fieldset className="pay-choice">
+          <legend>Has all payment been made?</legend>
+          <div className="pay-choice-grid">
+            <label className={`pay-choice-item ${allPaymentMade === 'yes' ? 'on' : ''}`}><input type="radio" name="all-payment" checked={allPaymentMade === 'yes'} onChange={() => setAllPaymentMade('yes')} /> Yes</label>
+            <label className={`pay-choice-item ${allPaymentMade === 'no' ? 'on' : ''}`}><input type="radio" name="all-payment" checked={allPaymentMade === 'no'} onChange={() => setAllPaymentMade('no')} /> No</label>
+          </div>
+        </fieldset>
+        <fieldset className="pay-choice">
+          <legend>Has the request been fully executed and confirmed?</legend>
+          <div className="pay-choice-grid">
+            <label className={`pay-choice-item ${fullyExecuted === 'yes' ? 'on' : ''}`}><input type="radio" name="fully-executed" checked={fullyExecuted === 'yes'} onChange={() => setFullyExecuted('yes')} /> Yes</label>
+            <label className={`pay-choice-item ${fullyExecuted === 'no' ? 'on' : ''}`}><input type="radio" name="fully-executed" checked={fullyExecuted === 'no'} onChange={() => { setFullyExecuted('no'); setConfirmedStageIds([]) }} /> No</label>
+          </div>
+        </fieldset>
+        {fullyExecuted === 'yes' ? (
+          <fieldset className="pay-choice">
+            <legend>Select the stages where confirmations for this execution were approved</legend>
+            {approvedStages.length ? (
+              <div className="pay-choice-grid">
+                {approvedStages.map((step) => (
+                  <label key={step.id} className={`pay-choice-item ${confirmedStageIds.includes(step.id) ? 'on' : ''}`}>
+                    <input type="checkbox" checked={confirmedStageIds.includes(step.id)} onChange={() => toggleStage(step.id)} />
+                    {step.label}
+                  </label>
+                ))}
+              </div>
+            ) : <p className="hint">No approved stages are on this request.</p>}
+          </fieldset>
+        ) : null}
+        <label className={`pay-choice-item close-understand ${understandNoReopen ? 'on' : ''}`}>
+          <input type="checkbox" checked={understandNoReopen} onChange={(event) => setUnderstandNoReopen(event.target.checked)} />
+          Do you understand that once closed you can no longer reopen this request? Yes
+        </label>
+        <fieldset className="pay-choice">
+          <legend>Are you closing, abandoning or completing?</legend>
+          <div className="pay-choice-grid">
+            <label className={`pay-choice-item ${outcome === 'closing' ? 'on' : ''}`}><input type="radio" name="close-outcome" checked={outcome === 'closing'} onChange={() => setOutcome('closing')} /> Closing</label>
+            <label className={`pay-choice-item ${outcome === 'abandoning' ? 'on' : ''}`}><input type="radio" name="close-outcome" checked={outcome === 'abandoning'} onChange={() => setOutcome('abandoning')} /> Abandoning</label>
+            <label className={`pay-choice-item ${outcome === 'completing' ? 'on' : ''}`}><input type="radio" name="close-outcome" checked={outcome === 'completing'} onChange={() => setOutcome('completing')} /> Completing</label>
+          </div>
+        </fieldset>
+        <Field label="Notes">
+          <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} />
+        </Field>
+        <div className="btn-row">
+          <button className="btn btn-ghost" type="button" onClick={onCancel}>Cancel</button>
+          <button className="btn btn-primary" type="submit" disabled={!canSubmit || saving}>Close</button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 

@@ -1,19 +1,19 @@
 import { canManageRequest, requestCanRevise } from './desk.js'
-import { canFlag, requestHasFlag } from './flags.js'
+import { canFlag, requestHasFlag, requestIsClosed } from './flags.js'
 
 export function canSeeEditRequests(user) {
   return canFlag(user)
 }
 
 export function canDirectlyEditRequest(state, user, request) {
-  if (!user || !request || user.active === false || request.archived) return false
+  if (!user || !request || user.active === false || request.archived || requestIsClosed(request)) return false
   if (!canManageRequest(user, request)) return false
   if (!requestCanRevise(request)) return false
   return !requestHasFlag(state, request)
 }
 
 export function canRequestEdit(state, user, request) {
-  if (!user || !request || user.active === false || request.archived) return false
+  if (!user || !request || user.active === false || request.archived || requestIsClosed(request)) return false
   if (!canManageRequest(user, request)) return false
   return !canDirectlyEditRequest(state, user, request)
 }

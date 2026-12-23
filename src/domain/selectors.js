@@ -87,16 +87,24 @@ export function paymentsForInvoice(state, invoiceId) {
   return state.payments.filter((payment) => payment.invoiceId === invoiceId)
 }
 
-const APPROVED_REQUEST = new Set(['approved', 'sourcing', 'recommended', 'po_issued', 'closed'])
+const APPROVED_REQUEST = new Set(['approved', 'sourcing', 'recommended', 'po_issued', 'closed', 'completed', 'paused', 'abandoned'])
 
 export function requestFigures(state, request) {
-  if (!request) return { approved: 0, committed: 0, actual: 0, toBalance: 0, extra: 0, total: 0 }
+  if (!request) return { approved: 0, approvedStage: '', committed: 0, actual: 0, toBalance: 0, extra: 0, total: 0 }
   const orders = state.orders.filter((order) => order.requestId === request.id && order.status !== 'cancelled')
   const committed = orders.reduce((sum, order) => sum + Number(order.total), 0)
   const approvedQuote = state.quotations.find((quote) => quote.requestId === request.id && quote.status === 'approved')
-  const approved = approvedQuote
-    ? Number(approvedQuote.amount)
-    : APPROVED_REQUEST.has(request.status) ? requestTotal(request) : 0
+  const storedApproved = request.approvedCost != null && request.approvedCost !== ''
+  const approved = storedApproved
+    ? Number(request.approvedCost) || 0
+    : approvedQuote
+      ? Number(approvedQuote.amount)
+      : APPROVED_REQUEST.has(request.status) ? requestTotal(request) : 0
+  const approvedStage = storedApproved
+    ? (request.approvedCostStageLabel || (request.approvedCostSource === 'manual' ? 'Entered by creator' : ''))
+    : approvedQuote
+      ? 'Quotation approval'
+      : ''
   const invoiceIds = new Set(
     state.invoices.filter((invoice) => invoice.requestId === request.id).map((invoice) => invoice.id),
   )
@@ -114,6 +122,7 @@ export function requestFigures(state, request) {
   const extra = processingPaymentAmount(request)
   return {
     approved,
+    approvedStage,
     committed,
     actual,
     toBalance: approved - committed,
@@ -168,7 +177,7 @@ export function requestStage(state, request) {
   if (['saved', 'draft', 'returned', 'in_approval'].includes(request.status)) return 'request'
   if (['approved', 'sourcing', 'recommended'].includes(request.status)) return 'quotation'
   if (['rejected', 'cancelled'].includes(request.status)) return 'closed'
-  if (request.status === 'closed') return 'close'
+  if (['closed', 'completed', 'paused', 'abandoned'].includes(request.status) || request.closed) return 'close'
   const invoices = state.invoices.filter((invoice) => invoice.requestId === request.id && !['rejected', 'duplicate'].includes(invoice.status))
   const openVerification = state.verifications.some(
     (item) => item.requestId === request.id && item.status === 'assigned',
@@ -389,7 +398,7 @@ export function departmentRollup(state) {
   ])
   return [...names].sort().map((department) => {
     const requests = state.requests.filter((request) => request.department === department)
-    const open = requests.filter((request) => !['closed', 'rejected', 'cancelled'].includes(request.status)).length
+    const open = requests.filter((request) => !['closed', 'rejected', 'cancelled', 'completed', 'paused', 'abandoned'].includes(request.status) && !request.closed).length
     const projects = state.projects.filter((project) => project.department === department)
     const figures = projects.map((project) => projectFigures(state, project.id))
     return {
@@ -428,7 +437,7 @@ export function searchRecords(state, query) {
 
 export function dashboardStats(state, user) {
   const requests = openableRequests(state, user)
-  const open = requests.filter((request) => !['closed', 'rejected', 'cancelled'].includes(request.status)).length
+  const open = requests.filter((request) => !['closed', 'rejected', 'cancelled', 'completed', 'paused', 'abandoned'].includes(request.status) && !request.closed).length
   const tasks = myTasks(state, user)
   const quotesWaiting = state.requests.filter((request) => request.status === 'recommended').length
   const openOrders = state.orders.filter((order) => order.status === 'issued').length

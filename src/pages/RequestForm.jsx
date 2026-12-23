@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { DEPARTMENTS, UNITS, URGENCIES } from '../domain/constants.js'
 import { canManageRequest } from '../domain/desk.js'
 import { canDirectlyEditRequest, canRequestEdit } from '../domain/edits.js'
+import { requestIsClosed } from '../domain/flags.js'
 import { currentUser, requestById } from '../domain/selectors.js'
 import { requestableProjects } from '../domain/visibility.js'
 import { uncategorizedProject } from '../domain/projects.js'
@@ -32,6 +33,9 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
   const [error, setError] = useState('')
 
   if (id && !existing) return <Empty title="Request not found" text="It may have been removed with a backup restore." />
+  if (existing && requestIsClosed(existing)) {
+    return <Empty title="Edit status is Closed" text="This request is closed and cannot be reopened or edited." action={<a className="btn btn-primary" href={`#/requests/${id}`}>Open request</a>} />
+  }
   if (existing && editingRequest && !canRequestEdit(state, user, existing)) {
     return <Empty title="This request can still be edited directly" action={<a className="btn btn-primary" href={`#/requests/${id}/edit`}>Edit request</a>} />
   }

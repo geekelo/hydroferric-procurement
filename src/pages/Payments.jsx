@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { PAYMENT_CONTROL, PAYMENT_STATUS, SCHEDULE_STATUS } from '../domain/constants.js'
 import { isAccountsDepartment } from '../domain/desk.js'
 import { hasPrivilege } from '../domain/privileges.js'
@@ -7,10 +8,24 @@ import { useStore } from '../domain/store.jsx'
 import { disbursed, invoiceOutstanding, lockedAmount, pendingLevel, userMayDecide, alreadyActed } from '../domain/workflow.js'
 import { formatDate, formatWhen, money, todayISO } from '../lib/format.js'
 import { PAYMENT_WINDOWS, dateInRange, paymentTermLabel, paymentWindowRange } from '../domain/filters.js'
-import { paymentReceiverDetails, paymentRequestOccurrenceDate, paymentRequestOccursInRange, paymentRequestScheduleDate, paymentScheduleLabel, paymentScheduleTypeLabel, scheduledPaymentRequests } from '../domain/paymentRequests.js'
+import {
+  canChangeRecurrentPayment,
+  canDeletePayment,
+  disbursedPaymentRequests,
+  payingPaymentRequests,
+  paymentReceiverDetails,
+  paymentRequestOccurrenceDate,
+  paymentRequestOccursInRange,
+  paymentRequestScheduleDate,
+  paymentScheduleLabel,
+  paymentScheduleTypeLabel,
+  scheduledOnlyPaymentRequests,
+  scheduledPaymentRequests,
+} from '../domain/paymentRequests.js'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
-import { DecisionForm, Empty, Field, Notice, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
+import { downloadXlsx } from '../lib/export.js'
+import { DecisionForm, Empty, Field, Modal, Notice, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
 
 function shift(days) {
   const date = new Date()
@@ -18,17 +33,52 @@ function shift(days) {
   return todayISO(date)
 }
 
+function payingExportRows(state, payments) {
+  return payments.map((payment) => {
+    const request = state.requests.find((item) => item.id === payment.requestId)
+    const item = request?.paymentRequests?.find((row) => row.id === payment.paymentRequestId)
+    return {
+      Payment: payment.number,
+      'Payment request': item?.number || '',
+      Request: request?.number || '',
+      Vendor: payment.vendorName || item?.vendorName || supplierById(state, payment.supplierId)?.name || '',
+      Bank: item?.bankName || '',
+      'Account name': item?.accountName || '',
+      'Account number': item?.accountNumber || '',
+      'Bank code': item?.bankCode || '',
+      Amount: item?.amount || payment.approvedAmount || '',
+      'Payment details': item?.paymentDetails || payment.receiverDetails || '',
+      Date: payment.scheduleDate || item?.scheduleDate || '',
+    }
+  })
+}
+
+function paymentForRequestItem(state, item) {
+  return (state.payments || []).find((payment) => payment.id === item.paymentId || payment.paymentRequestId === item.id) || null
+}
+
 export function Payments({ view = 'all' }) {
-  const { state, createSchedule } = useStore()
+  const store = useStore()
+  const { state, createSchedule, markPaymentsPaying } = store
   const user = currentUser(state)
   const canSchedules = (hasPrivilege(user, 'see_schedules') || isAccountsDepartment(user)) && view !== 'disbursements'
+  const canPaying = canSchedules || (hasPrivilege(user, 'see_disbursements') && view !== 'disbursements')
   const canDisbursements = hasPrivilege(user, 'see_disbursements') && view !== 'schedules'
   const canCreate = hasPrivilege(user, 'act_create_schedule') && view !== 'disbursements'
+  const canPay = hasPrivilege(user, 'act_confirm_payment') || user.role === 'admin' || user.role === 'finance'
   const [from, setFrom] = useState(shift(-45))
   const [to, setTo] = useState(shift(30))
   const [picked, setPicked] = useState({})
+  const [selected, setSelected] = useState({})
   const [windowId, setWindowId] = useState('month')
-  const [panel, setPanel] = useState(() => (canSchedules ? 'schedules' : 'disbursements'))
+  const [panel, setPanel] = useState(() => (canSchedules ? 'schedules' : view === 'disbursements' ? 'disbursements' : 'paying'))
+  const [disbursing, setDisbursing] = useState(null)
+  const availablePanels = [
+    canSchedules ? 'schedules' : null,
+    canPaying && view !== 'disbursements' ? 'paying' : null,
+    canDisbursements ? 'disbursements' : null,
+  ].filter(Boolean)
+  const activePanel = availablePanels.includes(panel) ? panel : (availablePanels[0] || 'schedules')
   const range = paymentWindowRange(windowId)
   const own = new Set(state.requests.filter((request) => request.requesterId === user.id).map((request) => request.id))
   const eligible = useMemo(() => state.invoices.filter((invoice) => {
@@ -37,11 +87,6 @@ export function Payments({ view = 'all' }) {
     if (!dateInRange(invoice.dueDate, range.from, range.to)) return false
     return invoiceOutstanding(invoice) - lockedAmount(state, invoice.id) > 0
   }), [state, from, to, range.from, range.to])
-
-  useEffect(() => {
-    if (panel === 'schedules' && !canSchedules && canDisbursements) setPanel('disbursements')
-    if (panel === 'disbursements' && !canDisbursements && canSchedules) setPanel('schedules')
-  }, [panel, canSchedules, canDisbursements])
 
   function toggle(invoice) {
     setPicked((current) => {
@@ -61,21 +106,43 @@ export function Payments({ view = 'all' }) {
       }
       return !(schedule.to < range.from || schedule.from > range.to)
     })
-  const visibleScheduledRequests = scheduledPaymentRequests(state)
+  const visibleScheduledRequests = scheduledOnlyPaymentRequests(state)
     .filter((item) => user.role !== 'requester' || item.requesterId === user.id || item.createdBy === user.id)
     .filter((item) => paymentRequestOccursInRange(item, range.from, range.to))
+  const payingRequests = payingPaymentRequests(state)
+    .filter((item) => user.role !== 'requester' || item.requesterId === user.id || item.createdBy === user.id)
+  const disbursedRequests = disbursedPaymentRequests(state)
+    .filter((item) => user.role !== 'requester' || item.requesterId === user.id || item.createdBy === user.id)
   const visiblePayments = state.payments
+    .filter((payment) => !payment.deleted && payment.status !== 'deleted')
+    .filter((payment) => payment.status === 'confirmed' || (!payment.paymentRequestId && disbursed(payment) > 0))
     .filter((payment) => user.role !== 'requester' || own.has(payment.requestId) || own.has(state.invoices.find((invoice) => invoice.id === payment.invoiceId)?.requestId))
     .filter((payment) => {
       if (payment.paymentRequestId) {
-        const item = scheduledPaymentRequests(state).find((row) => row.id === payment.paymentRequestId)
-        if (item) return paymentRequestOccursInRange(item, range.from, range.to)
+        const item = disbursedRequests.find((row) => row.id === payment.paymentRequestId)
+        if (item) return true
         return dateInRange(payment.scheduleDate, range.from, range.to)
       }
       const dates = (payment.disbursements || []).map((item) => item.date)
       if (dates.length) return dates.some((day) => dateInRange(day, range.from, range.to))
       return true
     })
+  const selectedPayments = visibleScheduledRequests
+    .map((item) => paymentForRequestItem(state, item))
+    .filter((payment) => payment && selected[payment.id])
+
+  async function markPaying() {
+    if (!selectedPayments.length) return
+    const rows = payingExportRows(state, selectedPayments)
+    try {
+      await Promise.resolve(markPaymentsPaying(selectedPayments.map((payment) => payment.id)))
+      downloadXlsx(`hydroferric-paying-${todayISO()}.xlsx`, rows)
+      setSelected({})
+      setPanel('paying')
+    } catch {
+      /* The store already shows the API error. */
+    }
+  }
 
   if (!canSchedules && !canDisbursements) {
     return <Empty title="Payments are not on your desk" text="Ask an administrator to grant schedule or disbursement access." />
@@ -93,11 +160,13 @@ export function Payments({ view = 'all' }) {
             : 'Collate invoices that fall due in a window, obtain authorisation, then record the bank confirmation and receipt.'}
       />
       <Notice>{PAYMENT_CONTROL}</Notice>
-      <div className="toolbar filter-grid">
-        <select value={windowId} onChange={(event) => setWindowId(event.target.value)} aria-label="Payment filter">
-          {PAYMENT_WINDOWS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select>
-      </div>
+      {activePanel !== 'paying' ? (
+        <div className="toolbar filter-grid">
+          <select value={windowId} onChange={(event) => setWindowId(event.target.value)} aria-label="Payment filter">
+            {PAYMENT_WINDOWS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </div>
+      ) : null}
       {canCreate && canSchedules ? (
         <form className="card card-pad stack" onSubmit={(event) => {
           event.preventDefault()
@@ -135,27 +204,57 @@ export function Payments({ view = 'all' }) {
           <button className="btn btn-primary" type="submit">Create Schedule</button>
         </form>
       ) : null}
-      {canSchedules && canDisbursements ? (
+      {(canSchedules || canPaying || canDisbursements) && [canSchedules, canPaying && view !== 'disbursements', canDisbursements].filter(Boolean).length > 1 ? (
         <div className="tabs pay-tabs" role="tablist" aria-label="Payment lists">
-          <button type="button" role="tab" className={`tab ${panel === 'schedules' ? 'on' : ''}`} aria-selected={panel === 'schedules'} onClick={() => setPanel('schedules')}>Schedules</button>
-          <button type="button" role="tab" className={`tab ${panel === 'disbursements' ? 'on' : ''}`} aria-selected={panel === 'disbursements'} onClick={() => setPanel('disbursements')}>Disbursements</button>
+          {canSchedules ? <button type="button" role="tab" className={`tab ${activePanel === 'schedules' ? 'on' : ''}`} aria-selected={activePanel === 'schedules'} onClick={() => setPanel('schedules')}>Schedules</button> : null}
+          {canPaying && view !== 'disbursements' ? <button type="button" role="tab" className={`tab ${activePanel === 'paying' ? 'on' : ''}`} aria-selected={activePanel === 'paying'} onClick={() => setPanel('paying')}>Paying</button> : null}
+          {canDisbursements ? <button type="button" role="tab" className={`tab ${activePanel === 'disbursements' ? 'on' : ''}`} aria-selected={activePanel === 'disbursements'} onClick={() => setPanel('disbursements')}>Disbursements</button> : null}
         </div>
       ) : null}
-      <section className={`split pay-split show-${panel}`}>
+      <section className={`split pay-split show-${activePanel}`}>
         {canSchedules ? (
           <article className="card card-pad" data-panel="schedules">
-            <h2>Scheduled payment requests</h2>
-            {visibleScheduledRequests.length ? visibleScheduledRequests.map((item) => (
-              <p key={item.id}>
-                <a href={item.paymentId ? `#/payments/${item.paymentId}` : `#/requests/${item.requestId}`}>{item.number}</a>
-                {' · '}{item.vendorName}
-                {' · '}{money(item.amount)}
-                {' · '}{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate)}` : paymentScheduleLabel(item)}
-                {' · '}<StatusBadge map={{ scheduled: { label: 'Scheduled', tone: 'info' }, processing: { label: 'Processing', tone: 'teal' }, disbursed: { label: 'Disbursed', tone: 'good' } }} status={item.status} />
-              </p>
-            )) : <p className="hint">No scheduled payment requests in this filter.</p>}
+            <div className="card-head">
+              <h2>Scheduled payment requests</h2>
+              {canPay ? <button className="btn btn-primary" type="button" disabled={!selectedPayments.length} onClick={() => { void markPaying() }}>Paying</button> : null}
+            </div>
+            {visibleScheduledRequests.length ? visibleScheduledRequests.map((item) => {
+              const payment = paymentForRequestItem(state, item)
+              return (
+                <label key={item.id} className="pay-select-row">
+                  {canPay && payment ? (
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selected[payment.id])}
+                      onChange={() => setSelected((current) => {
+                        const next = { ...current }
+                        if (next[payment.id]) delete next[payment.id]
+                        else next[payment.id] = true
+                        return next
+                      })}
+                      aria-label={`Select ${item.number}`}
+                    />
+                  ) : <span />}
+                  <span>
+                    <a href={item.paymentId ? `#/payments/${item.paymentId}` : `#/requests/${item.requestId}`}>{item.number}</a>
+                    {' · '}{item.vendorName}
+                    {' · '}{money(item.amount)}
+                    {' · '}{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate)}` : `${paymentScheduleLabel(item)} · ${formatDate(item.scheduleDate)}`}
+                    {' · '}<StatusBadge map={{ scheduled: { label: 'Scheduled', tone: 'info' }, processing: { label: 'Processing', tone: 'teal' }, disbursed: { label: 'Disbursed', tone: 'good' } }} status={item.status} />
+                  </span>
+                </label>
+              )
+            }) : <p className="hint">No scheduled payment requests in this filter.</p>}
             <h2>Schedules</h2>
-            {visibleSchedules.length ? visibleSchedules.map((schedule) => {
+            {visibleSchedules.filter((schedule) => {
+              if (schedule.kind !== 'payment-request') return true
+              const item = scheduledPaymentRequests(state).find((row) => row.id === schedule.paymentRequestId)
+              return item?.status === 'scheduled'
+            }).length ? visibleSchedules.filter((schedule) => {
+              if (schedule.kind !== 'payment-request') return true
+              const item = scheduledPaymentRequests(state).find((row) => row.id === schedule.paymentRequestId)
+              return item?.status === 'scheduled'
+            }).map((schedule) => {
               const item = schedule.kind === 'payment-request' ? scheduledPaymentRequests(state).find((row) => row.id === schedule.paymentRequestId) : null
               const shownDate = item ? paymentRequestOccurrenceDate(item, range.from, range.to) : (schedule.date || schedule.from)
               return (
@@ -168,16 +267,108 @@ export function Payments({ view = 'all' }) {
             }) : <p className="hint">No schedules in this filter.</p>}
           </article>
         ) : null}
+        {canPaying && view !== 'disbursements' ? (
+          <article className="card card-pad" data-panel="paying">
+            <h2>Paying</h2>
+            {payingRequests.length ? payingRequests.map((item) => {
+              const payment = paymentForRequestItem(state, item)
+              const request = state.requests.find((row) => row.id === item.requestId)
+              return (
+                <div key={item.id} className="pay-select-row">
+                  <span>
+                    <a href={payment ? `#/payments/${payment.id}` : `#/requests/${item.requestId}`}>{item.number}</a>
+                    {' · '}{item.vendorName}
+                    {' · '}{money(item.amount)}
+                    {' · '}{formatDate(item.scheduleDate)}
+                    {' · '}<StatusBadge map={{ processing: { label: 'Paying', tone: 'teal' } }} status="processing" />
+                  </span>
+                  <span className="btn-row">
+                    {canPay && payment ? <button className="btn btn-small btn-primary" type="button" onClick={() => setDisbursing({ payment, item })}>Disbursed</button> : null}
+                    {request && canChangeRecurrentPayment(user, request, item) ? (
+                      <button className="btn btn-small btn-ghost" type="button" onClick={() => store.stopRecurrentPayment(request.id, item.id)}>Stop recurrent</button>
+                    ) : null}
+                    {canDeletePayment(user) && payment ? <button className="btn btn-small btn-danger" type="button" onClick={() => store.deletePayment({ paymentId: payment.id, requestId: item.requestId, paymentRequestId: item.id })}>Delete payment</button> : null}
+                  </span>
+                </div>
+              )
+            }) : <p className="hint">No payments are currently Paying.</p>}
+          </article>
+        ) : null}
         {canDisbursements ? (
           <article className="card card-pad" data-panel="disbursements">
             <h2>Disbursements</h2>
-            {visiblePayments.length ? visiblePayments.map((payment) => (
-              <p key={payment.id}><a href={`#/payments/${payment.id}`}>{payment.number}</a> · {payment.vendorName || supplierById(state, payment.supplierId)?.name || 'Payment'} · {money(disbursed(payment))} of {money(payment.approvedAmount)}</p>
-            )) : <p className="hint">No disbursements in this filter.</p>}
+            {visiblePayments.length ? visiblePayments.map((payment) => {
+              const request = state.requests.find((item) => item.id === payment.requestId)
+              return (
+                <div key={payment.id} className="pay-select-row">
+                  <span>
+                    <a href={`#/payments/${payment.id}`}>{payment.number}</a>
+                    {' · '}{payment.vendorName || supplierById(state, payment.supplierId)?.name || 'Payment'}
+                    {' · '}{money(disbursed(payment))} of {money(payment.approvedAmount)}
+                  </span>
+                  <span className="btn-row">
+                    {request ? <a className="btn btn-small btn-ghost" href={`#/requests/${request.id}`}>Open Request</a> : null}
+                    {canDeletePayment(user) ? <button className="btn btn-small btn-danger" type="button" onClick={() => store.deletePayment({ paymentId: payment.id, requestId: payment.requestId, paymentRequestId: payment.paymentRequestId })}>Delete payment</button> : null}
+                  </span>
+                </div>
+              )
+            }) : <p className="hint">No disbursements in this filter.</p>}
           </article>
         ) : null}
       </section>
+      {disbursing ? <DisburseDialog payment={disbursing.payment} item={disbursing.item} onClose={() => setDisbursing(null)} /> : null}
     </>
+  )
+}
+
+function DisburseDialog({ payment, item, onClose }) {
+  const { confirmPayment } = useStore()
+  const remaining = Number(payment.approvedAmount) - disbursed(payment)
+  const [form, setForm] = useState({ date: todayISO(), reference: '', amount: remaining > 0 ? remaining : item?.amount || '', receiptName: '', fileId: '', mimeType: '' })
+  const [fileError, setFileError] = useState('')
+  return createPortal(
+    <Modal title={`Disburse ${payment.number}`} onClose={onClose}>
+      <form className="stack" onSubmit={(event) => {
+        event.preventDefault()
+        if (!form.receiptName) {
+          setFileError('Upload the success receipt.')
+          return
+        }
+        confirmPayment({ id: payment.id, ...form, amount: Number(form.amount) })
+        onClose()
+      }}>
+        <Field label="Payment Date"><input type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} required /></Field>
+        <Field label="Bank Reference"><input value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} /></Field>
+        <Field label="Amount"><input type="number" min="1" max={remaining} value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} required /></Field>
+        <Field label="Success receipt">
+          <input
+            type="file"
+            accept={fileAccept()}
+            onChange={async (event) => {
+              const file = event.target.files?.[0]
+              if (!file) {
+                setForm({ ...form, receiptName: '', fileId: '', mimeType: '' })
+                return
+              }
+              try {
+                const stored = await storeUploadedFile(file)
+                setFileError('')
+                setForm({ ...form, receiptName: stored.name, fileId: stored.id, mimeType: stored.type })
+              } catch (err) {
+                setFileError(err.message || 'The file could not be uploaded.')
+              }
+            }}
+          />
+        </Field>
+        {form.receiptName ? <p className="hint">Receipt on file: {form.receiptName}</p> : <p className="hint">Upload the success receipt before saving.</p>}
+        {fileError ? <p className="hint file-error">{fileError}</p> : null}
+        <div className="btn-row">
+          <button className="btn btn-ghost" type="button" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" type="submit">Save disbursement</button>
+        </div>
+      </form>
+    </Modal>,
+    document.body,
   )
 }
 
@@ -301,6 +492,8 @@ function PaymentDetail({ payment }) {
   const canNotify = hasPrivilege(user, 'act_notify_supplier')
   const failed = [...payment.notifications].reverse().find((item) => item.status === 'failed')
   const receiver = payment.receiverDetails || paymentReceiverDetails(paymentRequest)
+  const requestPayment = Boolean(payment.paymentRequestId)
+  const canRecord = canConfirm && remaining > 0 && !payment.deleted && payment.status !== 'deleted' && (!requestPayment || payment.status === 'paying' || payment.status === 'confirmed')
   return (
     <>
       <PageHead kicker="03 / Payments" title={payment.number} lead={`${payment.vendorName || supplier?.name || 'Supplier'}${invoice?.reference ? ` · invoice ${invoice.reference}` : request ? ` · ${request.number}` : ''}`}>
@@ -352,17 +545,19 @@ function PaymentDetail({ payment }) {
           </table>
         ) : <p className="hint">No bank confirmation has been recorded yet.</p>}
       </article>
-      {canConfirm && remaining > 0 ? (
+      {requestPayment && payment.status === 'authorised' ? <p className="hint">Select this payment on Scheduled payments and click Paying before recording the disbursement.</p> : null}
+      {payment.deleted || payment.status === 'deleted' ? <p className="hint">Payment deleted by {personName(state, payment.deletedBy)}.</p> : null}
+      {canRecord ? (
         <form className="card card-pad stack" onSubmit={(event) => {
           event.preventDefault()
           confirmPayment({ id: payment.id, ...form, amount: Number(form.amount) })
         }}>
-          <h2>Record Payment Confirmation</h2>
+          <h2>{requestPayment ? 'Disbursed' : 'Record Payment Confirmation'}</h2>
           <div className="form-grid">
             <Field label="Payment Date"><input type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} required /></Field>
-            <Field label="Bank Reference"><input value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} required /></Field>
+            <Field label="Bank Reference"><input value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} required={!requestPayment} /></Field>
             <Field label="Amount"><input type="number" min="1" max={remaining} value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} required /></Field>
-            <Field label="Transaction Receipt">
+            <Field label={requestPayment ? 'Success receipt' : 'Transaction Receipt'}>
               <input
                 type="file"
                 accept={fileAccept()}
@@ -390,7 +585,7 @@ function PaymentDetail({ payment }) {
             </>
           ) : <p className="hint">Upload the receipt before saving. A full or partial amount is allowed.</p>}
           {fileError ? <p className="hint file-error">{fileError}</p> : null}
-          <button className="btn btn-primary" type="submit">Record Confirmation</button>
+          <button className="btn btn-primary" type="submit">{requestPayment ? 'Save disbursement' : 'Record Confirmation'}</button>
         </form>
       ) : null}
       <article className="card card-pad stack">

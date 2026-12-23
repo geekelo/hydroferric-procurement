@@ -8,17 +8,36 @@ export const OPERATIONAL_STATUSES = [
   'processing',
   'unpaid_in_progress',
   'partly_paid_in_progress',
+  'paid_in_progress',
   'unpaid_done',
   'partly_paid_done',
+  'paid_done',
   'paid_completed',
+  'completed',
+  'paused',
+  'abandoned',
 ]
 
 export const JOB_STATUSES = [
   'unpaid_in_progress',
   'partly_paid_in_progress',
+  'paid_in_progress',
   'unpaid_done',
   'partly_paid_done',
+  'paid_done',
 ]
+
+export const CLOSE_OUTCOMES = {
+  completing: 'completed',
+  closing: 'paused',
+  abandoning: 'abandoned',
+}
+
+export const CLOSE_OUTCOME_LABELS = {
+  completed: 'Completed',
+  paused: 'Paused',
+  abandoned: 'Abandoned',
+}
 
 export const PAYMENT_REQUEST_STATUSES = ['processing', ...JOB_STATUSES]
 
@@ -44,11 +63,11 @@ export function pendingPaymentRequestCount(state) {
 }
 
 export function canReturnPaymentRequest(user, request) {
-  return Boolean(user && user.active !== false && (user.role === 'finance' || user.role === 'admin') && request && !request.archived && !request.paymentReturned)
+  return Boolean(user && user.active !== false && (user.role === 'finance' || user.role === 'admin') && request && !request.archived && !requestIsClosed(request) && !request.paymentReturned)
 }
 
 export function canReopenPaymentRequest(user, request) {
-  return Boolean(user && user.active !== false && (user.role === 'finance' || user.role === 'admin') && request && !request.archived && request.paymentReturned)
+  return Boolean(user && user.active !== false && (user.role === 'finance' || user.role === 'admin') && request && !request.archived && !requestIsClosed(request) && request.paymentReturned)
 }
 
 export function canFlag(user) {
@@ -60,7 +79,7 @@ export function canSeeFlagRequests(user) {
 }
 
 export function canRequestFlag(user, request) {
-  if (!user || !request || user.active === false || request.archived) return false
+  if (!user || !request || user.active === false || request.archived || requestIsClosed(request)) return false
   if (canFlag(user)) return false
   if (request.requesterId === user.id) return true
   return requestAssignedTo(request, user.id)
@@ -98,8 +117,18 @@ export function canArchiveFlagged(user, request) {
   return user.role === 'management' || user.role === 'admin' || request.requesterId === user.id
 }
 
+export function requestIsClosed(request) {
+  return Boolean(request && (request.closed || ['completed', 'paused', 'abandoned', 'closed'].includes(request.status) || ['completed', 'paused', 'abandoned'].includes(request.operationalStatus)))
+}
+
 export function canSetJobStatus(user, request) {
-  return Boolean(user && request && user.active !== false && request.requesterId === user.id)
+  return Boolean(user && request && user.active !== false && request.requesterId === user.id && !requestIsClosed(request))
+}
+
+export function canCloseRequest(user, request) {
+  if (!user || !request || user.active === false || request.archived || requestIsClosed(request)) return false
+  if (request.requesterId !== user.id) return false
+  return !['draft', 'saved', 'cancelled', 'rejected'].includes(request.status)
 }
 
 export function canMarkPaidCompleted(user) {
@@ -120,7 +149,7 @@ export function requestHasFlag(state, request) {
 }
 
 export function requestActionsLocked(state, request) {
-  return Boolean(request?.archived) || requestHasFlag(state, request)
+  return Boolean(request?.archived) || requestIsClosed(request) || requestHasFlag(state, request)
 }
 
 export function stageActionsLocked(state, request, stepId) {
@@ -139,6 +168,7 @@ export function displayStatus(state, request) {
   if (!request) return ''
   if (request.archived) return 'archived'
   if (requestHasFlag(state, request)) return 'flagged'
+  if (requestIsClosed(request)) return request.closeOutcome || request.operationalStatus || 'closed'
   if (request.operationalStatus) return request.operationalStatus
   if (request.status === 'draft') return 'saved'
   return request.status

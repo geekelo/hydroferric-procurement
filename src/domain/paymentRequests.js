@@ -67,36 +67,85 @@ export function pendingPaymentRequestCount(state) {
   return pendingPaymentRequestRecords(state).length
 }
 
+export function paymentIsDeleted(item) {
+  return Boolean(item?.paymentDeleted)
+}
+
 export function scheduledPaymentRequests(state) {
-  return allPaymentRequests(state).filter((item) => SCHEDULED_PAYMENT_REQUEST_STATUSES.includes(item.status) && !item.archived)
+  return allPaymentRequests(state).filter((item) => SCHEDULED_PAYMENT_REQUEST_STATUSES.includes(item.status) && !item.archived && !paymentIsDeleted(item))
+}
+
+export function scheduledOnlyPaymentRequests(state) {
+  return allPaymentRequests(state).filter((item) => item.status === 'scheduled' && !item.archived && !paymentIsDeleted(item))
+}
+
+export function payingPaymentRequests(state) {
+  return allPaymentRequests(state).filter((item) => item.status === 'processing' && !item.archived && !paymentIsDeleted(item))
+}
+
+export function disbursedPaymentRequests(state) {
+  return allPaymentRequests(state).filter((item) => item.status === 'disbursed' && !item.archived && !paymentIsDeleted(item))
 }
 
 export function scheduledPaymentAmount(request) {
   return paymentRequestsOf(request)
-    .filter((item) => SCHEDULED_PAYMENT_REQUEST_STATUSES.includes(item.status) && !item.archived)
+    .filter((item) => SCHEDULED_PAYMENT_REQUEST_STATUSES.includes(item.status) && !item.archived && !paymentIsDeleted(item))
     .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
 }
 
 export function processingPaymentAmount(request) {
   return paymentRequestsOf(request)
-    .filter((item) => ['scheduled', 'processing'].includes(item.status) && !item.archived)
+    .filter((item) => ['scheduled', 'processing'].includes(item.status) && !item.archived && !paymentIsDeleted(item))
     .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
 }
 
 export function paidPaymentRequestAmount(request) {
   return paymentRequestsOf(request)
-    .filter((item) => item.status === 'disbursed' && !item.archived)
+    .filter((item) => item.status === 'disbursed' && !item.archived && !paymentIsDeleted(item))
     .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
 }
 
 export function canCreatePaymentRequest(user, request) {
-  if (!user || user.active === false || !request || request.archived || request.listedOnly) return false
+  if (!user || user.active === false || !request || request.archived || request.closed || ['completed', 'paused', 'abandoned', 'closed'].includes(request.status) || request.listedOnly) return false
   return user.role === 'admin' || request.requesterId === user.id
 }
 
 export function canDeletePaymentRequest(user, request, paymentRequest) {
   if (!canCreatePaymentRequest(user, request) || !paymentRequest) return false
   return paymentRequest.status === 'pending' && !paymentRequest.archived
+}
+
+export function canDeletePayment(user) {
+  return Boolean(user && user.active !== false && (user.role === 'admin' || user.role === 'management'))
+}
+
+export function paymentSeriesId(item) {
+  return String(item?.seriesId || item?.id || '')
+}
+
+export function seriesPaymentRequests(request, item) {
+  const seriesId = paymentSeriesId(item)
+  return paymentRequestsOf(request)
+    .filter((row) => paymentSeriesId(row) === seriesId)
+    .sort((a, b) => String(a.scheduleDate || a.expectedDate || '').localeCompare(String(b.scheduleDate || b.expectedDate || '')))
+}
+
+export function currentSeriesInstance(request, item) {
+  const open = seriesPaymentRequests(request, item).filter((row) => !row.archived && !paymentIsDeleted(row))
+  return open[open.length - 1] || item
+}
+
+export function canManagePaymentSchedule(user, request) {
+  return canSetPaymentRequestStatus(user, request)
+}
+
+export function canChangeRecurrentPayment(user, request, paymentRequest, today = todayISO()) {
+  if (!canManagePaymentSchedule(user, request) || !paymentRequest || paymentRequest.archived || paymentIsDeleted(paymentRequest)) return false
+  if (paymentRequest.scheduleType !== 'recurrent' || paymentRequest.recurrenceStopped) return false
+  if (!['scheduled', 'processing', 'disbursed'].includes(paymentRequest.status)) return false
+  const current = currentSeriesInstance(request, paymentRequest)
+  const date = current?.scheduleDate || paymentRequestScheduleDate(current)
+  return Boolean(date && today < date)
 }
 
 export function canSetPaymentRequestStatus(user, request) {
@@ -209,6 +258,9 @@ function eachDay(from, to, visit) {
 export function paymentRequestOccursInRange(item, from, to) {
   if (!from || !to) return true
   if (!item || item.archived) return false
+  if (item.scheduleDate && (item.seriesId || item.scheduleType === 'one-off' || !item.scheduleType)) {
+    return item.scheduleDate >= from && item.scheduleDate <= to
+  }
   if (item.scheduleType === 'one-off' || !item.scheduleType) {
     const date = item.scheduleDate || item.expectedDate || ''
     return Boolean(date && date >= from && date <= to)
@@ -228,20 +280,41 @@ export function paymentRequestOccursInRange(item, from, to) {
 
 export function paymentRequestScheduleDate(item, today = todayISO()) {
   if (!item) return ''
-  if (item.scheduleType === 'one-off') return item.scheduleDate || item.expectedDate || ''
+  if (item.scheduleDate) return item.scheduleDate
+  if (item.scheduleType === 'one-off') return item.expectedDate || ''
   if (item.scheduleType !== 'recurrent') return item.expectedDate || ''
-  const start = parseDay(today) || new Date()
-  for (let offset = 0; offset < 62; offset += 1) {
+  return firstPaymentOccurrenceOnOrAfter(item, today)
+}
+
+export function firstPaymentOccurrenceOnOrAfter(item, fromDate = todayISO()) {
+  if (!item) return ''
+  if (item.scheduleType === 'one-off') return item.scheduleDate || item.expectedDate || ''
+  const start = parseDay(fromDate)
+  if (!start) return item.expectedDate || ''
+  for (let offset = 0; offset < 400; offset += 1) {
     const cursor = new Date(start)
     cursor.setDate(start.getDate() + offset)
     const iso = dayISO(cursor)
-    if (paymentRequestOccursInRange(item, iso, iso)) return iso
+    if (paymentRequestOccursInRange({ ...item, scheduleType: 'recurrent', archived: false }, iso, iso)) return iso
   }
   return item.expectedDate || ''
 }
 
+export function nextPaymentOccurrenceAfter(item, afterDate) {
+  const start = parseDay(afterDate)
+  if (!start || !item) return ''
+  for (let offset = 1; offset < 400; offset += 1) {
+    const cursor = new Date(start)
+    cursor.setDate(start.getDate() + offset)
+    const iso = dayISO(cursor)
+    if (paymentRequestOccursInRange({ ...item, scheduleType: 'recurrent', archived: false }, iso, iso)) return iso
+  }
+  return ''
+}
+
 export function paymentRequestOccurrenceDate(item, from, to) {
   if (!item) return ''
+  if (item.scheduleDate) return item.scheduleDate
   if (item.scheduleType === 'one-off' || !item.scheduleType) return item.scheduleDate || item.expectedDate || ''
   const next = paymentRequestScheduleDate(item)
   if (next && (!from || next >= from) && (!to || next <= to)) return next
@@ -306,6 +379,14 @@ export function normalizePaymentRequest(item) {
     scheduleDate: String(item?.scheduleDate || '').trim(),
     scheduleId: String(item?.scheduleId || '').trim(),
     paymentId: String(item?.paymentId || '').trim(),
+    seriesId: String(item?.seriesId || item?.id || '').trim(),
+    recurrenceStopped: Boolean(item?.recurrenceStopped),
+    paymentDeleted: Boolean(item?.paymentDeleted),
+    paymentDeletedBy: item?.paymentDeletedBy || null,
+    paymentDeletedAt: item?.paymentDeletedAt || null,
+    receiptName: String(item?.receiptName || '').trim(),
+    receiptFileId: String(item?.receiptFileId || '').trim(),
+    receiptType: String(item?.receiptType || '').trim(),
     recurrence: {
       frequency,
       weekdays: uniqueNumbers(item?.recurrence?.weekdays, 0, 6),

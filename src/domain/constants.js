@@ -59,9 +59,14 @@ export const REQUEST_STATUS = {
   processing: { label: 'Processing', tone: 'info' },
   unpaid_in_progress: { label: 'Unpaid in progress', tone: 'warn' },
   partly_paid_in_progress: { label: 'Partly paid in progress', tone: 'teal' },
+  paid_in_progress: { label: 'Paid in progress', tone: 'good' },
   unpaid_done: { label: 'Unpaid done', tone: 'warn' },
   partly_paid_done: { label: 'Partly paid done', tone: 'teal' },
+  paid_done: { label: 'Paid done', tone: 'good' },
   paid_completed: { label: 'Paid and completed', tone: 'good' },
+  completed: { label: 'Completed', tone: 'good' },
+  paused: { label: 'Paused', tone: 'warn' },
+  abandoned: { label: 'Abandoned', tone: 'bad' },
 }
 
 export const QUOTE_STATUS = {
@@ -105,8 +110,10 @@ export const SCHEDULE_STATUS = {
 }
 
 export const PAYMENT_STATUS = {
-  authorised: { label: 'Authorised', tone: 'info' },
-  confirmed: { label: 'Confirmed', tone: 'good' },
+  authorised: { label: 'Scheduled', tone: 'info' },
+  paying: { label: 'Paying', tone: 'teal' },
+  confirmed: { label: 'Disbursed', tone: 'good' },
+  deleted: { label: 'Deleted', tone: 'bad' },
 }
 
 export const ROLE_TONE = {

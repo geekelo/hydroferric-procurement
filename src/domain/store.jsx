@@ -2,19 +2,19 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { api, apiEnabled, getToken, setToken } from '../lib/api.js'
 import { connectWorkspaceLive } from '../lib/live.js'
 import { createSeed } from './seed.js'
-import { ensureScheduledRequestPayments, reducer } from './reducer.js'
+import { ensureApprovedCosts, ensurePaymentProgress, ensureRecurrentPaymentInstances, ensureScheduledRequestPayments, reducer } from './reducer.js'
 import { ensureUncategorizedProject } from './projects.js'
 
 const KEY = 'hydroferric.procurement.v2'
 const StoreContext = createContext(null)
 
 function withSavedRequests(state) {
-  return ensureScheduledRequestPayments(ensureUncategorizedProject({
+  return ensurePaymentProgress(ensureRecurrentPaymentInstances(ensureApprovedCosts(ensureScheduledRequestPayments(ensureUncategorizedProject({
     ...state,
     requests: (state.requests || []).map((request) => (
       request.status === 'draft' ? { ...request, status: 'saved' } : request
     )),
-  }))
+  })))))
 }
 
 function withSupplierAccounts(state, seedSuppliers) {
@@ -122,7 +122,7 @@ function LocalStoreProvider({ children }) {
       decideSchedule: (id, decision, comment) => dispatch({ type: 'decide-schedule', id, decision, comment }),
       confirmPayment: (payload) => dispatch({ ...payload, type: 'confirm-payment' }),
       notifySupplier: (id) => dispatch({ type: 'notify-supplier', id }),
-      closeRequest: (id) => dispatch({ type: 'close-request', id }),
+      closeRequest: (payload) => dispatch({ type: 'close-request', ...(typeof payload === 'string' ? { id: payload } : payload) }),
       saveProject: (project) => dispatch({ type: 'save-project', project }),
       deleteProject: (projectId) => dispatch({ type: 'delete-project', projectId }),
       deleteRequest: (requestId) => dispatch({ type: 'delete-request', requestId }),
@@ -154,6 +154,7 @@ function LocalStoreProvider({ children }) {
       ignoreEditRequest: (requestId, editRequestId) => dispatch({ type: 'ignore-edit-request', requestId, editRequestId }),
       archiveFlaggedRequest: (requestId, note = '') => dispatch({ type: 'archive-flagged-request', requestId, note }),
       setOperationalStatus: (requestId, status, note = '') => dispatch({ type: 'set-operational-status', requestId, status, note }),
+      setApprovedCost: (requestId, amount) => dispatch({ type: 'set-approved-cost', requestId, amount }),
       returnPaymentRequest: (requestId, note) => dispatch({ type: 'return-payment-request', requestId, note }),
       reopenPaymentRequest: (requestId, note = '') => dispatch({ type: 'reopen-payment-request', requestId, note }),
       createPaymentRequest: (payload) => dispatch({ type: 'create-payment-request', ...payload }),
@@ -162,6 +163,10 @@ function LocalStoreProvider({ children }) {
       schedulePaymentRequest: (payload) => dispatch({ type: 'schedule-payment-request', ...payload }),
       archivePaymentRequest: (requestId, paymentRequestId) => dispatch({ type: 'archive-payment-request', requestId, paymentRequestId }),
       resendPaymentRequest: (requestId, paymentRequestId) => dispatch({ type: 'resend-payment-request', requestId, paymentRequestId }),
+      markPaymentsPaying: (paymentIds) => dispatch({ type: 'mark-payments-paying', paymentIds }),
+      stopRecurrentPayment: (requestId, paymentRequestId) => dispatch({ type: 'stop-recurrent-payment', requestId, paymentRequestId }),
+      changePaymentSchedule: (payload) => dispatch({ type: 'change-payment-schedule', ...payload }),
+      deletePayment: (payload) => dispatch({ type: 'delete-payment', ...payload }),
       saveUser: (user) => dispatch({ type: 'save-user', user }),
       savePolicy: (policy) => dispatch({ type: 'save-policy', policy }),
       restore: (data) => dispatch({ type: 'restore', data }),
@@ -319,7 +324,7 @@ function ApiStoreProvider({ children }) {
       decideSchedule: (id, decision, comment) => { void run({ type: 'decide-schedule', id, decision, comment }) },
       confirmPayment: (payload) => run({ ...payload, type: 'confirm-payment' }),
       notifySupplier: (id) => { void run({ type: 'notify-supplier', id }) },
-      closeRequest: (id) => { void run({ type: 'close-request', id }) },
+      closeRequest: (payload) => run({ type: 'close-request', ...(typeof payload === 'string' ? { id: payload } : payload) }),
       saveProject: (project) => { void run({ type: 'save-project', project }) },
       deleteProject: (projectId) => { void run({ type: 'delete-project', projectId }) },
       deleteRequest: (requestId) => { void run({ type: 'delete-request', requestId }) },
@@ -357,6 +362,7 @@ function ApiStoreProvider({ children }) {
       ignoreEditRequest: (requestId, editRequestId) => { void run({ type: 'ignore-edit-request', requestId, editRequestId }) },
       archiveFlaggedRequest: (requestId, note = '') => { void run({ type: 'archive-flagged-request', requestId, note }) },
       setOperationalStatus: (requestId, status, note = '') => { void run({ type: 'set-operational-status', requestId, status, note }) },
+      setApprovedCost: (requestId, amount) => { void run({ type: 'set-approved-cost', requestId, amount }) },
       returnPaymentRequest: (requestId, note) => { void run({ type: 'return-payment-request', requestId, note }) },
       reopenPaymentRequest: (requestId, note = '') => { void run({ type: 'reopen-payment-request', requestId, note }) },
       createPaymentRequest: (payload) => { void run({ type: 'create-payment-request', ...payload }) },
@@ -365,6 +371,10 @@ function ApiStoreProvider({ children }) {
       schedulePaymentRequest: (payload) => { void run({ type: 'schedule-payment-request', ...payload }) },
       archivePaymentRequest: (requestId, paymentRequestId) => { void run({ type: 'archive-payment-request', requestId, paymentRequestId }) },
       resendPaymentRequest: (requestId, paymentRequestId) => { void run({ type: 'resend-payment-request', requestId, paymentRequestId }) },
+      markPaymentsPaying: (paymentIds) => run({ type: 'mark-payments-paying', paymentIds }),
+      stopRecurrentPayment: (requestId, paymentRequestId) => { void run({ type: 'stop-recurrent-payment', requestId, paymentRequestId }) },
+      changePaymentSchedule: (payload) => { void run({ type: 'change-payment-schedule', ...payload }) },
+      deletePayment: (payload) => { void run({ type: 'delete-payment', ...payload }) },
       saveUser: (user) => { void run({ type: 'save-user', user }) },
       savePolicy: (policy) => { void run({ type: 'save-policy', policy }) },
       restore: async (data) => {

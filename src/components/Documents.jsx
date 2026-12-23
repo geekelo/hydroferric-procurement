@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { REQUEST_STATUS, URGENCIES, statusMeta } from '../domain/constants.js'
-import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, listedPriorApproverIds, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
-import { canFlag, commentIsLeadership, displayStatus, documentActionsLocked, requestActionsLocked, stageActionsLocked, stageAllowsFlaggedUpload } from '../domain/flags.js'
+import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, listedPriorApproverIds, looksLikeQuotation, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
+import { canFlag, commentIsLeadership, displayStatus, documentActionsLocked, requestActionsLocked, requestIsClosed, stageActionsLocked, stageAllowsFlaggedUpload } from '../domain/flags.js'
 import { currentUser, personName, requestFigures } from '../domain/selectors.js'
 import { canOpenProjectRequest, projectRequests } from '../domain/visibility.js'
 import { useStore } from '../domain/store.jsx'
@@ -135,7 +135,7 @@ export function RequestList({ project, openRequestId = '' }) {
             request={openRequest}
             allowed={allowed}
             onOpenRequest={() => setOpenId('')}
-            onFile={async (category, file, description) => {
+            onFile={async (category, file, description, amount) => {
               const stored = await storeUploadedFile(file)
               addProjectDocument({
                 projectId: project.id,
@@ -146,6 +146,7 @@ export function RequestList({ project, openRequestId = '' }) {
                 mimeType: stored.type,
                 fileId: stored.id,
                 description,
+                amount,
               })
             }}
           />
@@ -268,6 +269,7 @@ function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
     <div className="stack">
       <RequisitionFacts state={state} request={request} project={project} />
       <CostFigures figures={requestFigures(state, request)} colorful />
+      <ApprovedCostEditor request={request} user={currentUser(state)} locked={requestActionsLocked(state, request)} />
       <p className="hint desk-only"><a href={`#/requests/${request.id}`} onClick={onOpenRequest}>Open requisition</a></p>
       <div className="doc-mobile">
         <div className="req-chip">
@@ -296,7 +298,7 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null, focu
   const [stageName, setStageName] = useState('')
   const [stageDescription, setStageDescription] = useState('')
   const [stageFormOpen, setStageFormOpen] = useState(false)
-  const fileHandler = onFile || (async (category, file, description) => {
+  const fileHandler = onFile || (async (category, file, description, amount) => {
     const stored = await storeUploadedFile(file)
     addProjectDocument({
       projectId: project.id,
@@ -307,6 +309,7 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null, focu
       mimeType: stored.type,
       fileId: stored.id,
       description,
+      amount,
     })
   })
   const steps = documentStepsFor(request)
@@ -588,14 +591,14 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
           {canRemove ? <button className="btn btn-small btn-ghost" type="button" onClick={onRemove}>Remove stage</button> : null}
         </div>
       </header>
-      {canFlag(user) && !request.archived ? (
+      {canFlag(user) && !request.archived && !requestIsClosed(request) ? (
         <FlagControl
           flagged={step.flagged}
           onFlag={(note) => flagRecord({ requestId: request.id, target: 'stage', stepId: step.id, note })}
           onUnflag={() => unflagRecord({ requestId: request.id, target: 'stage', stepId: step.id })}
         />
       ) : null}
-      {frozen ? <StageNotice tone="lock" icon="flag" title="Request flagged">{uploadOpen ? 'Review stays locked until this request is unflagged. Uploads are still allowed on this flagged stage.' : 'Actions stay locked until this request is unflagged.'}</StageNotice> : null}
+      {frozen ? <StageNotice tone="lock" icon="flag" title={requestIsClosed(request) ? 'Request closed' : 'Request flagged'}>{requestIsClosed(request) ? 'This request is closed. Stage actions stay locked.' : uploadOpen ? 'Review stays locked until this request is unflagged. Uploads are still allowed on this flagged stage.' : 'Actions stay locked until this request is unflagged.'}</StageNotice> : null}
       <section className="doc-stage-notes" aria-label="Stage instructions">
         <p className="doc-stage-notes-label">Instructions</p>
         <ul>
@@ -709,7 +712,8 @@ function CategoryPanel({ state, request, step, rows, waiting, allowed, canApprov
       {canUploadHere ? (
         <UploadBox
           label={`Upload ${step.label} for ${request.number}`}
-          onUpload={({ file, description }) => onFile(step.id, file, description)}
+          onUpload={({ file, description, amount }) => onFile(step.id, file, description, amount)}
+          quotation={looksLikeQuotation(step.label, step.description, step.before)}
         />
       ) : null}
       {confirm ? (
@@ -769,6 +773,32 @@ const COST_MARKS = [
   ['total', 'Total cost', 'good', 'chart'],
 ]
 
+export function ApprovedCostEditor({ request, user, locked = false }) {
+  const { state, setApprovedCost } = useStore()
+  const figures = requestFigures(state, request)
+  const [amount, setAmount] = useState(figures.approved > 0 ? String(figures.approved) : '')
+  const canEdit = Boolean(user && request && user.id === request.requesterId && !locked && !request.archived)
+  useEffect(() => {
+    setAmount(figures.approved > 0 ? String(figures.approved) : '')
+  }, [figures.approved, request?.id])
+  if (!canEdit) return null
+  return (
+    <form
+      className="card card-pad approved-cost-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        setApprovedCost(request.id, Number(amount))
+      }}
+    >
+      <Field label="Approved cost">
+        <input type="number" min="1" value={amount} onChange={(event) => setAmount(event.target.value)} required />
+      </Field>
+      <p className="hint">{figures.approvedStage === 'Entered by creator' ? 'Entered by the creator. The creator can change this amount.' : figures.approvedStage ? `Approved on ${figures.approvedStage}. The creator can change this amount.` : 'The creator can enter the approved cost. It is also filled when a stage that contains a quotation is approved.'}</p>
+      <button className="btn btn-primary btn-small" type="submit">{figures.approved > 0 ? 'Update approved cost' : 'Save approved cost'}</button>
+    </form>
+  )
+}
+
 export function CostFigures({ figures, colorful = false }) {
   return (
     <section className={`stat-grid stats-six ${colorful ? 'cost-color' : ''}`}>
@@ -777,6 +807,7 @@ export function CostFigures({ figures, colorful = false }) {
           {colorful ? <span className="cost-mark" aria-hidden="true"><Icon name={icon} size={16} /></span> : null}
           <span>{label}</span>
           <b>{money(figures[key])}</b>
+          {key === 'approved' && figures.approvedStage ? <em>{figures.approvedStage}</em> : null}
         </article>
       ))}
     </section>
@@ -799,6 +830,7 @@ function DocumentRow({ state, request, file, canApprove, canMarkPaid, canUpload,
         <span>
           <strong>{file.flagged ? <><Icon name="flag" size={13} /> </> : null}{file.name}</strong>
           {file.description ? <span>{file.description}</span> : null}
+          {Number(file.amount) > 0 ? <span>Quotation amount {money(file.amount)}</span> : null}
           <span>
             {file.source}
             {file.uploadedBy ? ` · ${personName(state, file.uploadedBy)}` : ''}
@@ -872,23 +904,30 @@ function DocumentRow({ state, request, file, canApprove, canMarkPaid, canUpload,
   )
 }
 
-function UploadBox({ label, button = 'Upload', onUpload }) {
+function UploadBox({ label, button = 'Upload', onUpload, quotation = false }) {
   const [description, setDescription] = useState('')
+  const [amount, setAmount] = useState('')
   const [file, setFile] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const quoted = quotation || looksLikeQuotation(file?.name, description)
   return (
     <form
       className="upload-form upload-zone"
       onSubmit={async (event) => {
         event.preventDefault()
         if (!file || !description.trim() || busy) return
+        if (quoted && !(Number(amount) > 0)) {
+          setError('Enter the quotation amount.')
+          return
+        }
         const form = event.currentTarget
         setBusy(true)
         setError('')
         try {
-          await onUpload({ file, description: description.trim() })
+          await onUpload({ file, description: description.trim(), amount: quoted ? Number(amount) : '' })
           setDescription('')
+          setAmount('')
           setFile(null)
           form.reset()
         } catch (err) {
@@ -901,6 +940,11 @@ function UploadBox({ label, button = 'Upload', onUpload }) {
       <Field label="Description">
         <textarea required rows={2} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What this document is about" />
       </Field>
+      {quoted ? (
+        <Field label="Quotation amount">
+          <input required type="number" min="1" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        </Field>
+      ) : null}
       <input required type="file" accept={fileAccept()} aria-label={label} onChange={(event) => setFile(event.target.files?.[0] || null)} />
       {file ? <p className="hint">{file.name}</p> : null}
       {error ? <p className="hint file-error">{error}</p> : null}

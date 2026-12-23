@@ -148,6 +148,8 @@ p { margin: 0; }
 .stats-six { grid-template-columns: repeat(6, 1fr); }
 .stat { background: white; border: 1px solid var(--line); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
 .stat span, .stat em { color: var(--muted); font-style: normal; font-size: 0.92rem; }
+.approved-cost-form { display: grid; gap: 10px; margin: 12px 0; }
+.approved-cost-form .btn { justify-self: start; }
 .stat b { font-family: var(--display); font-size: 1.6rem; letter-spacing: -0.04em; }
 .flow { grid-template-columns: repeat(6, 1fr); }
 .flow-step { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: inherit; background: #f4f7fa; border-radius: 14px; padding: 12px; min-height: 150px; }
@@ -155,7 +157,16 @@ p { margin: 0; }
 .flow-index { color: var(--teal-deep); font-family: var(--display); font-weight: 700; }
 .flow-step p, .flow-step em { color: var(--muted); font-size: 0.86rem; font-style: normal; }
 .split { display: grid; grid-template-columns: 1.3fr 0.9fr; gap: 16px; }
-.tabs.pay-tabs { display: none; }
+.tabs.pay-tabs { display: flex; }
+.pay-select-row { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pay-select-row:last-child { border-bottom: 0; }
+.pay-split { grid-template-columns: 1fr; }
+.pay-split > [data-panel] { display: none; }
+.pay-split.show-schedules > [data-panel="schedules"],
+.pay-split.show-paying > [data-panel="paying"],
+.pay-split.show-disbursements > [data-panel="disbursements"] { display: block; }
+.pay-split:not(:has(> [data-panel="schedules"])):not(:has(> [data-panel="paying"])) > [data-panel="disbursements"],
+.pay-split:not(:has(> [data-panel="disbursements"])):not(:has(> [data-panel="paying"])) > [data-panel="schedules"] { display: block; }
 .doc-new-stage {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   width: 100%; min-height: 48px; padding: 10px 14px;
@@ -760,6 +771,10 @@ p { margin: 0; }
 .modal-back { position: fixed; inset: 0; background: rgba(22, 36, 52, 0.46); display: grid; place-items: center; z-index: 45; padding: 18px; }
 .modal { background: white; border-radius: 18px; padding: 18px; width: min(520px, 100%); max-height: calc(100vh - 36px); overflow: auto; }
 .modal-wide { width: min(860px, 100%); }
+.close-form { display: flex; flex-direction: column; gap: 12px; }
+.close-form .btn-row { justify-content: flex-end; }
+.close-understand { width: fit-content; max-width: 100%; border-radius: 12px; }
+.rq-mark small { display: block; margin-top: 6px; color: var(--muted); }
 .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .priv-panel { display: flex; flex-direction: column; gap: 12px; padding-top: 4px; border-top: 1px solid var(--line); }
 .priv-panel .card-head { align-items: flex-start; gap: 12px; }
@@ -997,9 +1012,10 @@ p { margin: 0; }
   .pay-split { grid-template-columns: 1fr; }
   .pay-split > [data-panel] { display: none; }
   .pay-split.show-schedules > [data-panel="schedules"],
+  .pay-split.show-paying > [data-panel="paying"],
   .pay-split.show-disbursements > [data-panel="disbursements"] { display: block; }
-  .pay-split:not(:has(> [data-panel="schedules"])) > [data-panel="disbursements"],
-  .pay-split:not(:has(> [data-panel="disbursements"])) > [data-panel="schedules"] { display: block; }
+  .pay-split:not(:has(> [data-panel="schedules"])):not(:has(> [data-panel="paying"])) > [data-panel="disbursements"],
+  .pay-split:not(:has(> [data-panel="disbursements"])):not(:has(> [data-panel="paying"])) > [data-panel="schedules"] { display: block; }
   .pay-split > [data-panel] > h2 { display: none; }
   .priv-grid { grid-template-columns: 1fr; }
   .priv-panel .card-head { flex-direction: column; }

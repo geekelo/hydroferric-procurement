@@ -3,9 +3,9 @@ import { roleLabel } from './constants.js'
 import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privileges.js'
 import { canDelegateStage, canManageRequest, requestCanRevise } from './desk.js'
 import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js'
-import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, flowStepSlug, mobilizationCloseBlock, priorApproverIdsAfterChange, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
-import { JOB_STATUSES, canArchiveFlagged, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetJobStatus, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
-import { canCreatePaymentRequest, canDeletePaymentRequest, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, invoiceStagesFor, parsePaymentSchedule, paymentReceiverDetails, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleTypeLabel } from './paymentRequests.js'
+import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnProject, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
+import { CLOSE_OUTCOMES, CLOSE_OUTCOME_LABELS, JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetJobStatus, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, requestIsClosed, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
+import { canChangeRecurrentPayment, canCreatePaymentRequest, canDeletePayment, canDeletePaymentRequest, canManagePaymentSchedule, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests } from './paymentRequests.js'
 import { createSeed } from './seed.js'
 import { canCreateProject, canDeleteProject, canDeleteRequest, canEditProject, ensureUncategorizedProject, isUncategorizedProject, uncategorizedProject } from './projects.js'
 import { PAYMENT_TERMS } from './filters.js'
@@ -30,6 +30,7 @@ import {
   userMayDecide,
   usersForLevel,
 } from './workflow.js'
+import { requestFigures } from './selectors.js'
 
 function actor(state) {
   return state.users.find((user) => user.id === state.sessionUserId) || null
@@ -59,7 +60,7 @@ function scheduleDocumentBlock(state, schedule, stepId) {
   return ''
 }
 
-function addProjectDocument(state, { projectId, category, requestId, name, size, description, fileId, mimeType, type }) {
+function addProjectDocument(state, { projectId, category, requestId, name, size, description, fileId, mimeType, type, amount }) {
   const user = actor(state)
   const project = state.projects.find((item) => item.id === projectId)
   if (!project) return deny(state, 'Project not found.')
@@ -72,6 +73,9 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
   const about = String(description || '').trim()
   if (!fileName) return deny(state, 'Choose a document to upload.')
   if (!about) return deny(state, 'Describe what this document is about.')
+  const quoted = looksLikeQuotation(fileName, about, step.label, step.description)
+  const quotedAmount = Number(amount)
+  if (quoted && !(quotedAmount > 0)) return deny(state, 'Enter the quotation amount.')
   const waiting = stepLock(state, request, category)
   if (waiting) return deny(state, `LOCKED (Waiting for approval of ${waiting}).`)
   const flaggedUpload = stageAllowsFlaggedUpload(state, request, step)
@@ -92,6 +96,7 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
     paymentStatus: category === 'mobilization' ? 'pending' : '',
     receiptName: '',
     receiptDescription: '',
+    amount: quotedAmount > 0 ? quotedAmount : '',
   }
   const next = { ...project, documents: [...(project.documents || []), document] }
   let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
@@ -104,6 +109,7 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
       requests: mapById(nextState.requests, request.id, () => ({ ...request, documentFlow: flow })),
     }
   }
+  nextState = recordRequestHistory(nextState, request.id, user.id, 'Document filed', `${step.label}: ${fileName}`)
   return flash(
     audit(
       nextState,
@@ -284,7 +290,8 @@ function approveDocument(state, { projectId, documentId }) {
     ...project,
     documents: project.documents.map((item) => item.id === documentId ? { ...item, status: 'approved', approvedBy: user.id, approvedAt: nowIso() } : item),
   }
-  const reviewed = markProcessing({ ...state, projects: mapById(state.projects, projectId, () => next) }, request, user.id)
+  let reviewed = markProcessing({ ...state, projects: mapById(state.projects, projectId, () => next) }, request, user.id)
+  if (request) reviewed = recordRequestHistory(reviewed, request.id, user.id, 'Document accepted', `${step?.label || 'Stage'}: ${document.name}`)
   return flash(
     audit(reviewed, 'Document approved', 'project', projectId, document.name),
     'good',
@@ -316,7 +323,8 @@ function rejectDocument(state, { projectId, documentId, reason }) {
       rejectionNote: note,
     } : item),
   }
-  const reviewed = markProcessing({ ...state, projects: mapById(state.projects, projectId, () => next) }, request, user.id)
+  let reviewed = markProcessing({ ...state, projects: mapById(state.projects, projectId, () => next) }, request, user.id)
+  if (request) reviewed = recordRequestHistory(reviewed, request.id, user.id, 'Document rejected', `${step?.label || 'Stage'}: ${document.name} · ${note}`)
   return flash(
     audit(reviewed, 'Document rejected', 'project', projectId, `${document.name}: ${note}`),
     'good',
@@ -343,12 +351,14 @@ function approveFlowStep(state, { projectId, requestId, stepId }) {
   const nextFlow = documentStepsFor(request).map((item) => (
     item.id === stepId ? { ...item, decision: 'approved', decidedBy: user.id, decidedAt, decisionNote: '' } : item
   ))
-  const nextRequest = addHistory(
-    markProcessingRequest({ ...request, documentFlow: nextFlow }, user.id),
-    user.id,
-    'Document stage approved',
-    step.label,
-  )
+  const approvedStep = nextFlow.find((item) => item.id === stepId)
+  let nextRequest = markProcessingRequest({ ...request, documentFlow: nextFlow }, user.id)
+  const filled = fillApprovedCostFromStage({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, nextRequest, approvedStep)
+  const costChanged = filled.approvedCost !== request.approvedCost || filled.approvedCostStageId !== request.approvedCostStageId
+  nextRequest = addHistory(filled, user.id, 'Document stage approved', step.label)
+  if (costChanged && filled.approvedCostSource === 'stage') {
+    nextRequest = addHistory(nextRequest, user.id, 'Approved cost filled', `${step.label} · ${moneyLabel(filled.approvedCost)}`)
+  }
   return flash(
     audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Document stage approved', 'request', requestId, `${request.number}: ${step.label}`),
     'good',
@@ -400,8 +410,10 @@ function deleteDocument(state, { projectId, documentId }) {
   }
   if ((document.status || 'pending') !== 'pending') return deny(state, 'Only an unreviewed document can be deleted.')
   const next = { ...project, documents: project.documents.filter((item) => item.id !== documentId) }
+  let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
+  if (document.requestId) nextState = recordRequestHistory(nextState, document.requestId, user.id, 'Document deleted', document.name)
   return flash(
-    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Unreviewed document deleted', 'project', projectId, document.name),
+    audit(nextState, 'Unreviewed document deleted', 'project', projectId, document.name),
     'good',
     `${document.name} deleted.`,
   )
@@ -418,8 +430,12 @@ function setMobilizationPayment(state, { projectId, documentId, paymentStatus })
     ...project,
     documents: project.documents.map((item) => item.id === documentId ? { ...item, category: 'mobilization', paymentStatus: status } : item),
   }
+  let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
+  if (document.requestId) {
+    nextState = recordRequestHistory(nextState, document.requestId, user.id, status === 'paid' ? 'Mobilisation invoice marked paid' : 'Mobilisation invoice marked pending', document.name)
+  }
   return flash(
-    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, status === 'paid' ? 'Mobilisation invoice marked paid' : 'Mobilisation invoice marked pending', 'project', projectId, document.name),
+    audit(nextState, status === 'paid' ? 'Mobilisation invoice marked paid' : 'Mobilisation invoice marked pending', 'project', projectId, document.name),
     'good',
     status === 'paid' ? `${document.name} marked paid. Upload the receipt beside it.` : `${document.name} marked pending.`,
   )
@@ -438,8 +454,10 @@ function addDocumentComment(state, { projectId, documentId, text }) {
     ...project,
     documents: project.documents.map((item) => item.id === documentId ? { ...item, comments: [...(item.comments || []), comment] } : item),
   }
+  let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
+  if (request) nextState = recordRequestHistory(nextState, request.id, user.id, 'Document comment added', `${document.name}: ${body}`)
   return flash(
-    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Comment added', 'project', projectId, `${document.name}: ${body}`),
+    audit(nextState, 'Comment added', 'project', projectId, `${document.name}: ${body}`),
     'good',
     'Comment added.',
   )
@@ -468,8 +486,10 @@ function resolveDocumentComment(state, { projectId, documentId, commentId, resol
       } : entry),
     } : item),
   }
+  let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
+  if (request) nextState = recordRequestHistory(nextState, request.id, user.id, 'Document comment closed', document.name)
   return flash(
-    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Comment closed', 'project', projectId, document.name),
+    audit(nextState, 'Comment closed', 'project', projectId, document.name),
     'good',
     'Comment closed.',
   )
@@ -490,8 +510,10 @@ function hideDocumentComment(state, { projectId, documentId, commentId }) {
       comments: item.comments.map((entry) => entry.id === commentId ? { ...entry, hidden: true } : entry),
     } : item),
   }
+  let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
+  if (request) nextState = recordRequestHistory(nextState, request.id, user.id, 'Document comment hidden', document.name)
   return flash(
-    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Comment hidden', 'project', projectId, document.name),
+    audit(nextState, 'Comment hidden', 'project', projectId, document.name),
     'good',
     'Closed comment hidden from the comments list.',
   )
@@ -512,8 +534,10 @@ function archiveDocumentComment(state, { projectId, documentId, commentId, archi
       comments: item.comments.map((entry) => entry.id === commentId ? { ...entry, archived: Boolean(archived), archivedAt: archived ? nowIso() : null } : entry),
     } : item),
   }
+  let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
+  if (request) nextState = recordRequestHistory(nextState, request.id, user.id, archived ? 'Document comment archived' : 'Document comment restored', document.name)
   return flash(
-    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, archived ? 'Comment archived' : 'Comment restored', 'project', projectId, document.name),
+    audit(nextState, archived ? 'Comment archived' : 'Comment restored', 'project', projectId, document.name),
     'good',
     archived ? 'Comment archived by year and month.' : 'Comment restored to Closed.',
   )
@@ -541,8 +565,19 @@ function archiveCommentMonth(state, { month }) {
     }),
   }))
   if (!count) return deny(state, 'No closed comments to archive for that month.')
+  let nextState = { ...state, projects }
+  const touched = new Set()
+  for (const project of projects) {
+    for (const document of project.documents || []) {
+      if (!document.requestId || touched.has(document.requestId)) continue
+      const archivedHere = (document.comments || []).some((entry) => entry.archived && entry.archivedAt === stamp)
+      if (!archivedHere) continue
+      touched.add(document.requestId)
+      nextState = recordRequestHistory(nextState, document.requestId, user.id, 'Closed comments archived', month)
+    }
+  }
   return flash(
-    audit({ ...state, projects }, 'Comments archived', 'project', 'comments', `${count} resolved ${count === 1 ? 'comment' : 'comments'} from ${month}`),
+    audit(nextState, 'Comments archived', 'project', 'comments', `${count} resolved ${count === 1 ? 'comment' : 'comments'} from ${month}`),
     'good',
     `${count} closed ${count === 1 ? 'comment' : 'comments'} archived.`,
   )
@@ -573,8 +608,10 @@ function addMobilizationReceipt(state, { projectId, documentId, name, size, desc
       receiptUploadedAt: nowIso(),
     } : item),
   }
+  let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
+  if (document.requestId) nextState = recordRequestHistory(nextState, document.requestId, user.id, 'Receipt filed', `${document.name}: ${fileName}`)
   return flash(
-    audit({ ...state, projects: mapById(state.projects, projectId, () => next) }, 'Receipt filed', 'project', projectId, `${document.name}: ${fileName}`),
+    audit(nextState, 'Receipt filed', 'project', projectId, `${document.name}: ${fileName}`),
     'good',
     `${fileName} filed beside ${document.name}.`,
   )
@@ -615,8 +652,79 @@ function addHistory(request, actorId, action, comment = '') {
   return {
     ...request,
     updatedAt: nowIso(),
-    history: [...request.history, { id: uid('h'), at: nowIso(), actorId, action, comment }],
+    history: [...(request.history || []), { id: uid('h'), at: nowIso(), actorId, action, comment }],
   }
+}
+
+function recordRequestHistory(state, requestId, actorId, action, comment = '') {
+  const request = (state.requests || []).find((item) => item.id === requestId)
+  if (!request) return state
+  return { ...state, requests: mapById(state.requests, requestId, () => addHistory(request, actorId, action, comment)) }
+}
+
+function requestIdsForSchedule(state, schedule) {
+  const ids = new Set()
+  if (schedule?.requestId) ids.add(schedule.requestId)
+  for (const line of schedule?.lines || []) {
+    const invoice = (state.invoices || []).find((item) => item.id === line.invoiceId)
+    if (invoice?.requestId) ids.add(invoice.requestId)
+  }
+  return [...ids]
+}
+
+function recordScheduleHistory(state, schedule, actorId, action, comment = '') {
+  return requestIdsForSchedule(state, schedule).reduce(
+    (next, requestId) => recordRequestHistory(next, requestId, actorId, action, comment),
+    state,
+  )
+}
+
+function fillApprovedCostFromStage(state, request, step) {
+  if (!stageContainsQuotation(state, request, step)) return request
+  const quoted = quotationAmountOnStage(state, request, step.id)
+  const amount = quoted > 0 ? quoted : requestTotal(request)
+  if (!(amount > 0)) return request
+  return {
+    ...request,
+    approvedCost: amount,
+    approvedCostStageId: step.id,
+    approvedCostStageLabel: step.label,
+    approvedCostSource: 'stage',
+  }
+}
+
+function setApprovedCost(state, { requestId, amount }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!user || user.id !== request.requesterId) return deny(state, 'The creator enters the approved cost.')
+  if (request.archived) return deny(state, 'This request is archived.')
+  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before changing the approved cost.')
+  const value = Number(amount)
+  if (!(value > 0)) return deny(state, 'Enter the approved cost.')
+  const previous = request.approvedCost != null && request.approvedCost !== '' ? Number(request.approvedCost) : null
+  if (previous != null && Math.abs(previous - value) < 0.01) return deny(state, 'That is already the approved cost.')
+  const nextRequest = addHistory(
+    {
+      ...request,
+      approvedCost: value,
+      approvedCostSource: 'manual',
+      approvedCostStageId: request.approvedCostStageId || '',
+      approvedCostStageLabel: request.approvedCostStageLabel || '',
+    },
+    user.id,
+    previous == null ? 'Approved cost entered' : 'Approved cost updated',
+    previous == null ? moneyLabel(value) : `${moneyLabel(previous)} to ${moneyLabel(value)}`,
+  )
+  return flash(
+    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, previous == null ? 'Approved cost entered' : 'Approved cost updated', 'request', request.id, request.number),
+    'good',
+    previous == null ? 'Approved cost saved.' : 'Approved cost updated.',
+  )
+}
+
+function moneyLabel(value) {
+  return `₦${Number(value || 0).toLocaleString('en-NG')}`
 }
 
 function procurementIds(state) {
@@ -1003,12 +1111,23 @@ function issueOrder(state, request, chosen, levels, user, comment) {
     if (quote.requestId === request.id && quote.status === 'received') return { ...quote, status: 'superseded' }
     return quote
   })
-  const nextRequest = addHistory(
-    { ...request, status: 'po_issued', quoteApproval: { levels } },
+  let nextRequest = addHistory(
+    {
+      ...request,
+      status: 'po_issued',
+      quoteApproval: { levels },
+      approvedCost: Number(chosen.amount) || request.approvedCost,
+      approvedCostStageId: request.approvedCostStageId || 'quotation',
+      approvedCostStageLabel: request.approvedCostStageLabel || 'Quotation approval',
+      approvedCostSource: 'stage',
+    },
     user.id,
     `Purchase order ${order.number} issued to ${supplier?.name || 'the supplier'}`,
     comment || '',
   )
+  if (Number(chosen.amount) > 0) {
+    nextRequest = addHistory(nextRequest, user.id, 'Approved cost filled', `Quotation approval · ${moneyLabel(chosen.amount)}`)
+  }
   let nextState = audit(
     {
       ...state,
@@ -1624,13 +1743,14 @@ function createSchedule(state, { from, to, lines }) {
     if (!line) return invoice
     return { ...invoice, status: 'scheduled', priorStatus: line.priorStatus }
   })
-  const nextState = audit(
+  let nextState = audit(
     { ...state, counters: numbered.counters, schedules: [schedule, ...state.schedules], invoices },
     'Payment schedule drafted',
     'schedule',
     schedule.id,
     `${schedule.number} ${from} to ${to}.`,
   )
+  nextState = recordScheduleHistory(nextState, schedule, user.id, 'Payment schedule drafted', schedule.number)
   return flash(nextState, 'good', `${schedule.number} drafted. Submit it for authorisation.`, `#/payments/${schedule.id}`)
 }
 
@@ -1661,17 +1781,15 @@ function updateSchedule(state, { id, lines }) {
     if (!line) return invoice
     return { ...invoice, status: 'scheduled', priorStatus: line.priorStatus }
   })
-  return flash(
-    audit(
-      { ...state, invoices, schedules: mapById(state.schedules, id, () => ({ ...schedule, lines: clean })) },
-      'Payment schedule updated',
-      'schedule',
-      id,
-      schedule.number,
-    ),
-    'good',
-    'Schedule updated.',
+  let nextState = audit(
+    { ...state, invoices, schedules: mapById(state.schedules, id, () => ({ ...schedule, lines: clean })) },
+    'Payment schedule updated',
+    'schedule',
+    id,
+    schedule.number,
   )
+  nextState = recordScheduleHistory(nextState, { ...schedule, lines: clean }, user.id, 'Payment schedule updated', schedule.number)
+  return flash(nextState, 'good', 'Schedule updated.')
 }
 
 function submitSchedule(state, id) {
@@ -1694,6 +1812,7 @@ function submitSchedule(state, id) {
     id,
     schedule.number,
   )
+  nextState = recordScheduleHistory(nextState, schedule, user.id, 'Payment schedule submitted', schedule.number)
   nextState = notify(nextState, usersForLevel(nextState, levels[0]), {
     title: 'Payment authorisation',
     body: `${schedule.number} is waiting for authorisation.`,
@@ -1724,8 +1843,10 @@ function decideSchedule(state, { id, decision, comment }) {
       return { ...invoice, status: line.priorStatus || 'approved' }
     })
     const next = { ...schedule, status: 'rejected', approval: { levels: result.levels }, decidedBy: user.id, decidedAt: nowIso(), comment: comment || '' }
+    let nextState = audit({ ...state, invoices, schedules: mapById(state.schedules, id, () => next) }, 'Payment schedule rejected', 'schedule', id, comment)
+    nextState = recordScheduleHistory(nextState, schedule, user.id, 'Payment schedule rejected', comment)
     return flash(
-      audit({ ...state, invoices, schedules: mapById(state.schedules, id, () => next) }, 'Payment schedule rejected', 'schedule', id, comment),
+      nextState,
       'good',
       'Schedule rejected and the invoices were released.',
     )
@@ -1739,6 +1860,7 @@ function decideSchedule(state, { id, decision, comment }) {
       id,
       comment || '',
     )
+    nextState = recordScheduleHistory(nextState, schedule, user.id, 'Payment authorisation recorded', comment || schedule.number)
     nextState = notify(nextState, usersForLevel(nextState, result.pending), {
       title: 'Payment needs another authorisation',
       body: `${schedule.number} is above the executive threshold.`,
@@ -1782,6 +1904,7 @@ function decideSchedule(state, { id, decision, comment }) {
     id,
     `${schedule.number} authorised by ${user.name}. No bank transfer was executed.`,
   )
+  nextState = recordScheduleHistory(nextState, schedule, user.id, 'Payment schedule authorised', schedule.number)
   nextState = notify(nextState, financeIds(nextState), {
     title: 'Schedule authorised',
     body: `${schedule.number} can be confirmed once the bank payment is made outside this system.`,
@@ -1800,13 +1923,19 @@ function confirmPayment(state, { id, date, reference, amount, receiptName, fileI
   const value = Number(amount)
   const referenceText = String(reference || '').trim()
   const receipt = String(receiptName || '').trim()
-  if (!date || !referenceText || !receipt) return deny(state, 'Date, bank reference and the receipt file are required.')
+  if (payment.deleted || payment.status === 'deleted') return deny(state, 'This payment was deleted.')
+  if (payment.paymentRequestId && payment.status !== 'paying' && payment.status !== 'confirmed') {
+    return deny(state, 'Mark the payment as Paying before recording the disbursement.')
+  }
+  if (!date || !receipt) return deny(state, 'Date and the success receipt are required.')
+  if (!payment.paymentRequestId && !referenceText) return deny(state, 'Date, bank reference and the receipt file are required.')
   if (!(value > 0)) return deny(state, 'Enter the amount that was paid.')
   const room = Number(payment.approvedAmount) - disbursed(payment)
   if (room <= 0) return deny(state, 'This authorisation is already fully recorded.')
   if (value > room + 0.01) return deny(state, 'The amount is above the authorised balance.')
   if (invoice && value > invoiceOutstanding(invoice) + 0.01) return deny(state, 'The amount is above the invoice balance.')
-  const entry = { id: uid('dis'), date, reference: referenceText, amount: value, receiptName: receipt, fileId: String(fileId || '').trim(), type: String(mimeType || (type && type !== 'confirm-payment' ? type : '') || '').trim(), recordedBy: user.id, at: nowIso() }
+  const recordedReference = referenceText || receipt
+  const entry = { id: uid('dis'), date, reference: recordedReference, amount: value, receiptName: receipt, fileId: String(fileId || '').trim(), type: String(mimeType || (type && type !== 'confirm-payment' ? type : '') || '').trim(), recordedBy: user.id, at: nowIso() }
   const paidOnPayment = disbursed(payment) + value
   const fullyPaid = paidOnPayment + 0.01 >= Number(payment.approvedAmount)
   const nextPayment = {
@@ -1840,13 +1969,16 @@ function confirmPayment(state, { id, date, reference, amount, receiptName, fileI
   }
   const request = state.requests.find((item) => item.id === (invoice?.requestId || payment.requestId))
   if (request) {
-    let nextRequest = addHistory(request, user.id, 'Payment confirmation recorded', `${payment.number} · ${referenceText}`)
+    let nextRequest = addHistory(request, user.id, 'Payment confirmation recorded', `${payment.number} · ${recordedReference}`)
     if (payment.paymentRequestId) {
       const paymentRequest = paymentRequestsOf(nextRequest).find((item) => item.id === payment.paymentRequestId)
       if (paymentRequest) {
         nextRequest = replacePaymentRequest(nextRequest, paymentRequest.id, {
           ...paymentRequest,
           status: fullyPaid ? 'disbursed' : 'processing',
+          receiptName: receipt,
+          receiptFileId: String(fileId || '').trim(),
+          receiptType: String(mimeType || '').trim(),
           statusBy: user.id,
           statusAt: nowIso(),
         })
@@ -1858,6 +1990,7 @@ function confirmPayment(state, { id, date, reference, amount, receiptName, fileI
         )
       }
     }
+    nextRequest = applyPaymentProgress(nextState, nextRequest, user.id)
     nextState = {
       ...nextState,
       requests: mapById(nextState.requests, request.id, () => nextRequest),
@@ -1915,27 +2048,104 @@ function notifySupplier(state, paymentId) {
   return flash(nextState, sent ? 'good' : 'bad', sent ? `Notice sent to ${email}.` : 'Notice failed. Add a supplier email, then retry.')
 }
 
-function closeRequest(state, id) {
+function jobLooksDone(status) {
+  return ['unpaid_done', 'partly_paid_done', 'paid_done', 'paid_completed'].includes(status)
+}
+
+function paymentProgressLabel(status) {
+  return {
+    partly_paid_in_progress: 'Partly paid in progress',
+    partly_paid_done: 'Partly paid done',
+    paid_in_progress: 'Paid in progress',
+    paid_done: 'Paid done',
+  }[status] || status
+}
+
+function applyPaymentProgress(state, request, actorId) {
+  if (!request || request.archived || requestIsClosed(request) || !request.operationalStatus) return request
+  const figures = requestFigures(state, request)
+  const paid = Number(figures.actual) || 0
+  if (!(paid > 0)) return request
+  const approved = Number(figures.approved) || 0
+  const fullyPaid = approved > 0 && paid + 0.01 >= approved
+  const done = jobLooksDone(request.operationalStatus)
+  const nextStatus = fullyPaid
+    ? (done ? 'paid_done' : 'paid_in_progress')
+    : (done ? 'partly_paid_done' : 'partly_paid_in_progress')
+  if (request.operationalStatus === nextStatus) return request
+  return addHistory({
+    ...request,
+    operationalStatus: nextStatus,
+    operationalStatusAt: nowIso(),
+    operationalStatusBy: actorId,
+  }, actorId, `Status changed to ${paymentProgressLabel(nextStatus)}`, fullyPaid ? 'Payment recorded in full.' : 'Partial payment recorded.')
+}
+
+function approvedStageIds(request) {
+  return documentStepsFor(request).filter((step) => step.decision === 'approved').map((step) => step.id)
+}
+
+function closeRequest(state, action) {
   const user = actor(state)
-  if (!can(user, ['procurement', 'finance'])) return deny(state, 'Procurement or finance closes a request.')
+  const id = action.id || action.requestId
   const request = state.requests.find((item) => item.id === id)
-  if (!request || request.status !== 'po_issued') return deny(state, 'Only an issued order can be closed out.')
-  const order = state.orders.find((item) => item.requestId === id && item.status !== 'cancelled')
-  if (!order) return deny(state, 'There is no purchase order to reconcile.')
-  const invoices = state.invoices.filter((item) => item.requestId === id && !['rejected', 'duplicate'].includes(item.status))
-  if (!invoices.length) return deny(state, 'Record the supplier invoice and the payment before close-out.')
-  if (invoices.some((item) => invoiceOutstanding(item) > 0 || ['held', 'submitted', 'mismatch', 'scheduled'].includes(item.status))) {
-    return deny(state, 'Clear held, unmatched and unpaid invoices before close-out.')
+  if (!request) return deny(state, 'Request not found.')
+  if (!canCloseRequest(user, request)) return deny(state, 'The creator closes this request.')
+  if (requestActionsLocked(state, request)) return deny(state, 'This request is locked.')
+  if (requestIsClosed(request)) return deny(state, 'This request is already closed.')
+  const allPaymentMade = action.allPaymentMade === true || action.allPaymentMade === 'yes'
+  const fullyExecuted = action.fullyExecuted === true || action.fullyExecuted === 'yes'
+  if (action.allPaymentMade !== true && action.allPaymentMade !== false && action.allPaymentMade !== 'yes' && action.allPaymentMade !== 'no') {
+    return deny(state, 'Say whether all payment has been made.')
   }
-  if (state.verifications.some((item) => item.requestId === id && item.status === 'assigned')) return deny(state, 'Finish the open verification first.')
-  const closeBlock = mobilizationCloseBlock(state, request)
-  if (closeBlock) return deny(state, closeBlock)
-  const spent = invoices.reduce((sum, item) => sum + Number(item.paidAmount), 0)
-  const nextRequest = addHistory({ ...request, status: 'closed' }, user.id, 'Request closed out')
+  if (action.fullyExecuted !== true && action.fullyExecuted !== false && action.fullyExecuted !== 'yes' && action.fullyExecuted !== 'no') {
+    return deny(state, 'Say whether the request has been fully executed and confirmed.')
+  }
+  if (!(action.understandNoReopen === true || action.understandNoReopen === 'yes')) {
+    return deny(state, 'Confirm that a closed request cannot be reopened.')
+  }
+  const outcomeKey = String(action.outcome || '').trim()
+  const closeOutcome = CLOSE_OUTCOMES[outcomeKey] || (['completed', 'paused', 'abandoned'].includes(outcomeKey) ? outcomeKey : '')
+  if (!closeOutcome) return deny(state, 'Choose whether you are closing, abandoning or completing.')
+  const approvedIds = new Set(approvedStageIds(request))
+  const selected = [...new Set((Array.isArray(action.confirmedStageIds) ? action.confirmedStageIds : [])
+    .map((item) => String(item || '').trim())
+    .filter((item) => approvedIds.has(item)))]
+  if (fullyExecuted && approvedIds.size && !selected.length) {
+    return deny(state, 'Select the stages where confirmations for this execution were approved.')
+  }
+  const notes = String(action.notes || action.note || '').trim()
+  const stageLabels = documentStepsFor(request)
+    .filter((step) => selected.includes(step.id))
+    .map((step) => step.label)
+  const historyNote = [
+    `All payment made: ${allPaymentMade ? 'Yes' : 'No'}`,
+    `Fully executed and confirmed: ${fullyExecuted ? 'Yes' : 'No'}`,
+    stageLabels.length ? `Confirmed stages: ${stageLabels.join(', ')}` : '',
+    notes,
+  ].filter(Boolean).join(' · ')
+  const nextRequest = addHistory({
+    ...request,
+    status: 'closed',
+    closed: true,
+    closedAt: nowIso(),
+    closedBy: user.id,
+    closeOutcome,
+    closeNotes: notes,
+    closeAllPaymentMade: allPaymentMade,
+    closeFullyExecuted: fullyExecuted,
+    closeConfirmedStageIds: selected,
+    operationalStatus: closeOutcome,
+    operationalStatusAt: nowIso(),
+    operationalStatusBy: user.id,
+  }, user.id, `Request closed as ${CLOSE_OUTCOME_LABELS[closeOutcome]}`, historyNote)
   let nextState = {
     ...state,
     requests: mapById(state.requests, id, () => nextRequest),
-    orders: mapById(state.orders, order.id, () => ({ ...order, status: 'closed' })),
+  }
+  const order = state.orders.find((item) => item.requestId === id && item.status !== 'cancelled')
+  if (order) {
+    nextState = { ...nextState, orders: mapById(nextState.orders, order.id, () => ({ ...order, status: 'closed' })) }
   }
   const project = state.projects.find((item) => item.id === request.projectId)
   if (project) {
@@ -1943,11 +2153,15 @@ function closeRequest(state, id) {
       ...nextState,
       projects: mapById(nextState.projects, project.id, () => ({
         ...project,
-        updates: [{ id: uid('pu'), at: nowIso(), actorId: user.id, text: `${request.number} closed out.` }, ...project.updates],
+        updates: [{ id: uid('pu'), at: nowIso(), actorId: user.id, text: `${request.number} closed as ${CLOSE_OUTCOME_LABELS[closeOutcome]}.` }, ...project.updates],
       })),
     }
   }
-  return flash(audit(nextState, 'Request closed', 'request', id, `${request.number} reconciled at paid value ${spent}.`), 'good', `${request.number} closed out.`)
+  return flash(
+    audit(nextState, 'Request closed', 'request', id, `${request.number} closed as ${CLOSE_OUTCOME_LABELS[closeOutcome]}.`),
+    'good',
+    `${request.number} is ${CLOSE_OUTCOME_LABELS[closeOutcome]}. Edit status is Closed.`,
+  )
 }
 
 function saveProject(state, payload) {
@@ -2616,6 +2830,14 @@ function createPaymentRequest(state, action) {
     scheduleDate: '',
     scheduleId: '',
     paymentId: '',
+    seriesId: '',
+    recurrenceStopped: false,
+    paymentDeleted: false,
+    paymentDeletedBy: null,
+    paymentDeletedAt: null,
+    receiptName: '',
+    receiptFileId: '',
+    receiptType: '',
     recurrence: { frequency: '', weekdays: [], monthDays: [] },
     createdBy: user.id,
     createdAt: nowIso(),
@@ -2712,7 +2934,8 @@ function requestPaymentRecords(state, request, paymentRequest, userId) {
     scheduleDate: date,
     amountDue: Number(paymentRequest.amount) || 0,
     approvedAmount: Number(paymentRequest.amount) || 0,
-    status: paymentRequest.status === 'disbursed' ? 'confirmed' : 'authorised',
+    status: paymentRequest.paymentDeleted ? 'deleted' : paymentRequest.status === 'disbursed' ? 'confirmed' : paymentRequest.status === 'processing' ? 'paying' : 'authorised',
+    deleted: Boolean(paymentRequest.paymentDeleted),
     disbursements: [],
     notifications: [],
     createdAt: nowIso(),
@@ -2725,6 +2948,91 @@ function requestPaymentRecords(state, request, paymentRequest, userId) {
   }
 }
 
+export { ensureApprovedCosts }
+
+export function ensurePaymentProgress(state) {
+  if (!state?.requests) return state
+  let changed = false
+  const requests = state.requests.map((request) => {
+    const next = applyPaymentProgress(state, request, request.requesterId)
+    if (next !== request) changed = true
+    return next
+  })
+  return changed ? { ...state, requests } : state
+}
+
+export function ensureRecurrentPaymentInstances(state) {
+  const today = new Date()
+  const pad = (value) => String(value).padStart(2, '0')
+  const todayIso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+  let counters = state.counters || {}
+  let schedules = [...(state.schedules || [])]
+  let payments = [...(state.payments || [])]
+  let changed = false
+  const requests = (state.requests || []).map((request) => {
+    let nextRequest = request
+    const items = paymentRequestsOf(nextRequest)
+    const seriesIds = [...new Set(items.filter((item) => item.scheduleType === 'recurrent').map((item) => paymentSeriesId(item)))]
+    for (const seriesId of seriesIds) {
+      let guard = 0
+      while (guard < 60) {
+        guard += 1
+        const series = seriesPaymentRequests(nextRequest, { id: seriesId, seriesId })
+          .filter((item) => !item.archived && !paymentIsDeleted(item) && ['scheduled', 'processing', 'disbursed'].includes(item.status))
+        if (!series.length) break
+        const latest = series[series.length - 1]
+        if (latest.recurrenceStopped || series.some((item) => item.recurrenceStopped)) break
+        let latestDate = latest.scheduleDate || firstPaymentOccurrenceOnOrAfter(latest, todayIso)
+        if (!latest.scheduleDate && latestDate) {
+          nextRequest = replacePaymentRequest(nextRequest, latest.id, { ...latest, scheduleDate: latestDate, seriesId: latest.seriesId || seriesId })
+          const payment = payments.find((row) => row.id === latest.paymentId || row.paymentRequestId === latest.id)
+          if (payment) payments = payments.map((row) => row.id === payment.id ? { ...row, scheduleDate: latestDate } : row)
+          const schedule = schedules.find((row) => row.id === latest.scheduleId || row.paymentRequestId === latest.id)
+          if (schedule) schedules = schedules.map((row) => row.id === schedule.id ? { ...row, date: latestDate, from: latestDate, to: latestDate } : row)
+          changed = true
+        }
+        if (!latestDate || latestDate > todayIso) break
+        const nextDate = nextPaymentOccurrenceAfter(latest, latestDate)
+        if (!nextDate) break
+        if (series.some((item) => item.scheduleDate === nextDate)) break
+        const numbered = nextNumber(counters, 'paymentRequests', 'PRQ')
+        counters = numbered.counters
+        const spawned = {
+          ...latest,
+          id: uid('prq'),
+          number: numbered.number,
+          seriesId,
+          scheduleDate: nextDate,
+          status: 'scheduled',
+          scheduleId: '',
+          paymentId: '',
+          receiptName: '',
+          receiptFileId: '',
+          receiptType: '',
+          paymentDeleted: false,
+          paymentDeletedBy: null,
+          paymentDeletedAt: null,
+          createdAt: new Date().toISOString(),
+          statusAt: new Date().toISOString(),
+        }
+        const created = requestPaymentRecords({ ...state, counters }, nextRequest, spawned, latest.statusBy || nextRequest.requesterId)
+        counters = created.counters
+        schedules = [created.schedule, ...schedules]
+        payments = [created.payment, ...payments]
+        nextRequest = {
+          ...nextRequest,
+          paymentRequests: [created.paymentRequest, ...paymentRequestsOf(nextRequest)],
+        }
+        nextRequest = addHistory(nextRequest, latest.statusBy || nextRequest.requesterId, 'Recurrent payment instance created', `${created.paymentRequest.number} · ${nextDate}`)
+        changed = true
+      }
+    }
+    return nextRequest
+  })
+  if (!changed) return state
+  return { ...state, counters, schedules, payments, requests }
+}
+
 export function ensureScheduledRequestPayments(state) {
   let counters = state.counters || {}
   let schedules = [...(state.schedules || [])]
@@ -2733,7 +3041,7 @@ export function ensureScheduledRequestPayments(state) {
   const requests = (state.requests || []).map((request) => {
     let nextRequest = request
     for (const item of paymentRequestsOf(request)) {
-      if (!['scheduled', 'processing', 'disbursed'].includes(item.status) || item.archived) continue
+      if (!['scheduled', 'processing', 'disbursed'].includes(item.status) || item.archived || paymentIsDeleted(item)) continue
       const existingPayment = payments.find((payment) => payment.paymentRequestId === item.id || payment.id === item.paymentId)
       const existingSchedule = schedules.find((schedule) => schedule.paymentRequestId === item.id || schedule.id === item.scheduleId)
       if (existingPayment && existingSchedule) {
@@ -2776,7 +3084,11 @@ function schedulePaymentRequest(state, action) {
     returnNote: '',
     archived: false,
     scheduleType: parsed.schedule.scheduleType,
-    scheduleDate: parsed.schedule.scheduleDate,
+    scheduleDate: parsed.schedule.scheduleType === 'recurrent'
+      ? firstPaymentOccurrenceOnOrAfter({ ...paymentRequest, scheduleType: 'recurrent', recurrence: parsed.schedule.recurrence, archived: false })
+      : parsed.schedule.scheduleDate,
+    seriesId: paymentRequest.id,
+    recurrenceStopped: false,
     recurrence: parsed.schedule.recurrence,
     statusBy: user.id,
     statusAt: nowIso(),
@@ -2883,6 +3195,8 @@ function resendPaymentRequest(state, { requestId, paymentRequestId }) {
     scheduleDate: '',
     scheduleId: '',
     paymentId: '',
+    seriesId: '',
+    recurrenceStopped: false,
     recurrence: { frequency: '', weekdays: [], monthDays: [] },
     statusBy: user.id,
     statusAt: nowIso(),
@@ -2902,11 +3216,191 @@ function resendPaymentRequest(state, { requestId, paymentRequestId }) {
   return flash(audit(nextState, 'Payment request resent', 'request', request.id, paymentRequest.number), 'good', `${paymentRequest.number} is pending again.`)
 }
 
+function findPaymentRequest(state, paymentRequestId) {
+  for (const request of state.requests || []) {
+    const paymentRequest = paymentRequestsOf(request).find((item) => item.id === paymentRequestId)
+    if (paymentRequest) return { request, paymentRequest }
+  }
+  return { request: null, paymentRequest: null }
+}
+
+function markPaymentsPaying(state, { paymentIds }) {
+  const user = actor(state)
+  if (!hasPrivilege(user, 'act_confirm_payment') && user?.role !== 'admin' && user?.role !== 'finance') {
+    return deny(state, 'Accounts marks selected payments as Paying.')
+  }
+  const ids = [...new Set((Array.isArray(paymentIds) ? paymentIds : []).map((id) => String(id || '').trim()).filter(Boolean))]
+  if (!ids.length) return deny(state, 'Select the payments for disbursement.')
+  for (const paymentId of ids) {
+    const payment = state.payments.find((item) => item.id === paymentId)
+    if (!payment) return deny(state, 'Payment not found.')
+    if (payment.deleted || payment.status === 'deleted') return deny(state, `${payment.number} was deleted.`)
+    if (payment.status !== 'authorised' && payment.status !== 'paying') return deny(state, `${payment.number} is not waiting on Scheduled payments.`)
+    if (payment.paymentRequestId) {
+      const found = findPaymentRequest(state, payment.paymentRequestId)
+      if (found.request && requestActionsLocked(state, found.request)) return deny(state, 'This request is flagged. Unflag it before paying.')
+    }
+  }
+  let nextState = state
+  const marked = []
+  for (const paymentId of ids) {
+    const payment = nextState.payments.find((item) => item.id === paymentId)
+    if (payment.status === 'paying') {
+      marked.push(payment)
+      continue
+    }
+    const nextPayment = { ...payment, status: 'paying', payingAt: nowIso(), payingBy: user.id }
+    nextState = { ...nextState, payments: mapById(nextState.payments, payment.id, () => nextPayment) }
+    if (payment.paymentRequestId) {
+      const found = findPaymentRequest(nextState, payment.paymentRequestId)
+      if (found.request && found.paymentRequest) {
+        const nextItem = {
+          ...found.paymentRequest,
+          status: 'processing',
+          statusBy: user.id,
+          statusAt: nowIso(),
+        }
+        const nextRequest = addHistory(
+          replacePaymentRequest(found.request, found.paymentRequest.id, nextItem),
+          user.id,
+          'Payment request processing',
+          `${found.paymentRequest.number} · ${payment.number}`,
+        )
+        nextState = { ...nextState, requests: mapById(nextState.requests, found.request.id, () => nextRequest) }
+      }
+    }
+    marked.push(nextPayment)
+  }
+  return flash(
+    audit(nextState, 'Payments marked Paying', 'payment', marked[0]?.id, marked.map((item) => item.number).join(', ')),
+    'good',
+    `${marked.length} payment${marked.length === 1 ? '' : 's'} marked Paying.`,
+  )
+}
+
+function stopRecurrentPayment(state, { requestId, paymentRequestId }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  const paymentRequest = paymentRequestsOf(request).find((item) => item.id === paymentRequestId)
+  if (!paymentRequest) return deny(state, 'Payment request not found.')
+  if (!canChangeRecurrentPayment(user, request, paymentRequest)) {
+    return deny(state, 'Stop the recurrent payment before the date of the current instance.')
+  }
+  const seriesId = paymentSeriesId(paymentRequest)
+  const nextRequest = addHistory({
+    ...request,
+    paymentRequests: paymentRequestsOf(request).map((item) => (
+      paymentSeriesId(item) === seriesId ? { ...item, recurrenceStopped: true } : item
+    )),
+  }, user.id, 'Recurrent payment stopped', paymentRequest.number)
+  return flash(
+    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Recurrent payment stopped', 'request', request.id, paymentRequest.number),
+    'good',
+    `${paymentRequest.number} will not create another instance.`,
+  )
+}
+
+function changePaymentSchedule(state, action) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === action.requestId)
+  if (!request) return deny(state, 'Request not found.')
+  const paymentRequest = paymentRequestsOf(request).find((item) => item.id === action.paymentRequestId)
+  if (!paymentRequest) return deny(state, 'Payment request not found.')
+  if (!canManagePaymentSchedule(user, request)) return deny(state, 'Accounts changes the payment schedule.')
+  const current = currentSeriesInstance(request, paymentRequest)
+  const currentDate = current.scheduleDate || paymentRequestScheduleDate(current)
+  const today = new Date()
+  const pad = (value) => String(value).padStart(2, '0')
+  const todayIso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+  if (!currentDate || todayIso >= currentDate) {
+    return deny(state, 'Change the schedule before the date of the current instance.')
+  }
+  const parsed = parsePaymentSchedule(action)
+  if (parsed.error) return deny(state, parsed.error)
+  const seriesId = paymentSeriesId(paymentRequest)
+  const nextDate = parsed.schedule.scheduleType === 'recurrent'
+    ? firstPaymentOccurrenceOnOrAfter({ ...current, scheduleType: 'recurrent', recurrence: parsed.schedule.recurrence, archived: false, scheduleDate: '' }, todayIso)
+    : parsed.schedule.scheduleDate
+  let payments = state.payments
+  let schedules = state.schedules
+  const nextItems = paymentRequestsOf(request).map((item) => {
+    if (paymentSeriesId(item) !== seriesId) return item
+    const appliesToCurrent = item.id === current.id && item.status === 'scheduled'
+    const nextItem = {
+      ...item,
+      scheduleType: parsed.schedule.scheduleType,
+      recurrence: parsed.schedule.recurrence,
+      recurrenceStopped: parsed.schedule.scheduleType !== 'recurrent',
+      scheduleDate: appliesToCurrent ? nextDate : item.scheduleDate,
+    }
+    if (appliesToCurrent) {
+      payments = payments.map((payment) => (
+        payment.id === item.paymentId || payment.paymentRequestId === item.id
+          ? { ...payment, scheduleDate: nextDate, scheduleType: parsed.schedule.scheduleType }
+          : payment
+      ))
+      schedules = schedules.map((schedule) => (
+        schedule.id === item.scheduleId || schedule.paymentRequestId === item.id
+          ? { ...schedule, date: nextDate, from: nextDate, to: nextDate, scheduleType: parsed.schedule.scheduleType, recurrence: parsed.schedule.recurrence }
+          : schedule
+      ))
+    }
+    return nextItem
+  })
+  const nextRequest = addHistory({ ...request, paymentRequests: nextItems }, user.id, 'Payment schedule changed', `${paymentRequest.number} · ${nextDate}`)
+  return flash(
+    audit({ ...state, payments, schedules, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Payment schedule changed', 'request', request.id, paymentRequest.number),
+    'good',
+    `${paymentRequest.number} schedule updated.`,
+  )
+}
+
+function deletePayment(state, { paymentId, requestId, paymentRequestId }) {
+  const user = actor(state)
+  if (!canDeletePayment(user)) return deny(state, 'Only the MD or the site admin can delete a payment.')
+  const payment = (state.payments || []).find((item) => item.id === paymentId)
+    || (state.payments || []).find((item) => item.paymentRequestId === paymentRequestId)
+  if (!payment) return deny(state, 'Payment not found.')
+  if (payment.deleted || payment.status === 'deleted') return deny(state, 'This payment is already deleted.')
+  const found = findPaymentRequest(state, payment.paymentRequestId || paymentRequestId)
+  const request = found.request || state.requests.find((item) => item.id === (requestId || payment.requestId))
+  if (!request) return deny(state, 'Request not found.')
+  const paymentRequest = found.paymentRequest
+  const nextPayment = { ...payment, status: 'deleted', deleted: true, deletedBy: user.id, deletedAt: nowIso() }
+  let nextState = { ...state, payments: mapById(state.payments, payment.id, () => nextPayment) }
+  if (paymentRequest) {
+    const nextItem = {
+      ...paymentRequest,
+      paymentDeleted: true,
+      paymentDeletedBy: user.id,
+      paymentDeletedAt: nowIso(),
+    }
+    const nextRequest = addHistory(
+      replacePaymentRequest(request, paymentRequest.id, nextItem),
+      user.id,
+      'Payment deleted',
+      `${payment.number} · Payment deleted by ${user.name}`,
+    )
+    nextState = { ...nextState, requests: mapById(nextState.requests, request.id, () => nextRequest) }
+  } else {
+    nextState = {
+      ...nextState,
+      requests: mapById(nextState.requests, request.id, () => addHistory(request, user.id, 'Payment deleted', `${payment.number} · Payment deleted by ${user.name}`)),
+    }
+  }
+  return flash(
+    audit(nextState, 'Payment deleted', 'payment', payment.id, `${payment.number} deleted by ${user.name}`),
+    'good',
+    `Payment deleted by ${user.name}.`,
+  )
+}
+
 function setOperationalStatus(state, { requestId, status, note }) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
-  if (requestActionsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before changing the status.')
+  if (requestActionsLocked(state, request)) return deny(state, requestIsClosed(request) ? 'This request is closed.' : 'This request is flagged. Unflag it before changing the status.')
   const nextStatus = String(status || '')
   if (nextStatus === 'paid_completed') {
     if (!canMarkPaidCompleted(user)) return deny(state, 'Accounts records a request as paid and completed.')
@@ -2916,12 +3410,14 @@ function setOperationalStatus(state, { requestId, status, note }) {
     return deny(state, 'Choose a job status.')
   }
   if (!request.operationalStatus) return deny(state, 'Review activity has to start before this status can be set.')
-  if (request.operationalStatus === 'paid_completed') return deny(state, 'A paid and completed request cannot change status.')
+  if (request.operationalStatus === 'paid_completed' || requestIsClosed(request)) return deny(state, 'A closed request cannot change status.')
   const labels = {
     unpaid_in_progress: 'Unpaid in progress',
     partly_paid_in_progress: 'Partly paid in progress',
+    paid_in_progress: 'Paid in progress',
     unpaid_done: 'Unpaid done',
     partly_paid_done: 'Partly paid done',
+    paid_done: 'Paid done',
     paid_completed: 'Paid and completed',
   }
   const nextRequest = addHistory({
@@ -2958,6 +3454,7 @@ function flagBlock(state, action) {
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return null
   if (request.archived) return 'This request is archived.'
+  if (requestIsClosed(request)) return 'This request is closed. It cannot be reopened.'
   if (requestHasFlag(state, request)) {
     if (action.type === 'add-project-document') {
       const step = documentStepsFor(request).find((item) => item.id === action.category)
@@ -2984,7 +3481,7 @@ function restore(state, data) {
 }
 
 export function reducer(state, action) {
-  state = ensureScheduledRequestPayments(ensureUncategorizedProject(sweepClosedCommentArchive(sweepFlaggedArchive(state))))
+  state = ensurePaymentProgress(ensureRecurrentPaymentInstances(ensureApprovedCosts(ensureScheduledRequestPayments(ensureUncategorizedProject(sweepClosedCommentArchive(sweepFlaggedArchive(state)))))))
   const blocked = flagBlock(state, action)
   if (blocked) return deny(state, blocked)
   switch (action.type) {
@@ -3045,7 +3542,7 @@ export function reducer(state, action) {
     case 'notify-supplier':
       return notifySupplier(state, action.id)
     case 'close-request':
-      return closeRequest(state, action.id)
+      return closeRequest(state, action)
     case 'save-project':
       return saveProject(state, action.project)
     case 'delete-project':
@@ -3110,6 +3607,8 @@ export function reducer(state, action) {
       return archiveFlaggedRequest(state, action)
     case 'set-operational-status':
       return setOperationalStatus(state, action)
+    case 'set-approved-cost':
+      return setApprovedCost(state, action)
     case 'return-payment-request':
       return returnPaymentRequest(state, action)
     case 'reopen-payment-request':
@@ -3126,6 +3625,14 @@ export function reducer(state, action) {
       return archivePaymentRequest(state, action)
     case 'resend-payment-request':
       return resendPaymentRequest(state, action)
+    case 'mark-payments-paying':
+      return markPaymentsPaying(state, action)
+    case 'stop-recurrent-payment':
+      return stopRecurrentPayment(state, action)
+    case 'change-payment-schedule':
+      return changePaymentSchedule(state, action)
+    case 'delete-payment':
+      return deletePayment(state, action)
     case 'save-user':
       return saveUser(state, action.user)
     case 'save-policy':

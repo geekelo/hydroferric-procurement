@@ -55,12 +55,17 @@ export function normalizeDocumentStep(step) {
   }
 }
 
+function legacySharedFlow(steps) {
+  return (steps || []).filter((step) => LEGACY_SHARED_STAGE_IDS.has(String(step?.id || '').trim())).length >= 2
+}
+
 export function documentStepsFor(request) {
   const steps = request?.documentFlow
   const source = Array.isArray(steps) && steps.length ? steps : defaultDocumentFlow()
+  const dropLegacy = legacySharedFlow(source)
   const flow = source
     .map((step) => normalizeDocumentStep(step))
-    .filter((step) => step.id && step.label && !LEGACY_SHARED_STAGE_IDS.has(step.id))
+    .filter((step) => step.id && step.label && !(dropLegacy && LEGACY_SHARED_STAGE_IDS.has(step.id)))
   if (!flow.some((step) => step.id === 'request')) {
     return [...defaultDocumentFlow(), ...flow]
   }
@@ -103,7 +108,7 @@ const APPROVAL_ROLES = new Set(['reviewer', 'approver', 'verifier'])
 // Non-approval roles file documents: HOD (requester), procurement, accounts, MD and site admin.
 const UPLOAD_ROLES = ['requester', 'procurement', 'finance', 'management', 'admin']
 const APPROVE_ROLES = ['reviewer', 'approver', 'verifier', 'management', 'admin']
-const APPROVED_REQUEST = new Set(['approved', 'sourcing', 'recommended', 'po_issued', 'closed'])
+const APPROVED_REQUEST = new Set(['approved', 'sourcing', 'recommended', 'po_issued', 'closed', 'completed', 'paused', 'abandoned'])
 
 export function canFileDocuments(user) {
   return Boolean(user && hasPrivilege(user, 'act_file_documents') && UPLOAD_ROLES.includes(user.role) && !APPROVAL_ROLES.has(user.role))
@@ -418,7 +423,7 @@ export function documentsAccepted(files) {
   return rows.length > 0 && rows.every((file) => file.status === 'approved')
 }
 
-const PAST_DOCUMENT_GATE = new Set(['approved', 'sourcing', 'recommended', 'po_issued', 'closed'])
+const PAST_DOCUMENT_GATE = new Set(['approved', 'sourcing', 'recommended', 'po_issued', 'closed', 'completed', 'paused', 'abandoned'])
 
 export function stageSettled(request, stepId, files) {
   const step = documentStepsFor(request).find((item) => item.id === stepId)
@@ -458,4 +463,59 @@ export function mobilizationCloseBlock(state, request) {
   if (paid.some((file) => !file.receiptName)) return 'Upload a receipt beside each mobilisation invoice that is marked paid.'
   if (!paid.length) return 'Mark a mobilisation invoice paid and upload its receipt before this requisition can be closed.'
   return ''
+}
+
+export function looksLikeQuotation(...parts) {
+  return parts.some((part) => /\bquot(?:e|es|ation|ations)\b/i.test(String(part || '')))
+}
+
+export function quotationDocumentsOnStage(state, request, stepId) {
+  return documentsForRequest(state, request).filter((file) => (
+    file.category === stepId && looksLikeQuotation(file.name, file.description, file.source)
+  ))
+}
+
+export function stageContainsQuotation(state, request, step) {
+  if (!step) return false
+  if (looksLikeQuotation(step.label, step.description, step.before, step.id)) return true
+  return quotationDocumentsOnStage(state, request, step.id).length > 0
+}
+
+export function quotationAmountOnStage(state, request, stepId) {
+  const amounts = quotationDocumentsOnStage(state, request, stepId)
+    .filter((file) => file.status !== 'rejected')
+    .map((file) => Number(file.amount))
+    .filter((value) => value > 0)
+  if (!amounts.length) return 0
+  return amounts.reduce((sum, value) => sum + value, 0)
+}
+
+export function approvedCostFromStages(state, request) {
+  if (!request) return null
+  const steps = documentStepsFor(request)
+  for (const step of steps) {
+    if (step.decision !== 'approved' || !stageContainsQuotation(state, request, step)) continue
+    const quoted = quotationAmountOnStage(state, request, step.id)
+    const amount = quoted > 0 ? quoted : (request.items || []).reduce((sum, item) => sum + Number(item.qty) * Number(item.unitCost), 0)
+    if (!(amount > 0)) continue
+    return {
+      approvedCost: amount,
+      approvedCostStageId: step.id,
+      approvedCostStageLabel: step.label,
+      approvedCostSource: 'stage',
+    }
+  }
+  return null
+}
+
+export function ensureApprovedCosts(state) {
+  let changed = false
+  const requests = (state.requests || []).map((request) => {
+    if (request.approvedCost != null && request.approvedCost !== '') return request
+    const filled = approvedCostFromStages(state, request)
+    if (!filled) return request
+    changed = true
+    return { ...request, ...filled }
+  })
+  return changed ? { ...state, requests } : state
 }
