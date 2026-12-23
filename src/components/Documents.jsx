@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { REQUEST_STATUS, URGENCIES } from '../domain/constants.js'
 import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, listedPriorApproverIds, looksLikeQuotation, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
 import { canFlag, commentIsLeadership, displayStatus, documentActionsLocked, requestActionsLocked, requestIsClosed, stageActionsLocked, stageAllowsFlaggedUpload } from '../domain/flags.js'
-import { currentUser, personName, requestFigures } from '../domain/selectors.js'
+import { currentUser, personName } from '../domain/selectors.js'
 import { isRequestParty, requestOfficerId } from '../domain/desk.js'
 import { canOpenProjectRequest, projectRequests } from '../domain/visibility.js'
 import { useStore } from '../domain/store.jsx'
@@ -287,7 +287,6 @@ function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
   return (
     <div className="stack">
       <RequisitionFacts state={state} request={request} project={project} />
-      <ApprovedCostEditor request={request} user={currentUser(state)} locked={requestActionsLocked(state, request)} />
       <p className="hint desk-only"><a href={`#/requests/${request.id}`} onClick={onOpenRequest}>Open requisition</a></p>
       <div className="doc-mobile">
         <div className="req-chip">
@@ -782,37 +781,6 @@ export function StepDocuments({ request, through }) {
       })}
       <p className="hint"><a href={`#/projects/${request.projectId}?request=${request.id}`}>Open this request on the project</a></p>
     </div>
-  )
-}
-
-
-export function ApprovedCostEditor({ request, user, locked = false }) {
-  const { state, setApprovedCost } = useStore()
-  const figures = requestFigures(state, request)
-  const [amount, setAmount] = useState(figures.approved > 0 ? String(figures.approved) : '')
-  const canEdit = Boolean(user && request && user.id === (request.oicId || request.requesterId) && !locked && !request.archived)
-  useEffect(() => {
-    setAmount(figures.approved > 0 ? String(figures.approved) : '')
-  }, [figures.approved, request?.id])
-  if (!canEdit) return null
-  return (
-    <form
-      className="card card-pad approved-cost-form"
-      onSubmit={(event) => {
-        event.preventDefault()
-        setApprovedCost(request.id, Number(amount))
-      }}
-    >
-      <Field label="Approved cost">
-        <input type="number" min="1" value={amount} onChange={(event) => setAmount(event.target.value)} required />
-      </Field>
-      <div className="doc-stage-tools">
-        <InfoTip label="Approved cost instructions">
-          {figures.approvedStage === 'Entered by creator' ? 'Entered by the OIC. The OIC can change this amount.' : figures.approvedStage ? `Approved on ${figures.approvedStage}. The OIC can change this amount.` : 'The OIC can enter the approved cost. It is also filled when a stage that contains a quotation is approved.'}
-        </InfoTip>
-      </div>
-      <button className="btn btn-primary btn-small" type="submit">{figures.approved > 0 ? 'Update approved cost' : 'Save approved cost'}</button>
-    </form>
   )
 }
 

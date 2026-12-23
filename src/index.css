@@ -171,8 +171,6 @@ p { margin: 0; }
 .stats-six { grid-template-columns: repeat(6, 1fr); }
 .stat { background: white; border: 1px solid var(--line); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
 .stat span, .stat em { color: var(--muted); font-style: normal; font-size: 0.92rem; }
-.approved-cost-form { display: grid; gap: 10px; margin: 12px 0; }
-.approved-cost-form .btn { justify-self: start; }
 .stat b { font-family: var(--display); font-size: 1.6rem; letter-spacing: -0.04em; }
 .flow { grid-template-columns: repeat(6, 1fr); }
 .flow-step { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: inherit; background: #f4f7fa; border-radius: 14px; padding: 12px; min-height: 150px; }
