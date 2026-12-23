@@ -37,6 +37,7 @@ export function RequestDetail({ id }) {
   const user = currentUser(state)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [closeOpen, setCloseOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const request = state.requests.find((item) => item.id === id)
   if (!request) return <Empty title="Request Not Found" />
   if (request.listedOnly || !canOpenRequest(state, user, request)) {
@@ -196,35 +197,46 @@ export function RequestDetail({ id }) {
       {request.status === 'returned' ? <Notice tone="warn">Returned. Edit the request and resubmit so the approval chain can start again.</Notice> : null}
       {request.status === 'approved' && canSource ? <Notice>Approved. Collect at least two supplier quotations, then recommend one.</Notice> : null}
       <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={locked ? null : quoteLevel} />
+      <article className="card rq-card">
+        <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip></h2>
+        <DocumentWorkflow request={request} allowed={canFileOnRequest(user, request, project)} focusStage={focus.stage} focusDocument={focus.document} focusComment={focus.comment} hideFlowInfo />
+      </article>
       {canClose ? (
         <article className="card rq-card">
           <h2 className="rq-h2">Close Request <InfoTip label="Close request instructions">The OIC closes the request. Once closed it cannot be reopened, and edit status becomes Closed.</InfoTip></h2>
           <button className="btn btn-primary" type="button" onClick={() => setCloseOpen(true)}>Close request</button>
         </article>
       ) : null}
-      <article className="card rq-card">
-        <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip></h2>
-        <DocumentWorkflow request={request} allowed={canFileOnRequest(user, request, project)} focusStage={focus.stage} focusDocument={focus.document} focusComment={focus.comment} hideFlowInfo />
-      </article>
-      <section className="rq-pair">
-        <article className="card rq-card rq-history">
+      <RequestComments request={request} />
+      <article className="card rq-card rq-history">
+        <button
+          className="rq-history-toggle"
+          type="button"
+          aria-expanded={historyOpen}
+          aria-controls="request-history"
+          onClick={() => setHistoryOpen((open) => !open)}
+        >
           <h2 className="rq-h2"><Icon name="audit" size={20} /> History</h2>
-          <Timeline items={[...request.history].reverse().map((item) => {
-            const author = (state.users || []).find((person) => person.id === item.actorId)
-            const lead = commentIsLeadership(state, item.actorId)
-            return {
-              id: item.id,
-              action: item.action,
-              meta: `${personName(state, item.actorId)} · ${formatWhen(item.at)}`,
-              comment: item.comment,
-              lead,
-              leadLabel: author?.role === 'admin' ? 'Site admin' : lead ? 'MD' : '',
-            }
-          })} />
-          {locked ? null : <CommentBox requestId={request.id} />}
-        </article>
-        <RequestComments request={request} />
-      </section>
+          <Icon name={historyOpen ? 'chevronup' : 'chevron'} size={18} />
+        </button>
+        {historyOpen ? (
+          <div id="request-history">
+            <Timeline items={[...request.history].reverse().map((item) => {
+              const author = (state.users || []).find((person) => person.id === item.actorId)
+              const lead = commentIsLeadership(state, item.actorId)
+              return {
+                id: item.id,
+                action: item.action,
+                meta: `${personName(state, item.actorId)} · ${formatWhen(item.at)}`,
+                comment: item.comment,
+                lead,
+                leadLabel: author?.role === 'admin' ? 'Site admin' : lead ? 'MD' : '',
+              }
+            })} />
+            {locked ? null : <CommentBox requestId={request.id} />}
+          </div>
+        ) : null}
+      </article>
       {canSeeRequestTimeline(user) ? (
         <article className="card rq-card rq-history">
           <h2 className="rq-h2"><Icon name="audit" size={20} /> Timeline <InfoTip label="Timeline instructions">The MD and the site admin see every action on this request, including payments added after close.</InfoTip></h2>

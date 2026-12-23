@@ -350,6 +350,10 @@ p { margin: 0; }
 .doc-assign-prior { margin: 0 0 4px; color: var(--muted); }
 .trail li p { color: var(--muted); font-size: 0.86rem; }
 .trail time { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+.rq-history-toggle { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; width: 100%; border: 0; background: transparent; padding: 0; cursor: pointer; text-align: left; color: inherit; }
+.rq-history-toggle .rq-h2 { flex: 1; }
+.rq-history-toggle .ico:last-child { margin-top: 6px; color: var(--muted); }
+.rq-history #request-history { display: flex; flex-direction: column; gap: 14px; }
 .rq-history .timeline { gap: 14px; position: relative; }
 .rq-history .timeline li { border-left: 2px solid #d5dee6; padding-left: 16px; position: relative; }
 .rq-history .timeline li::before { content: ''; position: absolute; left: -6px; top: 6px; width: 10px; height: 10px; border-radius: 99px; background: #8a9aa8; }
