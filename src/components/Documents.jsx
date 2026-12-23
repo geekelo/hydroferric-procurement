@@ -287,7 +287,6 @@ function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
   return (
     <div className="stack">
       <RequisitionFacts state={state} request={request} project={project} />
-      <CostFigures figures={requestFigures(state, request)} colorful />
       <ApprovedCostEditor request={request} user={currentUser(state)} locked={requestActionsLocked(state, request)} />
       <p className="hint desk-only"><a href={`#/requests/${request.id}`} onClick={onOpenRequest}>Open requisition</a></p>
       <div className="doc-mobile">
@@ -787,15 +786,6 @@ export function StepDocuments({ request, through }) {
 }
 
 
-const COST_MARKS = [
-  ['approved', 'Approved cost', 'purple', 'check'],
-  ['committed', 'Amount committed', 'teal', 'file'],
-  ['toBalance', 'Amount to balance', 'magenta', 'audit'],
-  ['extra', 'Scheduled Payments', 'warn', 'pay'],
-  ['actual', 'Amount paid', 'good', 'check'],
-  ['total', 'Total cost', 'good', 'chart'],
-]
-
 export function ApprovedCostEditor({ request, user, locked = false }) {
   const { state, setApprovedCost } = useStore()
   const figures = requestFigures(state, request)
@@ -823,21 +813,6 @@ export function ApprovedCostEditor({ request, user, locked = false }) {
       </div>
       <button className="btn btn-primary btn-small" type="submit">{figures.approved > 0 ? 'Update approved cost' : 'Save approved cost'}</button>
     </form>
-  )
-}
-
-export function CostFigures({ figures, colorful = false }) {
-  return (
-    <section className={`stat-grid stats-six ${colorful ? 'cost-color' : ''}`}>
-      {COST_MARKS.map(([key, label, tone, icon]) => (
-        <article className={`stat tone-${tone}`} key={key}>
-          {colorful ? <span className="cost-mark" aria-hidden="true"><Icon name={icon} size={16} /></span> : null}
-          <span>{label}</span>
-          <b>{money(figures[key])}</b>
-          {key === 'approved' && figures.approvedStage ? <em>{figures.approvedStage}</em> : null}
-        </article>
-      ))}
-    </section>
   )
 }
 

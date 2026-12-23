@@ -20,7 +20,7 @@ import {
 import { isRequestCreator, isRequestOfficer, requestIsSaved, requestOfficerId } from '../domain/desk.js'
 import { canDirectlyEditRequest, canRequestEdit, canSeeEditRequests, openEditRequests } from '../domain/edits.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
-import { ApprovedCostEditor, CostFigures, DOCUMENT_WORKFLOW_INFO, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
+import { ApprovedCostEditor, DOCUMENT_WORKFLOW_INFO, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock, canFileDocuments, canFileOnRequest, documentStepsFor, documentsForRequest, stageSettled } from '../domain/documents.js'
 import { canOpenRequest } from '../domain/visibility.js'
 import { JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canRequestFlag, canSeeFlagRequests, canSeeRequestTimeline, canSetJobStatus, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked } from '../domain/flags.js'
@@ -138,7 +138,6 @@ export function RequestDetail({ id }) {
       {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
       <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
       <VendorReviewsCard request={request} user={user} store={store} state={state} />
-      <CostFigures figures={requestFigures(state, request)} colorful />
       <ApprovedCostEditor request={request} user={user} locked={locked} />
       <article className="card rq-card rq-progress">
         <Progress steps={steps} />
