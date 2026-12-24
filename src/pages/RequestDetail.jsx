@@ -213,7 +213,10 @@ export function RequestDetail({ id }) {
       {canClose ? (
         <div className="rq-close-action">
           <div className="rq-close-btn">
-            <button className="rq-close-btn-label" type="button" onClick={() => setCloseOpen(true)}>Close request</button>
+            <button className="rq-close-btn-label" type="button" onClick={() => setCloseOpen(true)}>
+              <Icon name="close" size={16} />
+              Close request
+            </button>
             <InfoTip label="Close request instructions">The OIC closes the request. Job status is required on the close form. Once closed it cannot be reopened, and edit status becomes Closed.</InfoTip>
           </div>
         </div>
