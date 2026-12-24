@@ -939,6 +939,7 @@ export function CommentEntry({ state, request, comment, openResolve = false, foc
   const tone = AVATAR_TONES[name.length % AVATAR_TONES.length]
   const leadership = commentIsLeadership(state, comment.authorId)
   const author = (state.users || []).find((item) => item.id === comment.authorId)
+  const [resolving, setResolving] = useState(openResolve)
   return (
     <article id={`cmt-${comment.id}`} className={`comment ${comment.resolved ? 'resolved' : ''} ${leadership ? 'lead' : ''} ${focused ? 'focus' : ''}`}>
       <span className={`avatar tone-${tone}`} aria-hidden="true">{initials(name)}</span>
@@ -947,26 +948,34 @@ export function CommentEntry({ state, request, comment, openResolve = false, foc
           <strong>{name}</strong>
           {leadership ? <span className="cm-lead-tag">{author?.role === 'admin' ? 'Site admin' : 'MD'}</span> : null}
           <time>{formatWhen(comment.at)}</time>
-          {comment.resolved
-            ? <span className="cm-tag done"><Icon name="check" size={12} /> Closed</span>
-            : <span className="cm-tag new">New</span>}
+          {comment.resolved ? null : <span className="cm-tag new">New</span>}
         </div>
         <p>{comment.text}</p>
       </div>
-      {comment.resolved ? (
-        <span className="cm-state done">
-          <Icon name="check" size={14} />
-          <span>Closed{comment.resolvedBy ? ` by ${personName(state, comment.resolvedBy)}` : ''}{comment.resolutionNote ? ` · ${comment.resolutionNote}` : ''}{comment.archived ? ` · Archived to ${monthLabel(monthKey(comment.resolvedAt || comment.at), true)}` : ''}{comment.hidden ? ' · Hidden from the comments list' : ''}</span>
-        </span>
-      ) : canResolve ? (
-        <ResolveForm startOpen={openResolve} onResolve={(note) => resolveRequestComment(request.id, comment.id, note)} />
-      ) : (
-        <span className="cm-state open">OPEN</span>
-      )}
-      {comment.resolved && !comment.hidden && canResolve ? (
-        <button className="cm-hide" type="button" onClick={() => hideRequestComment(request.id, comment.id)}>
-          <Icon name="eyeoff" size={16} /> Hide
-        </button>
+      <div className="cm-tools">
+        {comment.resolved ? (
+          <span className="cm-state done">
+            <Icon name="check" size={14} />
+            <span>Closed{comment.resolvedBy ? ` by ${personName(state, comment.resolvedBy)}` : ''}{comment.resolutionNote ? ` · ${comment.resolutionNote}` : ''}{comment.archived ? ` · Archived to ${monthLabel(monthKey(comment.resolvedAt || comment.at), true)}` : ''}{comment.hidden ? ' · Hidden from the comments list' : ''}</span>
+          </span>
+        ) : canResolve ? (
+          <button className="btn btn-small btn-primary cm-open-resolve" type="button" onClick={() => setResolving(true)}>
+            <Icon name="check" size={16} /> Close
+          </button>
+        ) : (
+          <span className="cm-state open">OPEN</span>
+        )}
+        {comment.resolved && !comment.hidden && canResolve ? (
+          <button className="cm-hide" type="button" onClick={() => hideRequestComment(request.id, comment.id)}>
+            <Icon name="eyeoff" size={16} /> Hide
+          </button>
+        ) : null}
+      </div>
+      {resolving && !comment.resolved && canResolve ? (
+        <ResolveNoteForm
+          onCancel={() => setResolving(false)}
+          onResolve={(note) => resolveRequestComment(request.id, comment.id, note)}
+        />
       ) : null}
     </article>
   )
@@ -993,18 +1002,6 @@ export function ResolveNoteForm({ onResolve, onCancel }) {
       </div>
     </form>
   )
-}
-
-function ResolveForm({ onResolve, startOpen = false }) {
-  const [open, setOpen] = useState(startOpen)
-  if (!open) {
-    return (
-      <button className="btn btn-small btn-primary cm-open-resolve" type="button" onClick={() => setOpen(true)}>
-        <Icon name="check" size={16} /> Close
-      </button>
-    )
-  }
-  return <ResolveNoteForm onResolve={onResolve} onCancel={() => setOpen(false)} />
 }
 
 function CommentComposer({ onSubmit }) {
