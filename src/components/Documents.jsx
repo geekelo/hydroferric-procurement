@@ -472,6 +472,86 @@ function stageStatus(step, rows, locked, ready) {
   return { label: 'Requested Document', tone: rows.length ? 'pill-wait' : 'pill-open' }
 }
 
+function StaffSearchSelect({ value, people, onChange, label }) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const root = useRef(null)
+  const search = useRef(null)
+  const selected = people.find((person) => person.id === value)
+  const needle = query.trim().toLowerCase()
+  const filtered = people.filter((person) => `${person.name} ${person.department || ''}`.toLowerCase().includes(needle))
+  const showNone = !needle || 'none'.includes(needle)
+  const shown = selected ? `${selected.name}${selected.department ? ` · ${selected.department}` : ''}` : 'None'
+
+  useEffect(() => {
+    if (!open) return undefined
+    const onDoc = (event) => {
+      if (!root.current?.contains(event.target)) setOpen(false)
+    }
+    const onKey = (event) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    window.addEventListener('keydown', onKey)
+    const timer = window.setTimeout(() => search.current?.focus(), 0)
+    return () => {
+      document.removeEventListener('mousedown', onDoc)
+      window.removeEventListener('keydown', onKey)
+      window.clearTimeout(timer)
+    }
+  }, [open])
+
+  function choose(next) {
+    onChange(next)
+    setQuery('')
+    setOpen(false)
+  }
+
+  return (
+    <div className={`doc-staff-pick ${open ? 'open' : ''}`} ref={root}>
+      <button
+        className="doc-staff-pick-btn"
+        type="button"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span>{shown}</span>
+        <Icon name={open ? 'chevronup' : 'chevron'} size={14} />
+      </button>
+      {open ? (
+        <div className="doc-staff-pick-pop">
+          <input
+            ref={search}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search staff name"
+            aria-label="Search staff name"
+          />
+          <div className="doc-staff-pick-list" role="listbox" aria-label={label}>
+            {showNone ? <button className={`doc-staff-pick-option ${value ? '' : 'on'}`} type="button" role="option" aria-selected={!value} onClick={() => choose('')}>None</button> : null}
+            {filtered.map((person) => (
+              <button
+                key={person.id}
+                className={`doc-staff-pick-option ${person.id === value ? 'on' : ''}`}
+                type="button"
+                role="option"
+                aria-selected={person.id === value}
+                onClick={() => choose(person.id)}
+              >
+                {person.name}{person.department ? ` · ${person.department}` : ''}
+              </button>
+            ))}
+            {needle && !filtered.length ? <p className="doc-staff-pick-empty">No staff match that name.</p> : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function RequestProgress({ request, state }) {
   const files = documentsForRequest(state, request)
   const stages = documentStepsFor(request).map((step) => ({
@@ -511,11 +591,14 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
   const [rejectingStage, setRejectingStage] = useState(false)
   const [stageReason, setStageReason] = useState('')
   const [confirm, setConfirm] = useState(null)
-  const [changingApproval, setChangingApproval] = useState(false)
+  const [draftApproverId, setDraftApproverId] = useState(step.approverId || '')
   const stageApproved = step.decision === 'approved' || settled
   const focusedHere = Boolean(focusDocument && rows.some((file) => file.id === focusDocument))
   const [docsOpen, setDocsOpen] = useState(() => focusedHere || !stageApproved)
   const stageDescription = step.description || (step.before ? `Required before ${step.before}.` : '')
+  useEffect(() => {
+    setDraftApproverId(step.approverId || '')
+  }, [step.approverId])
   useEffect(() => {
     if (focusedHere) {
       setDocsOpen(true)
@@ -588,26 +671,17 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
             {approvedName ? <strong className="doc-assign-name">{approvedName}</strong> : null}
           </StageNotice>
           {canChangeApproval ? (
-            changingApproval ? (
-              <label className="rq-delegate">
-                <span>Assign for approval</span>
-                <select
-                  aria-label={`Change approval for ${step.label}`}
-                  value={step.approverId || ''}
-                  onChange={(event) => {
-                    onAssign(event.target.value)
-                    setChangingApproval(false)
-                  }}
-                >
-                  <option value="">Any approving officer</option>
-                  {approvalChoices.map((person) => (
-                    <option key={person.id} value={person.id}>{person.name} · {person.department}</option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <button className="btn btn-small btn-ghost" type="button" onClick={() => setChangingApproval(true)}>Change approval</button>
-            )
+            <div className="rq-delegate">
+              <button className="btn btn-small btn-primary doc-assign-btn" type="button" onClick={() => onAssign(draftApproverId)}>
+                {step.approverId ? 'Reassign' : 'Assign'}
+              </button>
+              <StaffSearchSelect
+                value={draftApproverId}
+                people={approvalChoices}
+                onChange={setDraftApproverId}
+                label={`${step.approverId ? 'Reassign' : 'Assign'} approval for ${step.label}`}
+              />
+            </div>
           ) : null}
         </div>
       ) : null}
