@@ -251,23 +251,6 @@ function RequisitionFacts({ state, request, project }) {
           </div>
         </div>
       ) : null}
-      <div className="req-items">
-        <h3><Icon name="box" size={16} /> Items ({request.items?.length || 0})</h3>
-        <table>
-          <thead>
-            <tr><th>Description</th><th>Qty</th><th>Estimate</th></tr>
-          </thead>
-          <tbody>
-            {(request.items || []).map((item) => (
-              <tr key={item.id}>
-                <td data-label="Description">{item.description}</td>
-                <td data-label="Qty">{item.qty} {item.unit}</td>
-                <td data-label="Estimate">{money(item.qty * item.unitCost)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </section>
   )
 }

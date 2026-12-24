@@ -147,19 +147,6 @@ export function RequestDetail({ id }) {
             <RqFact icon="quotes" label="Description">{request.justification}</RqFact>
           </div>
         </div>
-        <div className="rq-items">
-          <table className="table">
-            <thead><tr><th>Description</th><th>Qty</th></tr></thead>
-            <tbody>
-              {request.items.map((item) => (
-                <tr key={item.id}>
-                  <td data-label="Description">{item.description}</td>
-                  <td data-label="Qty">{item.qty} {item.unit}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
         {request.attachments?.length ? (
           <div className="rq-desc-docs">
             <h3>Description Documents</h3>
