@@ -546,15 +546,19 @@ p { margin: 0; }
 .cm-state.open { background: #fbeaea; color: #950707; font-size: 0.64rem; font-weight: 700; letter-spacing: 0.06em; padding: 2px 6px; line-height: 1.2; }
 .cm-state.done { background: #e6eef5; color: #1b3e62; border-radius: 12px; }
 .cm-state .ico { flex: none; margin-top: 1px; }
-.cm-card { gap: 16px; }
+.cm-card { gap: 16px; background: #16324f; border-color: #16324f; }
 .cm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.cm-head .rq-h2 { margin: 0; }
-.cm-count { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.88rem; background: #f4f7fa; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; white-space: nowrap; }
+.cm-head .rq-h2 { margin: 0; color: white; }
+.cm-card .rq-h2 .ico { color: #dbe7f1; }
+.cm-count { display: inline-flex; align-items: center; gap: 8px; color: #d5dee6; font-size: 0.88rem; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 999px; padding: 4px 12px; white-space: nowrap; }
 .cm-count b { background: #d12323; color: white; border-radius: 999px; padding: 1px 8px; font-size: 0.76rem; }
 .cm-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 22px 16px; border: 1px dashed #8aabc4; border-radius: 14px; background: #f4f8fb; color: var(--muted); }
 .cm-empty strong { color: var(--ink); }
 .cm-empty-ico { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: #dbe7f1; color: #2a5c8c; margin-bottom: 6px; }
-.cm-thread { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #f8fafc; }
+.cm-card .cm-empty { border-color: rgba(255, 255, 255, 0.28); background: rgba(255, 255, 255, 0.08); color: #d5dee6; }
+.cm-card .cm-empty strong { color: white; }
+.cm-card .cm-empty-ico { background: rgba(255, 255, 255, 0.14); color: white; }
+.cm-thread { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #f8fafc; color: var(--ink); }
 .cm-file { display: flex; align-items: center; gap: 10px; }
 .cm-file > div { display: flex; flex-direction: column; min-width: 0; }
 .cm-file strong { color: var(--ink); overflow-wrap: anywhere; }
