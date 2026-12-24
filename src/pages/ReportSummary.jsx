@@ -1,6 +1,6 @@
 import { deskOf } from '../domain/desk.js'
-import { filterDisbursements, filterInvoices, filterPayments, filterProjects, filterRequests, requestPaid } from '../domain/reports.js'
-import { effectiveInvoiceStatus, myTasks, projectFigures, requestFigures } from '../domain/selectors.js'
+import { filterDisbursements, filterInvoices, filterPayments, filterProjects, filterRequests } from '../domain/reports.js'
+import { effectiveInvoiceStatus, myTasks, projectFigures } from '../domain/selectors.js'
 import { invoiceOutstanding } from '../domain/workflow.js'
 import { money } from '../lib/format.js'
 
@@ -81,8 +81,6 @@ function strip(state, user, kind, filters) {
   return [
     { label: 'Requests', value: requests.length },
     { label: 'Open', value: open.length },
-    { label: 'Approved cost', value: money(sum(requests, (request) => requestFigures(state, request).approved)) },
-    { label: 'Amount paid', value: money(sum(requests, (request) => requestPaid(state, request))) },
   ]
 }
 
@@ -99,11 +97,9 @@ export function ReportSummary({ state, user, kind, filters, locked = '' }) {
   const waiting = desk === 'executive' || desk === 'admin' ? myTasks(state, user).filter((task) => task.kind === 'decision') : []
   const departments = showDepartments
     ? [...filterRequests(state, filters).reduce((map, request) => {
-        const row = map.get(request.department) || { department: request.department, requests: 0, open: 0, approved: 0, paid: 0 }
+        const row = map.get(request.department) || { department: request.department, requests: 0, open: 0 }
         row.requests += 1
         if (!CLOSED.includes(request.status)) row.open += 1
-        row.approved += requestFigures(state, request).approved
-        row.paid += requestPaid(state, request)
         map.set(request.department, row)
         return map
       }, new Map()).values()].sort((a, b) => a.department.localeCompare(b.department))
@@ -126,7 +122,7 @@ export function ReportSummary({ state, user, kind, filters, locked = '' }) {
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Department</th><th>Requests</th><th>Open</th><th>Approved cost</th><th>Amount paid</th></tr>
+                <tr><th>Department</th><th>Requests</th><th>Open</th></tr>
               </thead>
               <tbody>
                 {departments.map((row) => (
@@ -134,8 +130,6 @@ export function ReportSummary({ state, user, kind, filters, locked = '' }) {
                     <td data-label="Department"><a className="link" href={`#/requests?department=${encodeURIComponent(row.department)}`}>{row.department}</a></td>
                     <td data-label="Requests">{row.requests}</td>
                     <td data-label="Open">{row.open}</td>
-                    <td data-label="Approved cost">{money(row.approved)}</td>
-                    <td data-label="Amount paid">{money(row.paid)}</td>
                   </tr>
                 ))}
               </tbody>
