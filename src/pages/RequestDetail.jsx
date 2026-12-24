@@ -21,7 +21,7 @@ import { isRequestCreator, isRequestOfficer, requestIsSaved, requestOfficerId } 
 import { canDirectlyEditRequest, canRequestEdit, canSeeEditRequests, openEditRequests } from '../domain/edits.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
 import { DOCUMENT_WORKFLOW_INFO, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
-import { approvalBlock, canFileDocuments, canFileOnRequest, documentStepsFor, documentsForRequest, stageSettled } from '../domain/documents.js'
+import { approvalBlock, canFileDocuments, canFileOnRequest, documentStepsFor } from '../domain/documents.js'
 import { canOpenRequest } from '../domain/visibility.js'
 import { JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canRequestFlag, canSeeFlagRequests, canSeeRequestTimeline, canSetJobStatus, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked } from '../domain/flags.js'
 import { Icon } from '../components/Icons.jsx'
@@ -58,11 +58,6 @@ export function RequestDetail({ id }) {
   const canClose = !locked && canCloseRequest(user, request)
   const closed = requestIsClosed(request)
 
-  const filed = documentsForRequest(state, request)
-  const steps = documentStepsFor(request).map((step) => ({
-    label: step.label,
-    done: stageSettled(request, step.id, filed.filter((file) => file.category === step.id)),
-  }))
   const urgency = URGENCIES.find((item) => item.id === request.urgency)
   const urgencyTone = request.urgency === 'critical' || request.urgency === 'high' ? 'bad' : 'info'
   const related = [
@@ -136,11 +131,7 @@ export function RequestDetail({ id }) {
       {canSeeEditRequests(user) ? <EditRequestPanel request={request} state={state} store={store} /> : null}
       {openEditRequests(request).length && !canSeeEditRequests(user) ? <Notice>An Edit Request is waiting for the MD and the site admin. The current details stay in place until it is approved.</Notice> : null}
       {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
-      <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
       <VendorReviewsCard request={request} user={user} store={store} state={state} />
-      <article className="card rq-card rq-progress">
-        <Progress steps={steps} />
-      </article>
       <article className="card rq-card">
         <h2 className="rq-h2"><Icon name="file" size={20} /> Requisition Details</h2>
         <div className="rq-facts">
@@ -199,6 +190,7 @@ export function RequestDetail({ id }) {
         <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip></h2>
         <DocumentWorkflow request={request} allowed={canFileOnRequest(user, request, project)} focusStage={focus.stage} focusDocument={focus.document} focusComment={focus.comment} hideFlowInfo />
       </article>
+      <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
       {canClose ? (
         <article className="card rq-card">
           <h2 className="rq-h2">Close Request <InfoTip label="Close request instructions">The OIC closes the request. Once closed it cannot be reopened, and edit status becomes Closed.</InfoTip></h2>
@@ -411,22 +403,6 @@ function CloseRequestDialog({ request, figures, onCancel, onSubmit }) {
         </div>
       </form>
     </Modal>
-  )
-}
-
-function Progress({ steps }) {
-  const current = steps.findIndex((step) => !step.done)
-  return (
-    <div className="rq-steps-wrap">
-      <ol className="rq-steps">
-        {steps.map((step, index) => (
-          <li key={step.label} className={step.done ? 'done' : index === current ? 'current' : ''}>
-            <span>{step.done ? <Icon name="check" size={13} /> : null}</span>
-            {step.label}
-          </li>
-        ))}
-      </ol>
-    </div>
   )
 }
 

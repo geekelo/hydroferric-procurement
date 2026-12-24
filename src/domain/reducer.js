@@ -771,7 +771,6 @@ function validateRequest(draft, state) {
   if (!state.projects.some((project) => project.id === draft.projectId)) return 'Allocate the request to a project.'
   if (draft.justification.length < 8) return 'Add a short justification.'
   if (draft.oicId && !state.users.some((person) => person.id === draft.oicId && person.active !== false)) return 'Choose an active officer as the OIC.'
-  if (!draft.items.length) return 'Add at least one line.'
   if (draft.items.some((item) => item.description.length < 2 || !(item.qty > 0) || Number.isNaN(item.unitCost) || item.unitCost < 0)) {
     return 'Each line needs a description, a quantity and a cost.'
   }

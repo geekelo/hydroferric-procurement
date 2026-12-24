@@ -37,12 +37,27 @@ export function FileActions({ fileId, name, type = '', compact = false }) {
   )
 }
 
-function FileViewer({ fileId, name, type, onClose, onDownload }) {
+export function FileViewer({ fileId, name, type, onClose, onDownload, children = null }) {
   const [loaded, setLoaded] = useState(null)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
   const kind = fileKind(name, type || loaded?.type)
 
+  async function save() {
+    if (onDownload) return onDownload()
+    setError('')
+    setSaving(true)
+    try {
+      await downloadStoredFile(fileId, name)
+    } catch (err) {
+      setError(err.message || 'The file could not be downloaded.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   useEffect(() => {
+    if (!fileId) return undefined
     let url = ''
     let cancelled = false
     ;(async () => {
@@ -66,8 +81,9 @@ function FileViewer({ fileId, name, type, onClose, onDownload }) {
 
   return (
     <Modal title={name || 'Document'} onClose={onClose} wide className="file-viewer">
+      {!fileId ? <p className="hint file-missing">The original file was not stored, so it cannot be viewed or downloaded.</p> : null}
       {error ? <p className="hint file-error">{error}</p> : null}
-      {!error && !loaded ? <p className="hint">Opening the file…</p> : null}
+      {fileId && !error && !loaded ? <p className="hint">Opening the file…</p> : null}
       {loaded && kind === 'image' ? <img className="file-preview-image" src={loaded.url} alt={name} /> : null}
       {loaded && (kind === 'pdf' || kind === 'text') ? <iframe className="file-preview-frame" title={name} src={loaded.url} /> : null}
       {loaded && kind === 'file' ? (
@@ -75,11 +91,14 @@ function FileViewer({ fileId, name, type, onClose, onDownload }) {
           <p className="lead">This file type opens after download. Use Download to save {name}.</p>
         </div>
       ) : null}
+      {children}
       <div className="btn-row">
         <button className="btn btn-ghost" type="button" onClick={onClose}>Close</button>
-        <button className="btn btn-primary" type="button" onClick={onDownload}>
-          <Icon name="download" size={14} /> Download
-        </button>
+        {fileId ? (
+          <button className="btn btn-primary" type="button" onClick={save} disabled={saving}>
+            <Icon name="download" size={14} /> {saving ? 'Downloading…' : 'Download'}
+          </button>
+        ) : null}
       </div>
     </Modal>
   )
