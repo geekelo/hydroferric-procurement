@@ -528,7 +528,22 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
       <header className="doc-stage-head">
         <span className={`doc-step-index ${settled ? 'ready' : ''} ${waiting ? 'locked' : ''}`}>{settled ? <Icon name="check" size={14} /> : waiting ? <Icon name="lock" size={14} /> : index + 1}</span>
         <div className="doc-stage-id">
-          <h3>{step.flagged ? <><Icon name="flag" size={16} /> </> : null}{step.label}</h3>
+          <div className="doc-stage-title">
+            <h3>{step.flagged ? <><Icon name="flag" size={16} /> </> : null}{step.label}</h3>
+            <InfoTip label="Stage instructions">
+              <ul>
+                <li>The name and description of this stage are locked.</li>
+                <li>Accept or reject each filed document first. A rejected document does not block the stage. Then approve or disapprove the stage.</li>
+                <li>The next stage opens only after this stage is approved.</li>
+                {step.decision === 'rejected' ? <li>This stage is disapproved. Upload a replacement, then review the documents again.</li> : null}
+                {canRemove ? <li>No document has been accepted or rejected on this stage yet.</li> : null}
+                <li>Select a document, or use the eye icon, to view it. Use the tick to accept it or the cross to reject it.</li>
+                <li>Approved stages keep uploaded documents collapsed. Open stages show their documents.</li>
+                {!allowed && !waiting ? <li>View only. The HOD, procurement, the MD or the site admin uploads documents for this stage.</li> : null}
+                <li>Assign an officer from any department to review documents and decide this stage.</li>
+              </ul>
+            </InfoTip>
+          </div>
           {stageDescription ? <p className="doc-stage-desc">{stageDescription}</p> : null}
         </div>
         <div className="doc-stage-actions">
@@ -553,21 +568,6 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
         />
       ) : null}
       {frozen ? <StageNotice tone="lock" icon="flag" title={requestIsClosed(request) ? 'Request Closed' : 'Request Flagged'}>{requestIsClosed(request) ? 'This request is closed. Stage actions stay locked.' : uploadOpen ? 'Review stays locked until this request is unflagged. Uploads are still allowed on this flagged stage.' : 'Actions stay locked until this request is unflagged.'}</StageNotice> : null}
-      <div className="doc-stage-tools">
-        <InfoTip label="Stage instructions">
-          <ul>
-            <li>The name and description of this stage are locked.</li>
-            <li>Accept or reject each filed document first. A rejected document does not block the stage. Then approve or disapprove the stage.</li>
-            <li>The next stage opens only after this stage is approved.</li>
-            {step.decision === 'rejected' ? <li>This stage is disapproved. Upload a replacement, then review the documents again.</li> : null}
-            {canRemove ? <li>No document has been accepted or rejected on this stage yet.</li> : null}
-            <li>Select a document, or use the eye icon, to view it. Use the tick to accept it or the cross to reject it.</li>
-            <li>Approved stages keep uploaded documents collapsed. Open stages show their documents.</li>
-            {!allowed && !waiting ? <li>View only. The HOD, procurement, the MD or the site admin uploads documents for this stage.</li> : null}
-            <li>Assign an officer from any department to review documents and decide this stage.</li>
-          </ul>
-        </InfoTip>
-      </div>
       {waiting ? <StageNotice tone="lock" icon="lock" title="Stage Locked">Waiting for approval of {waiting}.</StageNotice> : null}
       {step.decision === 'rejected' ? (
         <StageNotice tone="bad" icon="close" title="Stage Disapproved">
