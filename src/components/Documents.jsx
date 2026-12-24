@@ -940,25 +940,23 @@ export function CommentEntry({ state, request, comment, openResolve = false, foc
   const leadership = commentIsLeadership(state, comment.authorId)
   const author = (state.users || []).find((item) => item.id === comment.authorId)
   const [resolving, setResolving] = useState(openResolve)
-  const previewClosed = comment.id === 'cmt-wxgpkzmjn'
-  const view = previewClosed ? { ...comment, resolved: true, resolvedBy: 'u-chinedu', resolutionNote: 'closed' } : comment
   return (
-    <article id={`cmt-${comment.id}`} className={`comment ${view.resolved ? 'resolved' : ''} ${leadership ? 'lead' : ''} ${focused ? 'focus' : ''}`}>
+    <article id={`cmt-${comment.id}`} className={`comment ${comment.resolved ? 'resolved' : ''} ${leadership ? 'lead' : ''} ${focused ? 'focus' : ''}`}>
       <span className={`avatar tone-${tone}`} aria-hidden="true">{initials(name)}</span>
       <div className="cm-body">
         <div className="cm-meta">
           <strong>{name}</strong>
           {leadership ? <span className="cm-lead-tag">{author?.role === 'admin' ? 'Site admin' : 'MD'}</span> : null}
           <time>{formatWhen(comment.at)}</time>
-          {view.resolved ? null : <span className="cm-tag new">New</span>}
+          {comment.resolved ? null : <span className="cm-tag new">New</span>}
         </div>
         <p>{comment.text}</p>
       </div>
       <div className="cm-tools">
-        {view.resolved ? (
+        {comment.resolved ? (
           <span className="cm-state done">
             <Icon name="check" size={14} />
-            <span>Closed{view.resolvedBy ? ` by ${personName(state, view.resolvedBy)}` : ''}{view.resolutionNote ? ` · ${view.resolutionNote}` : ''}{view.archived ? ` · Archived to ${monthLabel(monthKey(view.resolvedAt || view.at), true)}` : ''}{view.hidden ? ' · Hidden from the comments list' : ''}</span>
+            <span>Closed{comment.resolvedBy ? ` by ${personName(state, comment.resolvedBy)}` : ''}{comment.resolutionNote ? ` · ${comment.resolutionNote}` : ''}{comment.archived ? ` · Archived to ${monthLabel(monthKey(comment.resolvedAt || comment.at), true)}` : ''}{comment.hidden ? ' · Hidden from the comments list' : ''}</span>
           </span>
         ) : canResolve && !resolving ? (
           <button className="btn btn-small btn-primary cm-open-resolve" type="button" onClick={() => setResolving(true)}>
@@ -967,13 +965,13 @@ export function CommentEntry({ state, request, comment, openResolve = false, foc
         ) : canResolve ? null : (
           <span className="cm-state open">OPEN</span>
         )}
-        {view.resolved && !view.hidden && canResolve ? (
+        {comment.resolved && !comment.hidden && canResolve ? (
           <button className="cm-hide" type="button" onClick={() => hideRequestComment(request.id, comment.id)}>
             <Icon name="eyeoff" size={16} /> Hide
           </button>
         ) : null}
       </div>
-      {resolving && !view.resolved && canResolve ? (
+      {resolving && !comment.resolved && canResolve ? (
         <ResolveNoteForm
           onCancel={() => setResolving(false)}
           onResolve={(note) => resolveRequestComment(request.id, comment.id, note)}
