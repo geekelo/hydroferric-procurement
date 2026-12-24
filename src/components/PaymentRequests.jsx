@@ -15,8 +15,8 @@ import {
   canManageReturnedPaymentRequest,
   canReturnPaymentRequestRecord,
   canSchedulePaymentRequest,
-  hasPaymentSchedule,
   invoiceStagesFor,
+  paymentScheduleMissingMessage,
   isPaymentRequestKind,
   parsePaymentSchedule,
   paymentRequestKind,
@@ -90,7 +90,6 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
   const [returning, setReturning] = useState(null)
   const [returnNote, setReturnNote] = useState('')
   const [returnError, setReturnError] = useState('')
-  const [scheduling, setScheduling] = useState(null)
   const [changing, setChanging] = useState(null)
   const [schedule, setSchedule] = useState(EMPTY_SCHEDULE)
   const [scheduleError, setScheduleError] = useState('')
@@ -233,16 +232,10 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
   }
 
   function openSchedule(item) {
-    if (hasPaymentSchedule(item)) {
-      store.schedulePaymentRequest({
-        requestId: request.id,
-        paymentRequestId: item.id,
-      })
-      return
-    }
-    setScheduling(item)
-    setSchedule({ ...EMPTY_SCHEDULE, ...scheduleFromItem(item), scheduleDate: item.scheduleDate || item.expectedDate || '' })
-    setScheduleError('')
+    store.schedulePaymentRequest({
+      requestId: request.id,
+      paymentRequestId: item.id,
+    })
   }
 
   function submitSchedule(event) {
@@ -252,21 +245,12 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       setScheduleError(parsed.error)
       return
     }
-    if (changing) {
-      store.changePaymentSchedule({
-        requestId: request.id,
-        paymentRequestId: changing.id,
-        ...schedule,
-      })
-      setChanging(null)
-    } else {
-      store.schedulePaymentRequest({
-        requestId: request.id,
-        paymentRequestId: scheduling.id,
-        ...schedule,
-      })
-      setScheduling(null)
-    }
+    store.changePaymentSchedule({
+      requestId: request.id,
+      paymentRequestId: changing.id,
+      ...schedule,
+    })
+    setChanging(null)
     setSchedule(EMPTY_SCHEDULE)
     setScheduleError('')
   }
@@ -418,14 +402,14 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
         </Modal>,
         document.body,
       ) : null}
-      {scheduling || changing ? createPortal(
-        <Modal title={changing ? `Change Schedule ${changing.number}` : `Schedule ${scheduling.number}`} wide onClose={() => { setScheduling(null); setChanging(null) }}>
+      {changing ? createPortal(
+        <Modal title={`Change Schedule ${changing.number}`} wide onClose={() => setChanging(null)}>
           <form className="stack" onSubmit={submitSchedule} noValidate>
             <ScheduleFields schedule={schedule} onChange={setSchedule} />
             {scheduleError ? <p className="file-error">{scheduleError}</p> : null}
             <div className="btn-row">
-              <button className="btn btn-ghost" type="button" onClick={() => { setScheduling(null); setChanging(null) }}>Cancel</button>
-              <button className="btn btn-primary" type="submit">{changing ? 'Save schedule' : 'Schedule payment'}</button>
+              <button className="btn btn-ghost" type="button" onClick={() => setChanging(null)}>Cancel</button>
+              <button className="btn btn-primary" type="submit">Save schedule</button>
             </div>
           </form>
         </Modal>,
@@ -485,7 +469,6 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
         onAddSchedule={openAnotherSchedule}
         onChangeSchedule={(row) => {
           setChanging(row)
-          setScheduling(null)
           setSchedule({
             scheduleType: row.scheduleType || 'recurrent',
             scheduleDate: row.scheduleDate || '',
@@ -617,6 +600,7 @@ function PaymentRequestItem({
   const canAddSchedule = !locked && canAddAnotherSchedule(user, request, item)
   const canRemovePayment = canDeletePayment(user) && item.paymentId && !paymentIsDeleted(item)
   const displayStatus = paymentRequestDisplayStatus(item)
+  const missingSchedule = canSchedule ? paymentScheduleMissingMessage(item) : ''
   const hasActions = canSchedule || canReturn || canManageReturned || canChange || canAddSchedule || canRemovePayment || canDelete
 
   return (
@@ -647,6 +631,7 @@ function PaymentRequestItem({
               {canReturn ? <button className="btn btn-small btn-ghost" type="button" onClick={() => onReturn(item)}>Return</button> : null}
             </div>
           ) : null}
+          {missingSchedule ? <p className="hint">{missingSchedule}</p> : null}
           {canManageReturned ? (
             <div className="btn-row">
               <button className="btn btn-small btn-primary" type="button" onClick={() => store.resendPaymentRequest(request.id, item.id)}>Resend</button>
@@ -677,7 +662,7 @@ function PaymentRequestItem({
             <div><dt>Expected payment</dt><dd>{formatDate(item.expectedDate)}</dd></div>
             {item.note ? <div><dt>Note</dt><dd>{item.note}</dd></div> : null}
             {item.status === 'returned' && item.returnNote ? <div><dt>Returned</dt><dd>{item.returnNote}</dd></div> : null}
-            {item.scheduleType ? <div><dt>Schedule</dt><dd>{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate || item.expectedDate)}` : `${paymentScheduleLabel(item)}${item.scheduleDate ? ` · ${formatDate(item.scheduleDate)}` : ''}${item.recurrenceStopped ? ' · Stopped' : ''}`}</dd></div> : null}
+            {item.scheduleType ? <div><dt>Schedule</dt><dd>{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate || item.expectedDate)}` : `${paymentScheduleLabel(item)}${item.scheduleDate ? ` · ${formatDate(item.scheduleDate)}` : ''}${item.recurrenceStopped ? ' · Stopped' : ''}`}</dd></div> : item.status === 'pending' ? <div><dt>Schedule</dt><dd>{paymentScheduleMissingMessage(item)}</dd></div> : null}
             {item.paymentId && !paymentIsDeleted(item) ? <div><dt>Payment</dt><dd><a href={`#/payments/${item.paymentId}`}>Open payment</a></dd></div> : null}
             {item.status === 'disbursed' && item.receiptName ? (
               <div>
@@ -703,41 +688,16 @@ export function PaymentRequestDeskActions({ request, item, user, store, locked }
   const [returning, setReturning] = useState(false)
   const [returnNote, setReturnNote] = useState('')
   const [returnError, setReturnError] = useState('')
-  const [scheduling, setScheduling] = useState(false)
-  const [schedule, setSchedule] = useState(EMPTY_SCHEDULE)
-  const [scheduleError, setScheduleError] = useState('')
   const canSchedule = !locked && canSchedulePaymentRequest(user, request, item)
   const canReturn = !locked && canReturnPaymentRequestRecord(user, request, item)
+  const missingSchedule = canSchedule ? paymentScheduleMissingMessage(item) : ''
   if (!canSchedule && !canReturn) return null
 
   function openSchedule() {
-    if (hasPaymentSchedule(item)) {
-      store.schedulePaymentRequest({
-        requestId: request.id,
-        paymentRequestId: item.id,
-      })
-      return
-    }
-    setScheduling(true)
-    setSchedule({ ...EMPTY_SCHEDULE, ...scheduleFromItem(item), scheduleDate: item.scheduleDate || item.expectedDate || '' })
-    setScheduleError('')
-  }
-
-  function submitSchedule(event) {
-    event.preventDefault()
-    const parsed = parsePaymentSchedule(schedule)
-    if (parsed.error) {
-      setScheduleError(parsed.error)
-      return
-    }
     store.schedulePaymentRequest({
       requestId: request.id,
       paymentRequestId: item.id,
-      ...schedule,
     })
-    setScheduling(false)
-    setSchedule(EMPTY_SCHEDULE)
-    setScheduleError('')
   }
 
   function submitReturn(event) {
@@ -758,19 +718,7 @@ export function PaymentRequestDeskActions({ request, item, user, store, locked }
         {canSchedule ? <button className="btn btn-primary" type="button" onClick={openSchedule}>Schedule</button> : null}
         {canReturn ? <button className="btn btn-ghost" type="button" onClick={() => { setReturning(true); setReturnNote(''); setReturnError('') }}>Return</button> : null}
       </div>
-      {scheduling ? createPortal(
-        <Modal title={`Schedule ${item.number}`} wide onClose={() => setScheduling(false)}>
-          <form className="stack" onSubmit={submitSchedule} noValidate>
-            <ScheduleFields schedule={schedule} onChange={setSchedule} />
-            {scheduleError ? <p className="file-error">{scheduleError}</p> : null}
-            <div className="btn-row">
-              <button className="btn btn-ghost" type="button" onClick={() => setScheduling(false)}>Cancel</button>
-              <button className="btn btn-primary" type="submit">Schedule payment</button>
-            </div>
-          </form>
-        </Modal>,
-        document.body,
-      ) : null}
+      {missingSchedule ? <p className="hint">{missingSchedule}</p> : null}
       {returning ? createPortal(
         <Modal title="Return Payment Request" onClose={() => setReturning(false)}>
           <form className="stack" onSubmit={submitReturn} noValidate>

@@ -210,8 +210,28 @@ export function paymentSchedulePayload(source = {}) {
   }
 }
 
+export function storedPaymentSchedulePayload(item = {}) {
+  const scheduleType = item.scheduleType === 'recurrent' ? 'recurrent' : item.scheduleType === 'one-off' ? 'one-off' : ''
+  return {
+    scheduleType,
+    scheduleDate: String(item.scheduleDate || '').trim(),
+    frequency: item.recurrence?.frequency || item.frequency || '',
+    weekdays: item.recurrence?.weekdays || item.weekdays || [],
+    monthDays: item.recurrence?.monthDays || item.monthDays || [],
+  }
+}
+
+export function paymentScheduleMissingMessage(item) {
+  const payload = storedPaymentSchedulePayload(item)
+  if (!payload.scheduleType) return 'Schedule details missing.'
+  if (payload.scheduleType === 'one-off') {
+    return /^\d{4}-\d{2}-\d{2}$/.test(payload.scheduleDate) ? '' : 'Date is missing.'
+  }
+  return parsePaymentSchedule(payload).error ? 'Schedule details missing.' : ''
+}
+
 export function hasPaymentSchedule(item) {
-  return !parsePaymentSchedule(paymentSchedulePayload(item)).error
+  return !paymentScheduleMissingMessage(item)
 }
 
 export function parsePaymentSchedule(payload) {
