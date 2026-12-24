@@ -3603,11 +3603,13 @@ function flagBlock(state, action) {
       'stop-recurrent-payment',
       'change-payment-schedule',
       'delete-payment',
+      'review-vendor',
     ])
     if (paymentWhenClosed.has(action.type)) return null
     return 'This request is closed. It cannot be reopened.'
   }
   if (requestHasFlag(state, request)) {
+    if (action.type === 'review-vendor') return null
     if (action.type === 'add-project-document') {
       const step = documentStepsFor(request).find((item) => item.id === action.category)
       if (step && stageAllowsFlaggedUpload(state, request, step)) return null

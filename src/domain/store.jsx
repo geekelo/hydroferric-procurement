@@ -327,7 +327,7 @@ function ApiStoreProvider({ children }) {
       saveSupplier: (supplier) => { void run({ type: 'save-supplier', supplier }) },
       setVendorStatus: (id, status, reason) => { void run({ type: 'set-vendor-status', id, status, reason }) },
       deleteVendor: (id) => { void run({ type: 'delete-vendor', id }) },
-      reviewVendor: (payload) => { void run({ type: 'review-vendor', ...payload }) },
+      reviewVendor: (payload) => run({ type: 'review-vendor', ...payload }),
       saveInvoice: (invoice) => { void run({ type: 'save-invoice', invoice }) },
       resolveInvoice: (id, decision, comment) => { void run({ type: 'resolve-invoice', id, decision, comment }) },
       saveVerification: (payload) => { void run({ type: 'save-verification', ...payload }) },

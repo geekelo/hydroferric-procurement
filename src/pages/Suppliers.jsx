@@ -12,6 +12,7 @@ import {
   withVendorDefaults,
 } from '../domain/vendors.js'
 import { formatWhen, money } from '../lib/format.js'
+import { Icon } from '../components/Icons.jsx'
 import { Badge, ConfirmDialog, Empty, Field, Modal, PageHead } from '../components/ui.jsx'
 
 const EMPTY = {
@@ -146,12 +147,11 @@ export function SupplierDetail({ id }) {
           <p>{supplier.specialNotes}</p>
         </article>
       ) : null}
-      <article className="card card-pad">
-        <h2>Reviews</h2>
+      <CollapsibleCard id="supplier-reviews" title="Reviews">
         {(supplier.reviews || []).length ? supplier.reviews.map((review) => (
           <p key={review.id}><strong>{personName(state, review.authorId)}</strong> · {review.requestNumber || 'Request'} · {formatWhen(review.at)}<br />{review.text}</p>
         )) : <p className="hint">No reviews yet.</p>}
-      </article>
+      </CollapsibleCard>
       {manage && (supplier.statusHistory || []).length ? (
         <article className="card card-pad">
           <h2>Status History</h2>
@@ -161,16 +161,14 @@ export function SupplierDetail({ id }) {
         </article>
       ) : null}
       <div className="split">
-        <article className="card card-pad">
-          <h2>Quotations</h2>
+        <CollapsibleCard id="supplier-quotations" title="Quotations">
           {quotes.length ? quotes.map((quote) => <p key={quote.id}><a href={`#/requests/${quote.requestId}`}>{quote.number}</a> · {money(quote.amount)} · {quote.status}</p>) : <p className="hint">No quotations.</p>}
-        </article>
-        <article className="card card-pad">
-          <h2>Invoices and Payments</h2>
+        </CollapsibleCard>
+        <CollapsibleCard id="supplier-invoices" title="Invoices and Payments">
           {invoices.map((invoice) => <p key={invoice.id}><a href={`#/invoices/${invoice.id}`}>{invoice.reference}</a> · {invoice.status} · {money(invoiceOutstanding(invoice))} open</p>)}
           {payments.map((payment) => <p key={payment.id}><a href={`#/payments/${payment.id}`}>{payment.number}</a> · {money(disbursed(payment))} recorded</p>)}
           {!invoices.length && !payments.length ? <p className="hint">No invoices yet.</p> : null}
-        </article>
+        </CollapsibleCard>
       </div>
       {statusOpen ? (
         <Modal title={nextStatus === 'inactive' ? 'Set Vendor Inactive' : 'Reactivate Vendor'} onClose={() => setStatusOpen(false)}>
@@ -204,6 +202,25 @@ export function SupplierDetail({ id }) {
         />
       ) : null}
     </>
+  )
+}
+
+function CollapsibleCard({ id, title, children }) {
+  const [open, setOpen] = useState(true)
+  return (
+    <article className="card card-pad supplier-section">
+      <button
+        className="supplier-section-toggle"
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <h2>{title}</h2>
+        <Icon name={open ? 'chevronup' : 'chevron'} size={18} />
+      </button>
+      <div id={id} className="supplier-section-body" hidden={!open}>{children}</div>
+    </article>
   )
 }
 

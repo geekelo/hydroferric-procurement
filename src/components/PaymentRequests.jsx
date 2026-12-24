@@ -606,57 +606,91 @@ function VendorReviewLine({ review, state, showRequest = false }) {
   )
 }
 
+function VendorReviewDialog({ vendor, request, user, store, state, onClose }) {
+  const mine = vendorReviewFor(vendor, request.id, user.id)
+  const canReview = canReviewVendorOnRequest(user, request, vendor, state)
+  const reviews = (vendor.reviews || []).filter((review) => review.requestId === request.id)
+  const [text, setText] = useState(mine?.text || '')
+  const [saving, setSaving] = useState(false)
+  return createPortal(
+    <Modal title={`${mine && canReview ? 'Update review' : 'Review'} · ${vendor.name}`} onClose={onClose}>
+      <div className="stack">
+        <p className="hint">{request.number} · {request.title}</p>
+        {reviews.length ? reviews.map((review) => (
+          <VendorReviewLine key={review.id} review={review} state={state} />
+        )) : <p className="hint">No review yet for this request.</p>}
+        {canReview ? (
+          <form
+            className="stack"
+            onSubmit={async (event) => {
+              event.preventDefault()
+              setSaving(true)
+              try {
+                const next = await store.reviewVendor({ vendorId: vendor.id, requestId: request.id, text })
+                if (next?.flash?.tone === 'bad') {
+                  setSaving(false)
+                  return
+                }
+                onClose()
+              } catch {
+                setSaving(false)
+              }
+            }}
+          >
+            <Field label={mine ? 'Update your review' : 'Your review'}>
+              <textarea rows={3} value={text} onChange={(event) => setText(event.target.value)} required minLength={3} />
+            </Field>
+            <div className="btn-row">
+              <button className="btn btn-ghost" type="button" onClick={onClose} disabled={saving}>Cancel</button>
+              <button className="btn btn-primary" type="submit" disabled={saving}>{mine ? 'Update review' : 'Save review'}</button>
+            </div>
+          </form>
+        ) : (
+          <div className="btn-row">
+            <button className="btn btn-ghost" type="button" onClick={onClose}>Close</button>
+          </div>
+        )}
+      </div>
+    </Modal>,
+    document.body,
+  )
+}
+
 export function VendorReviewsCard({ request, user, store, state }) {
   const vendors = vendorsOnRequestPayments(state, request)
-  const [drafts, setDrafts] = useState({})
-  const [previousOpen, setPreviousOpen] = useState({})
+  const [openVendorId, setOpenVendorId] = useState('')
   if (!vendors.length) return null
+  const openVendor = vendors.find((vendor) => vendor.id === openVendorId) || null
   return (
     <article className="card rq-card">
-      <h2 className="rq-h2"><Icon name="building" size={20} /> Vendor Reviews <InfoTip label="Vendor review instructions">The request creator can review each vendor added to a payment under this request.</InfoTip></h2>
-      {vendors.map((vendor) => {
-        const mine = vendorReviewFor(vendor, request.id, user.id)
-        const canReview = canReviewVendorOnRequest(user, request, vendor, state)
-        const reviews = (vendor.reviews || []).filter((review) => review.requestId === request.id)
-        const previous = (vendor.reviews || []).filter((review) => review.requestId !== request.id)
-        const draft = drafts[vendor.id] ?? mine?.text ?? ''
-        const open = Boolean(previousOpen[vendor.id])
-        return (
-          <div key={vendor.id} className="stack">
-            <strong><a href={`#/suppliers/${vendor.id}`}>{vendor.name}</a></strong>
-            {reviews.length ? reviews.map((review) => (
-              <VendorReviewLine key={review.id} review={review} state={state} />
-            )) : <p className="hint">No review yet.</p>}
-            {previous.length ? (
-              <div className="vr-previous">
-                <button
-                  className="vr-previous-toggle"
-                  type="button"
-                  aria-expanded={open}
-                  onClick={() => setPreviousOpen((current) => ({ ...current, [vendor.id]: !current[vendor.id] }))}
-                >
-                  <span>Previous reviews ({previous.length})</span>
-                  <Icon name={open ? 'chevronup' : 'chevron'} size={16} />
-                </button>
-                {open ? previous.map((review) => (
-                  <VendorReviewLine key={review.id} review={review} state={state} showRequest />
-                )) : null}
-              </div>
-            ) : null}
-            {canReview ? (
-              <form className="stack" onSubmit={(event) => {
-                event.preventDefault()
-                store.reviewVendor({ vendorId: vendor.id, requestId: request.id, text: draft })
-              }}>
-                <Field label={mine ? 'Update your review' : 'Your review'}>
-                  <textarea rows={2} value={draft} onChange={(event) => setDrafts({ ...drafts, [vendor.id]: event.target.value })} required minLength={3} />
-                </Field>
-                <button className="btn btn-primary btn-small" type="submit">{mine ? 'Update review' : 'Save review'}</button>
-              </form>
-            ) : null}
-          </div>
-        )
-      })}
+      <h2 className="rq-h2"><Icon name="building" size={20} /> Vendor Reviews <InfoTip label="Vendor review instructions">The request creator can review each vendor added to a payment under this request. Each review is saved against that vendor and this request.</InfoTip></h2>
+      <div className="vr-list">
+        {vendors.map((vendor) => {
+          const mine = vendorReviewFor(vendor, request.id, user.id)
+          const canReview = canReviewVendorOnRequest(user, request, vendor, state)
+          const reviewed = Boolean(mine) || (vendor.reviews || []).some((review) => review.requestId === request.id)
+          return (
+            <div key={vendor.id} className="vr-row">
+              {reviewed ? (
+                <button className="btn btn-small btn-ghost vr-reviewed" type="button" onClick={() => setOpenVendorId(vendor.id)}>Reviewed</button>
+              ) : canReview ? (
+                <button className="btn btn-small btn-primary" type="button" onClick={() => setOpenVendorId(vendor.id)}>Review</button>
+              ) : null}
+              <a href={`#/suppliers/${vendor.id}`}>{vendor.name}</a>
+            </div>
+          )
+        })}
+      </div>
+      {openVendor ? (
+        <VendorReviewDialog
+          vendor={openVendor}
+          request={request}
+          user={user}
+          store={store}
+          state={state}
+          onClose={() => setOpenVendorId('')}
+        />
+      ) : null}
     </article>
   )
 }
