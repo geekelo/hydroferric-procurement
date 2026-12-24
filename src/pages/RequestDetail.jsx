@@ -181,9 +181,9 @@ export function RequestDetail({ id }) {
           <button className="btn btn-primary" type="button" onClick={() => setCloseOpen(true)}>Close request</button>
         </article>
       ) : null}
-      <VendorReviewsCard request={request} user={user} store={store} state={state} />
       <RequestComments request={request} focusComment={focus.comment} />
       <RequestCommentFab request={request} />
+      <VendorReviewsCard request={request} user={user} store={store} state={state} />
       <article className="card rq-card rq-history">
         <button
           className="rq-history-toggle"
