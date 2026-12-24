@@ -21,7 +21,7 @@ import { isRequestCreator, isRequestOfficer, requestIsSaved, requestOfficerId } 
 import { canDirectlyEditRequest, canRequestEdit, canSeeEditRequests, openEditRequests } from '../domain/edits.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
 import { DOCUMENT_WORKFLOW_INFO, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
-import { approvalBlock, canFileDocuments, canFileOnRequest, documentStepsFor } from '../domain/documents.js'
+import { approvalBlock, canFileDocuments, canFileOnRequest, documentStepsFor, firstDocumentStep, firstStageApprovalBlock } from '../domain/documents.js'
 import { canOpenRequest } from '../domain/visibility.js'
 import { JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canRequestFlag, canSeeFlagRequests, canSeeRequestTimeline, canSetJobStatus, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked } from '../domain/flags.js'
 import { Icon } from '../components/Icons.jsx'
@@ -130,7 +130,6 @@ export function RequestDetail({ id }) {
       {canSeeFlagRequests(user) ? <FlagRequestPanel request={request} state={state} store={store} /> : null}
       {canSeeEditRequests(user) ? <EditRequestPanel request={request} state={state} store={store} /> : null}
       {openEditRequests(request).length && !canSeeEditRequests(user) ? <Notice>An Edit Request is waiting for the MD and the site admin. The current details stay in place until it is approved.</Notice> : null}
-      {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
       <VendorReviewsCard request={request} user={user} store={store} state={state} />
       <article className="card rq-card">
         <h2 className="rq-h2"><Icon name="file" size={20} /> Requisition Details</h2>
@@ -168,7 +167,7 @@ export function RequestDetail({ id }) {
         ) : null}
       </article>
       {level && !locked ? <RequestDecision request={request} level={level} user={user} state={state} store={store} /> : null}
-      {requestIsSaved(request) ? <Notice>Saved. Approve the initiating documents, then submit this request for approval.</Notice> : null}
+      {requestIsSaved(request) ? <Notice>Saved. Add the first stage, approve it, then submit this request for approval.</Notice> : null}
       {request.status === 'returned' ? <Notice tone="warn">Returned. Edit the request and resubmit so the approval chain can start again.</Notice> : null}
       {request.status === 'approved' && canSource ? <Notice>Approved. Collect at least two supplier quotations, then recommend one.</Notice> : null}
       <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={locked ? null : quoteLevel} />
@@ -176,6 +175,7 @@ export function RequestDetail({ id }) {
         <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip></h2>
         <DocumentWorkflow request={request} allowed={canFileOnRequest(user, request, project)} focusStage={focus.stage} focusDocument={focus.document} focusComment={focus.comment} hideFlowInfo />
       </article>
+      {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
       <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
       {canClose ? (
         <article className="card rq-card">
@@ -414,11 +414,12 @@ function RequestDecision({ request, level, user, state, store }) {
   if (!allowed) {
     return <Notice>Waiting for the {roleLabel(level.role)}. You will be notified if it reaches your desk.</Notice>
   }
-  const block = approvalBlock(state, request, 'request')
+  const firstStageId = firstDocumentStep(request)?.id || ''
+  const block = firstStageApprovalBlock(state, request)
   return (
     <article className="card card-pad stack">
       <h2>Your Decision</h2>
-      <StepDocuments request={request} through="request" />
+      <StepDocuments request={request} through={firstStageId} />
       <DecisionForm
         comment={comment}
         setComment={setComment}

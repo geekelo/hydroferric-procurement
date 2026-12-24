@@ -64,15 +64,15 @@ function legacySharedFlow(steps) {
 
 export function documentStepsFor(request) {
   const steps = request?.documentFlow
-  const source = Array.isArray(steps) && steps.length ? steps : defaultDocumentFlow()
+  const source = Array.isArray(steps) ? steps : []
   const dropLegacy = legacySharedFlow(source)
-  const flow = source
+  return source
     .map((step) => normalizeDocumentStep(step))
     .filter((step) => step.id && step.label && !(dropLegacy && LEGACY_SHARED_STAGE_IDS.has(step.id)))
-  if (!flow.some((step) => step.id === 'request')) {
-    return [...defaultDocumentFlow(), ...flow]
-  }
-  return flow.length ? flow : defaultDocumentFlow()
+}
+
+export function firstDocumentStep(request) {
+  return documentStepsFor(request)[0] || null
 }
 
 export function openFlowStepId(state, request) {
@@ -304,7 +304,6 @@ export function visibleDocumentCategory(request, category) {
   const filed = filedCategory(category)
   const steps = documentStepsFor(request)
   if (steps.some((step) => step.id === filed)) return filed
-  if (steps.some((step) => step.id === 'request')) return 'request'
   return steps[0]?.id || filed
 }
 
@@ -448,6 +447,30 @@ export function approvalBlock(state, request, throughStepId) {
   const missing = missingSteps(state, request, throughStepId)
   if (!missing.length) return ''
   return `${missing.map((step) => step.label).join(', ')} must be approved on this request before this can be approved.`
+}
+
+export function firstStageApprovalBlock(state, request) {
+  const first = firstDocumentStep(request)
+  if (!first) return 'Add the first stage before this request can be submitted.'
+  return approvalBlock(state, request, first.id)
+}
+
+function unusedDefaultFirstStage(state, request) {
+  const flow = Array.isArray(request?.documentFlow) ? request.documentFlow : []
+  if (flow.length !== 1) return false
+  const step = flow[0]
+  if (String(step?.id || '') !== 'request' || step?.decision) return false
+  const project = (state.projects || []).find((item) => item.id === request.projectId)
+  return !(project?.documents || []).some((file) => file.requestId === request.id && (!file.category || file.category === 'request'))
+}
+
+export function ensureDocumentFlows(state) {
+  return {
+    ...state,
+    requests: (state.requests || []).map((request) => (
+      unusedDefaultFirstStage(state, request) ? { ...request, documentFlow: [] } : request
+    )),
+  }
 }
 
 export function mobilizationCloseBlock(state, request) {

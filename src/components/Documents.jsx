@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { REQUEST_STATUS, URGENCIES } from '../domain/constants.js'
 import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, listedPriorApproverIds, looksLikeQuotation, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
@@ -14,7 +14,7 @@ import { Icon } from './Icons.jsx'
 import { PAYMENT_TERMS, requestDates, requestMatches, requestTermMatches, requestVendorIds, vesselsOf } from '../domain/filters.js'
 import { ConfirmDialog, Drawer, Field, InfoTip, Modal, StatusBadge } from './ui.jsx'
 
-export const DOCUMENT_WORKFLOW_INFO = 'This request starts with initiating documents. Add a stage with its name and description. After it is created, the stage is locked. Locked stages can be reordered. Accept or reject each document, then approve or disapprove the stage. When the open stage is approved, the next stage opens.'
+export const DOCUMENT_WORKFLOW_INFO = 'Add the first stage with its name and description. After it is created, the stage is locked. Later stages use Add New Stage. Locked stages can be reordered. Accept or reject each document, then approve or disapprove the stage. When the open stage is approved, the next stage opens.'
 import { FileActions, FileViewer } from './FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 
@@ -347,7 +347,7 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null, focu
       canMoveUp={canReorderFlowStep(state, request, steps[index - 1]?.id)}
       canMoveDown={canReorderFlowStep(state, request, steps[index + 1]?.id)}
       onMove={(direction) => reorderRequestFlowStep(request.id, item.id, direction)}
-      canRemove={canEditFlow && !flowStepReviewed(state, request, item.id) && steps.length > 1}
+      canRemove={canEditFlow && !flowStepReviewed(state, request, item.id)}
       onRemove={() => removeRequestFlowStep(request.id, item.id)}
       onFile={fileHandler}
       onApprove={(id) => approveDocument(project.id, id)}
@@ -387,9 +387,10 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null, focu
           </section>
         )
       }) : <p className="hint">No document stages on this request yet.</p>}
-      {canEditFlow ? <NewStageButton onClick={() => setStageFormOpen(true)} /> : null}
+      {canEditFlow ? <NewStageButton first={!steps.length} onClick={() => setStageFormOpen(true)} /> : null}
       {canEditFlow && stageFormOpen ? (
         <StageCreateForm
+          first={!steps.length}
           name={stageName}
           description={stageDescription}
           onName={setStageName}
@@ -423,19 +424,19 @@ function StageNotice({ tone = 'info', icon, title, children }) {
   )
 }
 
-function NewStageButton({ onClick }) {
+function NewStageButton({ onClick, first = false }) {
   return (
     <button className="doc-new-stage" type="button" onClick={onClick}>
       <Icon name="plus" size={16} />
-      NEW STAGE
+      {first ? 'ADD FIRST STAGE' : 'ADD NEW STAGE'}
     </button>
   )
 }
 
-function StageCreateForm({ name, description, onName, onDescription, onClose, onCreate }) {
+function StageCreateForm({ first = false, name, description, onName, onDescription, onClose, onCreate }) {
   const ready = name.trim().length >= 3 && description.trim().length >= 3
   return (
-    <Modal title="New Stage" onClose={onClose}>
+    <Modal title={first ? 'Add First Stage' : 'Add New Stage'} onClose={onClose}>
       <form
         className="doc-stage-form"
         onSubmit={(event) => {
@@ -824,11 +825,16 @@ function DocumentDetails({ state, request, file, frozen, reviewable, canMarkPaid
 }
 
 function UploadBox({ label, button = 'Upload', onUpload, quotation = false }) {
+  const fileInput = useRef(null)
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
   const [file, setFile] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  function clearFile() {
+    setFile(null)
+    if (fileInput.current) fileInput.current.value = ''
+  }
   const quoted = quotation || looksLikeQuotation(file?.name, description)
   return (
     <form
@@ -847,7 +853,7 @@ function UploadBox({ label, button = 'Upload', onUpload, quotation = false }) {
           await onUpload({ file, description: description.trim(), amount: quoted ? Number(amount) : '' })
           setDescription('')
           setAmount('')
-          setFile(null)
+          clearFile()
           form.reset()
         } catch (err) {
           setError(err.message || 'The file could not be uploaded.')
@@ -864,8 +870,15 @@ function UploadBox({ label, button = 'Upload', onUpload, quotation = false }) {
           <input required type="number" min="1" value={amount} onChange={(event) => setAmount(event.target.value)} />
         </Field>
       ) : null}
-      <input required type="file" accept={fileAccept()} aria-label={label} onChange={(event) => setFile(event.target.files?.[0] || null)} />
-      {file ? <p className="hint">{file.name}</p> : null}
+      <input ref={fileInput} required type="file" accept={fileAccept()} aria-label={label} onChange={(event) => setFile(event.target.files?.[0] || null)} />
+      {file ? (
+        <div className="file-chosen">
+          <span>{file.name}</span>
+          <button className="file-chosen-remove" type="button" aria-label={`Remove ${file.name}`} title="Remove file" onClick={clearFile}>
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+      ) : null}
       {error ? <p className="hint file-error">{error}</p> : null}
       <button className="btn btn-small btn-primary" type="submit" disabled={busy}>{busy ? 'Uploading…' : button}</button>
     </form>

@@ -3,7 +3,7 @@ import { roleLabel } from './constants.js'
 import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privileges.js'
 import { canDelegateStage, canManageRequest, ensureRequestOfficers, requestCanRevise, requestOfficerId } from './desk.js'
 import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js'
-import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, defaultDocumentFlow, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
+import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, ensureDocumentFlows, firstStageApprovalBlock, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
 import { CLOSE_OUTCOMES, CLOSE_OUTCOME_LABELS, EXECUTION_DATE_KINDS, JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetExecutionDates, canSetJobStatus, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
 import { canAddAnotherSchedule, canChangeRecurrentPayment, canCreatePaymentRequest, canDeletePayment, canDeletePaymentRequest, canManagePaymentSchedule, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests } from './paymentRequests.js'
 import { createSeed } from './seed.js'
@@ -163,7 +163,6 @@ function removeRequestFlowStep(state, { requestId, stepId }) {
   const flow = documentStepsFor(request)
   const step = flow.find((item) => item.id === stepId)
   if (!step) return deny(state, 'That stage is not on this flow.')
-  if (flow.length <= 1) return deny(state, 'Keep at least one stage on the flow.')
   if (flowStepReviewed(state, request, stepId)) return deny(state, 'A stage with an approval or rejection cannot be removed.')
   const project = state.projects.find((item) => item.id === request.projectId)
   const documents = (project?.documents || []).filter((doc) => !(doc.requestId === request.id && (doc.category === stepId || (stepId === 'mobilization' && doc.category === 'invoice'))))
@@ -858,7 +857,7 @@ function saveRequest(state, payload) {
       createdAt: nowIso(),
       approval: null,
       quoteApproval: null,
-      documentFlow: defaultDocumentFlow(),
+      documentFlow: [],
       paymentRequests: [],
       history: [],
     },
@@ -893,7 +892,7 @@ function submitRequest(state, id) {
   if (!request) return deny(state, 'Request not found.')
   if (!canManageRequest(user, request)) return deny(state, 'Only the OIC can submit this request.')
   if (!requestCanRevise(request)) return deny(state, 'This request is not ready to submit.')
-  const requestDocs = approvalBlock(state, request, 'request')
+  const requestDocs = firstStageApprovalBlock(state, request)
   if (requestDocs) return deny(state, requestDocs)
   const levels = freshLevels(requestLevels(requestTotal(request), state.policy))
   const resubmitted = request.status === 'returned'
@@ -930,7 +929,7 @@ function decideRequest(state, { id, decision, comment }) {
     return deny(state, 'Add a comment so the requester knows what happened.')
   }
   if (decision === 'approve') {
-    const block = approvalBlock(state, request, 'request')
+    const block = firstStageApprovalBlock(state, request)
     if (block) return deny(state, block)
   }
   const result = applyDecision(levels, user, decision, comment)
@@ -3071,7 +3070,7 @@ function requestPaymentRecords(state, request, paymentRequest, userId) {
   }
 }
 
-export { ensureApprovedCosts, ensureRequestOfficers }
+export { ensureApprovedCosts, ensureDocumentFlows, ensureRequestOfficers }
 
 export function ensurePaymentProgress(state) {
   if (!state?.requests) return state
@@ -3629,7 +3628,7 @@ function restore(state, data) {
 }
 
 export function reducer(state, action) {
-  state = ensurePaymentProgress(ensureRecurrentPaymentInstances(ensureApprovedCosts(ensureScheduledRequestPayments(ensureUncategorizedProject(sweepClosedCommentArchive(sweepFlaggedArchive(state)))))))
+  state = ensurePaymentProgress(ensureRecurrentPaymentInstances(ensureApprovedCosts(ensureDocumentFlows(ensureScheduledRequestPayments(ensureUncategorizedProject(sweepClosedCommentArchive(sweepFlaggedArchive(state))))))))
   const blocked = flagBlock(state, action)
   if (blocked) return deny(state, blocked)
   switch (action.type) {

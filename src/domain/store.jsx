@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { api, apiEnabled, getToken, setToken } from '../lib/api.js'
 import { connectWorkspaceLive } from '../lib/live.js'
 import { createSeed } from './seed.js'
-import { ensureApprovedCosts, ensurePaymentProgress, ensureRecurrentPaymentInstances, ensureRequestOfficers, ensureScheduledRequestPayments, reducer } from './reducer.js'
+import { ensureApprovedCosts, ensureDocumentFlows, ensurePaymentProgress, ensureRecurrentPaymentInstances, ensureRequestOfficers, ensureScheduledRequestPayments, reducer } from './reducer.js'
 import { ensureUncategorizedProject } from './projects.js'
 import { withVendorDefaults } from './vendors.js'
 
@@ -10,13 +10,13 @@ const KEY = 'hydroferric.procurement.v2'
 const StoreContext = createContext(null)
 
 function withSavedRequests(state) {
-  return ensurePaymentProgress(ensureRecurrentPaymentInstances(ensureApprovedCosts(ensureScheduledRequestPayments(ensureRequestOfficers(ensureUncategorizedProject({
+  return ensurePaymentProgress(ensureRecurrentPaymentInstances(ensureApprovedCosts(ensureDocumentFlows(ensureScheduledRequestPayments(ensureRequestOfficers(ensureUncategorizedProject({
     ...state,
     suppliers: (state.suppliers || []).map(withVendorDefaults),
     requests: (state.requests || []).map((request) => (
       request.status === 'draft' ? { ...request, status: 'saved' } : request
     )),
-  }))))))
+  })))))))
 }
 
 function withSupplierAccounts(state, seedSuppliers) {

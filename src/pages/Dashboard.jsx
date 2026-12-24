@@ -8,7 +8,7 @@ import {
 import { useStore } from '../domain/store.jsx'
 import { formatWhen } from '../lib/format.js'
 import { StepDocuments } from '../components/Documents.jsx'
-import { approvalBlock } from '../domain/documents.js'
+import { approvalBlock, firstStageApprovalBlock } from '../domain/documents.js'
 import { VerificationCard } from '../components/Verification.jsx'
 import { hasPrivilege } from '../domain/privileges.js'
 import { DecisionForm, Empty, PageHead } from '../components/ui.jsx'
@@ -69,7 +69,7 @@ function taskRequest(state, task) {
 }
 
 function taskBlock(state, task) {
-  if (task.type === 'request') return approvalBlock(state, taskRequest(state, task), 'request')
+  if (task.type === 'request') return firstStageApprovalBlock(state, taskRequest(state, task))
   if (task.type === 'quotation') return approvalBlock(state, taskRequest(state, task), 'quotation')
   if (task.type === 'increase') return approvalBlock(state, taskRequest(state, task), 'po_waybill')
   if (task.type === 'schedule') {

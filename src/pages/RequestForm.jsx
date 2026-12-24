@@ -89,7 +89,7 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
     ? 'Propose the new details. The MD and the site admin see this Edit Request. If they approve it, the new details replace the current ones.'
     : existing?.status === 'returned'
       ? 'Update the request from the comments, then resubmit. The approval chain starts again.'
-      : 'Save the request, then add the initiating documents and submit it for approval.'
+      : 'Save the request, then add the first stage and submit it for approval.'
 
   return (
     <>
