@@ -206,7 +206,7 @@ export function SupplierDetail({ id }) {
 }
 
 function CollapsibleCard({ id, title, children }) {
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(false)
   return (
     <article className="card card-pad supplier-section">
       <button

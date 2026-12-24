@@ -170,6 +170,13 @@ export function navFor(user) {
   })
   const myDesk = ['#/desk', '#/requests', '#/projects'].map((href) => takeNav(allowed, href)).filter(Boolean)
   if (myDesk.length) myDesk[0] = { ...myDesk[0], section: 'My Desk' }
+  const notifications = takeNav(allowed, '#/notifications')
+  if (user.role === 'management') {
+    const insight = ['#/activity', '#/payments', '#/suppliers', '#/reports'].map((href) => takeNav(allowed, href)).filter(Boolean)
+    if (insight.length) insight[0] = { ...insight[0], section: 'Insight' }
+    const next = [...myDesk, notifications, ...insight].filter(Boolean)
+    return next.length ? next : [{ href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' }]
+  }
   const rest = NAV_ORDER.map((href) => takeNav(allowed, href)).filter(Boolean)
   const main = isAccountsDepartment(user)
     ? rest.filter((item) => item.href !== '#/payments' && item.href !== '#/reports')
