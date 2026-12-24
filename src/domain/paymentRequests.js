@@ -199,6 +199,21 @@ function uniqueNumbers(values, min, max) {
     .sort((a, b) => a - b)
 }
 
+export function paymentSchedulePayload(source = {}) {
+  const scheduleType = source.scheduleType === 'recurrent' ? 'recurrent' : source.scheduleType === 'one-off' ? 'one-off' : ''
+  return {
+    scheduleType,
+    scheduleDate: String(source.scheduleDate || (scheduleType === 'one-off' ? source.expectedDate : '') || '').trim(),
+    frequency: source.frequency || source.recurrence?.frequency || '',
+    weekdays: source.weekdays || source.recurrence?.weekdays || [],
+    monthDays: source.monthDays || source.recurrence?.monthDays || [],
+  }
+}
+
+export function hasPaymentSchedule(item) {
+  return !parsePaymentSchedule(paymentSchedulePayload(item)).error
+}
+
 export function parsePaymentSchedule(payload) {
   const scheduleType = payload?.scheduleType === 'recurrent' ? 'recurrent' : payload?.scheduleType === 'one-off' ? 'one-off' : ''
   if (!scheduleType) return { error: 'Choose one-off or recurrent.' }
@@ -420,6 +435,37 @@ export function normalizePaymentRequest(item) {
 
 export function paymentRequestKindLabel(kind) {
   return PAYMENT_REQUEST_KINDS.find((item) => item.id === kind)?.label || 'Part payment'
+}
+
+export function paymentRequestsTab(tab) {
+  return tab === 'accepted' || tab === 'returned' ? tab : 'open'
+}
+
+export function paymentRequestsListHash(tab = 'open') {
+  const next = paymentRequestsTab(tab)
+  return next === 'open' ? '#/payment-requests' : `#/payment-requests/${next}`
+}
+
+export function paymentRequestsFromParam(tab = 'open') {
+  const next = paymentRequestsTab(tab)
+  return next === 'open' ? 'payment-requests' : `payment-requests/${next}`
+}
+
+export function paymentRequestsHashFromParam(from) {
+  if (from === 'payment-requests') return '#/payment-requests'
+  if (from === 'payment-requests/accepted') return '#/payment-requests/accepted'
+  if (from === 'payment-requests/returned') return '#/payment-requests/returned'
+  return ''
+}
+
+export function paymentRequestDetailHash(id, tab = 'open') {
+  const next = paymentRequestsTab(tab)
+  return next === 'open' ? `#/payment-requests/${id}` : `#/payment-requests/${id}?tab=${next}`
+}
+
+export function paymentRequestStageLabel(item) {
+  if (!item?.invoiceApproved) return ''
+  return String(item.invoiceStageLabel || '').trim()
 }
 
 export function paymentRequestDisplayStatus(item) {

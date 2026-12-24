@@ -287,6 +287,7 @@ p { margin: 0; }
 .rq-status { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 7px 14px; font-weight: 700; background: #e7f0f6; color: var(--purple-deep); border: 1px solid #c5d7e8; white-space: nowrap; }
 .rq-status-dot { width: 8px; height: 8px; border-radius: 99px; background: currentColor; flex: none; }
 .rq-drawer-bar { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.rq-payreq-return { flex: none; }
 .rq-drawer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; align-items: center; }
 .rq-drawer-actions .btn { border-radius: 12px; gap: 8px; height: 42px; padding: 0 14px; }
 .request-drawer .drawer-bar.has-request-bar .drawer-title,
@@ -329,6 +330,7 @@ p { margin: 0; }
 .rq-exec-date header { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
 .rq-exec-date p { margin: 0; }
 .rq-payreq-after-close { margin: 8px 0 0; font-size: 0.95rem; }
+.payreq-account-nav { margin: 0 0 16px; }
 .pay-choice { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0; }
 .pay-choice legend { padding: 0 6px; color: var(--muted); font-size: 0.86rem; font-weight: 700; }
 .pay-choice-grid { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1177,6 +1179,7 @@ p { margin: 0; }
   .rq-head { flex-direction: column; }
   .rq-head .rq-mark { align-items: flex-start; }
   .rq-status-pair { justify-content: flex-start; }
+  .rq-payreq-return { display: none; }
   .rq-drawer-bar { flex-wrap: wrap; }
   .rq-drawer-actions { width: 100%; justify-content: flex-start; }
   .request-drawer .drawer-bar.has-request-bar { flex-wrap: wrap; }

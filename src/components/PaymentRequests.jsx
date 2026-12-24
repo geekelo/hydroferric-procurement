@@ -15,6 +15,7 @@ import {
   canManageReturnedPaymentRequest,
   canReturnPaymentRequestRecord,
   canSchedulePaymentRequest,
+  hasPaymentSchedule,
   invoiceStagesFor,
   isPaymentRequestKind,
   parsePaymentSchedule,
@@ -22,8 +23,10 @@ import {
   paymentIsDeleted,
   paymentRequestDisplayStatus,
   paymentRequestKindLabel,
+  paymentRequestsFromParam,
   paymentRequestsOf,
   paymentScheduleLabel,
+  paymentSchedulePayload,
 } from '../domain/paymentRequests.js'
 import { personName, supplierAccount, supplierById } from '../domain/selectors.js'
 import { activeVendors, canReviewVendorOnRequest, vendorReviewFor, vendorsOnRequestPayments, withVendorDefaults } from '../domain/vendors.js'
@@ -49,6 +52,11 @@ const EMPTY_FORM = {
   bankCode: '',
   paymentDetails: '',
   expectedDate: '',
+  scheduleType: 'one-off',
+  scheduleDate: '',
+  frequency: 'weekly',
+  weekdays: [],
+  monthDays: [],
 }
 
 const EMPTY_SCHEDULE = {
@@ -57,6 +65,16 @@ const EMPTY_SCHEDULE = {
   frequency: 'weekly',
   weekdays: [],
   monthDays: [],
+}
+
+function scheduleFromItem(item) {
+  return {
+    scheduleType: item?.scheduleType || 'one-off',
+    scheduleDate: item?.scheduleDate || item?.expectedDate || '',
+    frequency: item?.recurrence?.frequency || 'weekly',
+    weekdays: item?.recurrence?.weekdays || [],
+    monthDays: item?.recurrence?.monthDays || [],
+  }
 }
 
 function toggleNumber(list, value) {
@@ -147,6 +165,8 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       return 'Enter the bank details.'
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(form.expectedDate)) return 'Enter the expected date of payment.'
+    const parsed = parsePaymentSchedule(paymentSchedulePayload(form))
+    if (parsed.error) return parsed.error
     return ''
   }
 
@@ -173,6 +193,11 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       bankCode: form.bankCode,
       paymentDetails: form.paymentDetails,
       expectedDate: form.expectedDate,
+      scheduleType: form.scheduleType,
+      scheduleDate: form.scheduleType === 'one-off' ? (form.scheduleDate || form.expectedDate) : '',
+      frequency: form.frequency,
+      weekdays: form.weekdays,
+      monthDays: form.monthDays,
       fromPaymentRequestId,
     })
     setOpen(false)
@@ -200,14 +225,23 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       bankCode: item.bankCode || '',
       paymentDetails: item.paymentDetails || '',
       expectedDate: '',
+      ...scheduleFromItem(item),
+      scheduleDate: '',
     })
     setFormError('')
     setOpen(true)
   }
 
   function openSchedule(item) {
+    if (hasPaymentSchedule(item)) {
+      store.schedulePaymentRequest({
+        requestId: request.id,
+        paymentRequestId: item.id,
+      })
+      return
+    }
     setScheduling(item)
-    setSchedule({ ...EMPTY_SCHEDULE, scheduleDate: item.expectedDate || '' })
+    setSchedule({ ...EMPTY_SCHEDULE, ...scheduleFromItem(item), scheduleDate: item.scheduleDate || item.expectedDate || '' })
     setScheduleError('')
   }
 
@@ -334,8 +368,26 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
             <textarea rows={2} value={form.paymentDetails} onChange={(event) => setField('paymentDetails', event.target.value)} placeholder="Any extra payment details or notes" />
           </Field>
           <Field label="Expected date of payment">
-            <input type="date" value={form.expectedDate} onChange={(event) => setField('expectedDate', event.target.value)} required />
+            <input
+              type="date"
+              value={form.expectedDate}
+              onChange={(event) => {
+                const expectedDate = event.target.value
+                setForm((current) => ({
+                  ...current,
+                  expectedDate,
+                  scheduleDate: current.scheduleType === 'one-off' && (!current.scheduleDate || current.scheduleDate === current.expectedDate)
+                    ? expectedDate
+                    : current.scheduleDate,
+                }))
+              }}
+              required
+            />
           </Field>
+          <ScheduleFields
+            schedule={form}
+            onChange={(next) => setForm((current) => ({ ...current, ...next }))}
+          />
           {formError ? <p className="file-error">{formError}</p> : null}
           <div className="btn-row">
             <button className="btn btn-ghost" type="button" onClick={() => { setOpen(false); setFromPaymentRequestId('') }}>Cancel</button>
@@ -369,58 +421,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       {scheduling || changing ? createPortal(
         <Modal title={changing ? `Change Schedule ${changing.number}` : `Schedule ${scheduling.number}`} wide onClose={() => { setScheduling(null); setChanging(null) }}>
           <form className="stack" onSubmit={submitSchedule} noValidate>
-            <Field label="Payment type">
-              <select value={schedule.scheduleType} onChange={(event) => setSchedule({ ...schedule, scheduleType: event.target.value })}>
-                {SCHEDULE_TYPES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-              </select>
-            </Field>
-            {schedule.scheduleType === 'one-off' ? (
-              <Field label="Payment date">
-                <input type="date" value={schedule.scheduleDate} onChange={(event) => setSchedule({ ...schedule, scheduleDate: event.target.value })} required />
-              </Field>
-            ) : (
-              <>
-                <Field label="Repeats">
-                  <select value={schedule.frequency} onChange={(event) => setSchedule({ ...schedule, frequency: event.target.value })}>
-                    {RECURRENCE_FREQUENCIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-                  </select>
-                </Field>
-                {schedule.frequency === 'weekly' || schedule.frequency === 'biweekly' ? (
-                  <fieldset className="pay-choice">
-                    <legend>Day or days of the week</legend>
-                    <div className="pay-choice-grid">
-                      {WEEKDAYS.map((day) => (
-                        <label key={day.id} className={`pay-choice-item ${schedule.weekdays.includes(day.id) ? 'on' : ''}`}>
-                          <input
-                            type="checkbox"
-                            checked={schedule.weekdays.includes(day.id)}
-                            onChange={() => setSchedule({ ...schedule, weekdays: toggleNumber(schedule.weekdays, day.id) })}
-                          />
-                          {day.label}
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                ) : null}
-                {schedule.frequency === 'monthly' ? (
-                  <fieldset className="pay-choice">
-                    <legend>Date or dates of the month</legend>
-                    <div className="pay-choice-grid dates">
-                      {MONTH_DATES.map((day) => (
-                        <label key={day} className={`pay-choice-item ${schedule.monthDays.includes(day) ? 'on' : ''}`}>
-                          <input
-                            type="checkbox"
-                            checked={schedule.monthDays.includes(day)}
-                            onChange={() => setSchedule({ ...schedule, monthDays: toggleNumber(schedule.monthDays, day) })}
-                          />
-                          {day}
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                ) : null}
-              </>
-            )}
+            <ScheduleFields schedule={schedule} onChange={setSchedule} />
             {scheduleError ? <p className="file-error">{scheduleError}</p> : null}
             <div className="btn-row">
               <button className="btn btn-ghost" type="button" onClick={() => { setScheduling(null); setChanging(null) }}>Cancel</button>
@@ -499,6 +500,65 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       />
     )
   }
+}
+
+function ScheduleFields({ schedule, onChange }) {
+  return (
+    <>
+      <Field label="Schedule">
+        <select value={schedule.scheduleType} onChange={(event) => onChange({ ...schedule, scheduleType: event.target.value })}>
+          {SCHEDULE_TYPES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+      </Field>
+      {schedule.scheduleType === 'one-off' ? (
+        <Field label="Payment date">
+          <input type="date" value={schedule.scheduleDate} onChange={(event) => onChange({ ...schedule, scheduleDate: event.target.value })} required />
+        </Field>
+      ) : (
+        <>
+          <Field label="Repeats">
+            <select value={schedule.frequency} onChange={(event) => onChange({ ...schedule, frequency: event.target.value })}>
+              {RECURRENCE_FREQUENCIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select>
+          </Field>
+          {schedule.frequency === 'weekly' || schedule.frequency === 'biweekly' ? (
+            <fieldset className="pay-choice">
+              <legend>Day or days of the week</legend>
+              <div className="pay-choice-grid">
+                {WEEKDAYS.map((day) => (
+                  <label key={day.id} className={`pay-choice-item ${schedule.weekdays.includes(day.id) ? 'on' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={schedule.weekdays.includes(day.id)}
+                      onChange={() => onChange({ ...schedule, weekdays: toggleNumber(schedule.weekdays, day.id) })}
+                    />
+                    {day.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+          {schedule.frequency === 'monthly' ? (
+            <fieldset className="pay-choice">
+              <legend>Date or dates of the month</legend>
+              <div className="pay-choice-grid dates">
+                {MONTH_DATES.map((day) => (
+                  <label key={day} className={`pay-choice-item ${schedule.monthDays.includes(day) ? 'on' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={schedule.monthDays.includes(day)}
+                      onChange={() => onChange({ ...schedule, monthDays: toggleNumber(schedule.monthDays, day) })}
+                    />
+                    {day}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+        </>
+      )}
+    </>
+  )
 }
 
 function PaymentRequestDescription({ text }) {
@@ -617,7 +677,7 @@ function PaymentRequestItem({
             <div><dt>Expected payment</dt><dd>{formatDate(item.expectedDate)}</dd></div>
             {item.note ? <div><dt>Note</dt><dd>{item.note}</dd></div> : null}
             {item.status === 'returned' && item.returnNote ? <div><dt>Returned</dt><dd>{item.returnNote}</dd></div> : null}
-            {item.scheduleType ? <div><dt>Schedule</dt><dd>{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate)}` : `${paymentScheduleLabel(item)}${item.scheduleDate ? ` · ${formatDate(item.scheduleDate)}` : ''}${item.recurrenceStopped ? ' · Stopped' : ''}`}</dd></div> : null}
+            {item.scheduleType ? <div><dt>Schedule</dt><dd>{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate || item.expectedDate)}` : `${paymentScheduleLabel(item)}${item.scheduleDate ? ` · ${formatDate(item.scheduleDate)}` : ''}${item.recurrenceStopped ? ' · Stopped' : ''}`}</dd></div> : null}
             {item.paymentId && !paymentIsDeleted(item) ? <div><dt>Payment</dt><dd><a href={`#/payments/${item.paymentId}`}>Open payment</a></dd></div> : null}
             {item.status === 'disbursed' && item.receiptName ? (
               <div>
@@ -637,6 +697,103 @@ function PaymentRequestItem({
       </div>
     </article>
   )
+}
+
+export function PaymentRequestDeskActions({ request, item, user, store, locked }) {
+  const [returning, setReturning] = useState(false)
+  const [returnNote, setReturnNote] = useState('')
+  const [returnError, setReturnError] = useState('')
+  const [scheduling, setScheduling] = useState(false)
+  const [schedule, setSchedule] = useState(EMPTY_SCHEDULE)
+  const [scheduleError, setScheduleError] = useState('')
+  const canSchedule = !locked && canSchedulePaymentRequest(user, request, item)
+  const canReturn = !locked && canReturnPaymentRequestRecord(user, request, item)
+  if (!canSchedule && !canReturn) return null
+
+  function openSchedule() {
+    if (hasPaymentSchedule(item)) {
+      store.schedulePaymentRequest({
+        requestId: request.id,
+        paymentRequestId: item.id,
+      })
+      return
+    }
+    setScheduling(true)
+    setSchedule({ ...EMPTY_SCHEDULE, ...scheduleFromItem(item), scheduleDate: item.scheduleDate || item.expectedDate || '' })
+    setScheduleError('')
+  }
+
+  function submitSchedule(event) {
+    event.preventDefault()
+    const parsed = parsePaymentSchedule(schedule)
+    if (parsed.error) {
+      setScheduleError(parsed.error)
+      return
+    }
+    store.schedulePaymentRequest({
+      requestId: request.id,
+      paymentRequestId: item.id,
+      ...schedule,
+    })
+    setScheduling(false)
+    setSchedule(EMPTY_SCHEDULE)
+    setScheduleError('')
+  }
+
+  function submitReturn(event) {
+    event.preventDefault()
+    if (returnNote.trim().length < 3) {
+      setReturnError('Say why the payment request is returned.')
+      return
+    }
+    store.setPaymentRequestStatus(request.id, item.id, 'returned', returnNote.trim())
+    setReturning(false)
+    setReturnNote('')
+    setReturnError('')
+  }
+
+  return (
+    <>
+      <div className="btn-row">
+        {canSchedule ? <button className="btn btn-primary" type="button" onClick={openSchedule}>Schedule</button> : null}
+        {canReturn ? <button className="btn btn-ghost" type="button" onClick={() => { setReturning(true); setReturnNote(''); setReturnError('') }}>Return</button> : null}
+      </div>
+      {scheduling ? createPortal(
+        <Modal title={`Schedule ${item.number}`} wide onClose={() => setScheduling(false)}>
+          <form className="stack" onSubmit={submitSchedule} noValidate>
+            <ScheduleFields schedule={schedule} onChange={setSchedule} />
+            {scheduleError ? <p className="file-error">{scheduleError}</p> : null}
+            <div className="btn-row">
+              <button className="btn btn-ghost" type="button" onClick={() => setScheduling(false)}>Cancel</button>
+              <button className="btn btn-primary" type="submit">Schedule payment</button>
+            </div>
+          </form>
+        </Modal>,
+        document.body,
+      ) : null}
+      {returning ? createPortal(
+        <Modal title="Return Payment Request" onClose={() => setReturning(false)}>
+          <form className="stack" onSubmit={submitReturn} noValidate>
+            <Field label="Reason">
+              <textarea rows={3} value={returnNote} onChange={(event) => setReturnNote(event.target.value)} required minLength={3} placeholder="Why this payment request is returned" />
+            </Field>
+            {returnError ? <p className="file-error">{returnError}</p> : null}
+            <div className="btn-row">
+              <button className="btn btn-ghost" type="button" onClick={() => setReturning(false)}>Cancel</button>
+              <button className="btn btn-primary" type="submit">Return</button>
+            </div>
+          </form>
+        </Modal>,
+        document.body,
+      ) : null}
+    </>
+  )
+}
+
+export function paymentRequestFullRequestHash(requestId, tab = 'open', extra = {}) {
+  const search = new URLSearchParams({ from: paymentRequestsFromParam(tab) })
+  if (extra.addSchedule) search.set('addSchedule', extra.addSchedule)
+  return `#/requests/${requestId}?${search.toString()}`
 }
 
 function VendorReviewLine({ review, state, showRequest = false }) {

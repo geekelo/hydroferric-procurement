@@ -28,6 +28,7 @@ import { Icon } from '../components/Icons.jsx'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { canDeleteRequest, projectPageHash } from '../domain/projects.js'
+import { paymentRequestsHashFromParam } from '../domain/paymentRequests.js'
 import { PaymentRequestsCard, VendorReviewsCard } from '../components/PaymentRequests.jsx'
 import { Chain, ConfirmDialog, DecisionForm, Empty, Field, InfoTip, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
@@ -70,10 +71,12 @@ export function RequestDetail({ id }) {
   const canAskEdit = canRequestEdit(state, user, request)
   const canSubmit = canEdit
   const canRemove = canDeleteRequest(user)
+  const paymentRequestsReturn = paymentRequestsHashFromParam(new URLSearchParams((window.location.hash.split('?')[1] || '')).get('from') || '')
 
   return (
     <div className="rq-page">
       <RequestDrawerBar>
+        {paymentRequestsReturn ? <a className="btn btn-ghost rq-payreq-return" href={paymentRequestsReturn}>Back to payment requests</a> : null}
         <nav className="crumbs" aria-label="Breadcrumb">
           <a href={projectPageHash(project, request.id)}>{project?.name || 'Project'}</a>
           <span aria-hidden="true">›</span>

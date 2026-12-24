@@ -5,7 +5,7 @@ import { canDelegateStage, canManageRequest, ensureRequestOfficers, requestCanRe
 import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js'
 import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, canUploadMobilizationReceipt, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, ensureDocumentFlows, ensureRequestComments, firstStageApprovalBlock, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
 import { CLOSE_OUTCOMES, CLOSE_OUTCOME_LABELS, EXECUTION_DATE_KINDS, JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetExecutionDates, canSetJobStatus, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
-import { canAddAnotherSchedule, canChangeRecurrentPayment, canCreatePaymentRequest, canDeletePayment, canDeletePaymentRequest, canManagePaymentSchedule, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, isPaymentRequestKind, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestKindLabel, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests } from './paymentRequests.js'
+import { canAddAnotherSchedule, canChangeRecurrentPayment, canCreatePaymentRequest, canDeletePayment, canDeletePaymentRequest, canManagePaymentSchedule, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, isPaymentRequestKind, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestKindLabel, paymentRequestScheduleDate, paymentRequestsOf, paymentSchedulePayload, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests } from './paymentRequests.js'
 import { createSeed } from './seed.js'
 import { canCreateProject, canDeleteProject, canDeleteRequest, canEditProject, ensureUncategorizedProject, isUncategorizedProject, uncategorizedProject } from './projects.js'
 import { PAYMENT_TERMS } from './filters.js'
@@ -2964,6 +2964,8 @@ function createPaymentRequest(state, action) {
   if (![resolvedBankName, resolvedAccountName, resolvedAccountNumber].some(Boolean)) return deny(state, 'Enter the bank details.')
   const expectedDate = String(action.expectedDate || '').trim()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expectedDate)) return deny(state, 'Enter the expected date of payment.')
+  const parsedSchedule = parsePaymentSchedule(paymentSchedulePayload({ ...action, expectedDate }))
+  if (parsedSchedule.error) return deny(state, parsedSchedule.error)
   const numbered = nextNumber(state.counters, 'paymentRequests', 'PRQ')
   const created = {
     id: uid('prq'),
@@ -2988,8 +2990,8 @@ function createPaymentRequest(state, action) {
     archived: false,
     archivedAt: null,
     archivedBy: null,
-    scheduleType: '',
-    scheduleDate: '',
+    scheduleType: parsedSchedule.schedule.scheduleType,
+    scheduleDate: parsedSchedule.schedule.scheduleType === 'one-off' ? parsedSchedule.schedule.scheduleDate : '',
     scheduleId: '',
     paymentId: '',
     seriesId: '',
@@ -3000,7 +3002,7 @@ function createPaymentRequest(state, action) {
     receiptName: '',
     receiptFileId: '',
     receiptType: '',
-    recurrence: { frequency: '', weekdays: [], monthDays: [] },
+    recurrence: parsedSchedule.schedule.recurrence,
     createdBy: user.id,
     createdAt: nowIso(),
     statusBy: user.id,
@@ -3248,7 +3250,7 @@ function schedulePaymentRequest(state, action) {
   const paymentRequest = paymentRequestsOf(request).find((item) => item.id === action.paymentRequestId)
   if (!paymentRequest) return deny(state, 'Payment request not found.')
   if (!canSchedulePaymentRequest(user, request, paymentRequest)) return deny(state, 'Accounts schedules a pending payment request.')
-  const parsed = parsePaymentSchedule(action)
+  const parsed = parsePaymentSchedule(action.scheduleType ? action : paymentSchedulePayload(paymentRequest))
   if (parsed.error) return deny(state, parsed.error)
   const scheduledItem = {
     ...paymentRequest,
@@ -3363,13 +3365,13 @@ function resendPaymentRequest(state, { requestId, paymentRequestId }) {
     archived: false,
     archivedAt: null,
     archivedBy: null,
-    scheduleType: '',
-    scheduleDate: '',
+    scheduleType: paymentRequest.scheduleType || '',
+    scheduleDate: paymentRequest.scheduleDate || '',
     scheduleId: '',
     paymentId: '',
     seriesId: '',
     recurrenceStopped: false,
-    recurrence: { frequency: '', weekdays: [], monthDays: [] },
+    recurrence: paymentRequest.recurrence || { frequency: '', weekdays: [], monthDays: [] },
     statusBy: user.id,
     statusAt: nowIso(),
   }

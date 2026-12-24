@@ -15,7 +15,8 @@ import { UNCATEGORIZED_PROJECT_ID, projectPageHash, uncategorizedRedirectHash } 
 import { Reports } from './pages/Reports.jsx'
 import { RequestDetail } from './pages/RequestDetail.jsx'
 import { RequestForm } from './pages/RequestForm.jsx'
-import { PaymentRequests } from './pages/PaymentRequests.jsx'
+import { PaymentRequestDetail, PaymentRequests } from './pages/PaymentRequests.jsx'
+import { paymentRequestsHashFromParam } from './domain/paymentRequests.js'
 import { Requests } from './pages/Requests.jsx'
 import { SupplierDetail, SupplierForm, Suppliers } from './pages/Suppliers.jsx'
 import { LoadingScreen } from './components/LoadingScreen.jsx'
@@ -137,6 +138,7 @@ function Workspace() {
     if (part === 'requests' && verb === 'edit-request') return <RequestForm key={`${key}-edit-request`} id={key} mode="edit-request" />
     if (part === 'requests' && key) return <RequestDetail key={`${key}?${query.toString()}`} id={key} />
     if (part === 'requests') return <Requests key={query.get('department') || 'all'} department={query.get('department') || ''} />
+    if (part === 'payment-requests' && key && key !== 'accepted' && key !== 'returned') return <PaymentRequestDetail key={key} id={key} tab={query.get('tab') === 'accepted' ? 'accepted' : query.get('tab') === 'returned' ? 'returned' : 'open'} />
     if (part === 'payment-requests') return <PaymentRequests key={`payment-requests-${key || 'open'}`} tab={key === 'returned' ? 'returned' : key === 'accepted' ? 'accepted' : 'open'} />
     if (part === 'account-requests') return <Requests key="account-requests" paymentView="account" />
     if (part === 'orders' && key) return <OrderDetail key={key} id={key} />
@@ -169,7 +171,8 @@ function Workspace() {
       ? '#/payments'
       : home
   const base = panelOpen ? nav.base || fallback : hash
-  const close = () => { window.location.hash = base }
+  const paymentRequestsReturn = panelOpen ? paymentRequestsHashFromParam(parseRoute(hash).search.get('from') || '') : ''
+  const close = () => { window.location.hash = paymentRequestsReturn || base }
   const drawerTitle = request?.number || schedule?.number || payment?.number || (paymentPanel ? 'Payment' : 'Requisition')
   return (
     <Shell hash={base}>
