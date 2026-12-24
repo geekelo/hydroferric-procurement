@@ -115,7 +115,7 @@ export function RequestDetail({ id }) {
         <div>
           <h1>{shownStatus === 'flagged' ? <><Icon name="flag" size={20} /> </> : null}{request.title}</h1>
           <p className="lead">{request.justification}</p>
-          <p className="rq-creator"><Icon name="admin" size={16} /> Created by <strong>{personName(state, request.requesterId)}</strong> · OIC <strong>{personName(state, requestOfficerId(request))}</strong></p>
+          <p className="rq-creator"><Icon name="admin" size={16} /> Created by <strong>{personName(state, request.requesterId)}</strong></p>
         </div>
         <div className="rq-mark">
           <small>Request status</small>
@@ -141,7 +141,6 @@ export function RequestDetail({ id }) {
             <RqFact icon="flag" label="Urgency"><span className={`badge tone-${urgencyTone}`}>{urgency?.label || request.urgency}</span></RqFact>
           </div>
           <div>
-            <RqFact icon="admin" label="Creator">{personName(state, request.requesterId)}</RqFact>
             <RqFact icon="admin" label="OIC">{personName(state, requestOfficerId(request))}</RqFact>
             <RqFact icon="project" label="Project"><a href={`#/projects/${project?.id}`}>{project?.name}</a></RqFact>
             <RqFact icon="quotes" label="Description">{request.justification}</RqFact>

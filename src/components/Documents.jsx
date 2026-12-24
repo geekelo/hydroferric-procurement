@@ -213,7 +213,7 @@ function RequestPopupHead({ request, project, state }) {
       <span className="req-ico"><Icon name="file" size={18} /></span>
       <span className="popup-copy">
         <strong>{request.number} <span>|</span> {request.title}</strong>
-        <span>Requisition for {project?.name} · Creator: {personName(state, request.requesterId)} · OIC: {personName(state, requestOfficerId(request))} · Requested on {formatWhen(requestedAt(request))}</span>
+        <span>Requisition for {project?.name} · Creator: {personName(state, request.requesterId)} · Requested on {formatWhen(requestedAt(request))}</span>
       </span>
       <StatusBadge map={REQUEST_STATUS} status={displayStatus(state, request)} />
     </div>
@@ -226,7 +226,6 @@ function RequisitionFacts({ state, request, project }) {
   return (
     <section className="req-facts">
       <div>
-        <Fact icon="admin" label="Creator">{personName(state, request.requesterId)}</Fact>
         <Fact icon="admin" label="OIC">{personName(state, requestOfficerId(request))}</Fact>
         <Fact icon="building" label="Department">{request.department}</Fact>
         <Fact icon="flag" label="Urgency"><span className={`badge tone-${tone}`}>{urgency?.label || request.urgency}</span></Fact>
