@@ -354,7 +354,7 @@ function CloseRequestDialog({ request, figures, onCancel, onSubmit }) {
         </Field>
         <label className={`pay-choice-item close-understand ${understandNoReopen ? 'on' : ''}`}>
           <input type="checkbox" checked={understandNoReopen} onChange={(event) => setUnderstandNoReopen(event.target.checked)} />
-          Do you understand that once closed you can no longer reopen this request? Yes
+          Yes, I understand that once closed you can no longer reopen this request
         </label>
         <fieldset className="pay-choice">
           <legend>Are you closing, abandoning or completing?</legend>
