@@ -627,7 +627,6 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
               <strong>{docsOpen ? 'Hide documents' : 'Show documents'}</strong>
               <small>{rows.length} {rows.length === 1 ? 'document' : 'documents'} uploaded</small>
             </span>
-            <span className="doc-files-toggle-count">{rows.length}</span>
           </button>
           {docsOpen ? (
             <div className="doc-tiles" id={`stage-docs-${step.id}`}>
@@ -747,13 +746,7 @@ function DocumentCard({ state, request, file, canApprove, canMarkPaid, canUpload
   return (
     <div className={`doc-tile tone-${tone} ${focused ? 'focus' : ''}`} id={`doc-${file.id}`}>
       <button className="doc-tile-open" type="button" title={`View ${file.name}`} aria-label={`View ${file.name}`} onClick={() => setViewing(true)}>
-        <span className="doc-tile-top">
-          <span className={`doc-chip tone-${tone}`} aria-hidden="true">{kind}</span>
-          <span className="doc-tile-view-mark" aria-hidden="true">
-            <Icon name="eye" size={16} />
-            View
-          </span>
-        </span>
+        <span className={`doc-chip tone-${tone}`} aria-hidden="true">{kind}</span>
         <strong>{file.flagged ? <><Icon name="flag" size={13} /> </> : null}{file.name}</strong>
         {file.description ? <span className="doc-tile-desc">{file.description}</span> : null}
         <span className="doc-tile-meta">

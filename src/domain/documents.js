@@ -1,5 +1,6 @@
 import { canManageRequest, isRequestCreator, isRequestOfficer } from './desk.js'
 import { hasPrivilege } from './privileges.js'
+import { canOpenRequest } from './visibility.js'
 import { approvalCandidates, usersForLevel } from './workflow.js'
 
 export const DEFAULT_DOCUMENT_STEPS = [
@@ -206,8 +207,7 @@ export const COMMENT_ARCHIVE_DAYS = 30
 
 export function canResolveRequestComments(user, request) {
   if (!user || !request || user.active === false) return false
-  if (request.requesterId === user.id || isRequestOfficer(user, request)) return true
-  return user.role === 'requester' && request.department === user.department
+  return user.role === 'admin' || isRequestOfficer(user, request)
 }
 
 export function commentRequestHref(comment) {
@@ -281,10 +281,17 @@ export function commentsForRequest(state, requestId) {
   return [...(request?.comments || [])].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
 }
 
+// Notifications → Comments: MD, finance, site admin, the creator, the OIC,
+// and people assigned to that request's approval or document stages.
+export function canSeeCommentInbox(state, user, request) {
+  if (!user || !request || user.active === false) return false
+  return canOpenRequest(state, user, request)
+}
+
 export function menuComments(state, user) {
   const rows = []
   for (const request of state.requests || []) {
-    if (!canCommentOnRequest(user, state, request)) continue
+    if (!canSeeCommentInbox(state, user, request)) continue
     for (const comment of request.comments || []) {
       if (comment.hidden) continue
       rows.push({

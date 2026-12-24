@@ -238,7 +238,6 @@ p { margin: 0; }
 .doc-files-toggle-copy { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .doc-files-toggle-copy strong { font-size: 0.98rem; line-height: 1.2; }
 .doc-files-toggle-copy small { color: var(--muted); font-size: 0.78rem; font-weight: 600; }
-.doc-files-toggle-count { min-width: 28px; height: 28px; display: grid; place-items: center; flex: none; border-radius: 999px; background: white; color: var(--purple-deep); font-size: 0.82rem; font-weight: 800; border: 1px solid #c5d4e4; }
 .doc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; animation: doc-reveal 0.22s ease; }
 @keyframes doc-reveal { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .doc-tile { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-top-width: 4px; border-radius: 14px; background: white; overflow: hidden; }
@@ -248,9 +247,7 @@ p { margin: 0; }
 .doc-tile.focus { outline: 2px solid var(--purple); box-shadow: 0 0 0 4px #2a5c8c22; }
 .doc-tile-open { flex: 1; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; width: 100%; padding: 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .doc-tile-open:hover, .doc-tile-open:focus-visible { background: #f4f8fb; }
-.doc-tile-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; width: 100%; margin-bottom: 4px; }
-.doc-tile-view-mark { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: #e7f0f6; color: var(--purple-deep); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.02em; }
-.doc-tile-open:hover .doc-tile-view-mark, .doc-tile-open:focus-visible .doc-tile-view-mark { background: var(--purple-deep); color: white; }
+.doc-tile-open .doc-chip { margin-bottom: 4px; }
 .doc-tile-open strong { overflow-wrap: anywhere; line-height: 1.25; }
 .doc-tile-desc { color: var(--ink); font-size: 0.86rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .doc-tile-meta { color: var(--muted); font-size: 0.78rem; }

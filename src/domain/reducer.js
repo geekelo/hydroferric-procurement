@@ -477,7 +477,7 @@ function resolveRequestComment(state, action) {
   const requestId = requestIdForComment(state, action)
   const { request, comment } = findRequestComment(state, requestId, action.commentId)
   if (!request) return deny(state, 'Request not found.')
-  if (!canResolveRequestComments(user, request)) return deny(state, 'The creator closes comments on this requisition.')
+  if (!canResolveRequestComments(user, request)) return deny(state, 'The OIC or the site admin closes comments on this requisition.')
   if (!comment) return deny(state, 'Comment not found.')
   if (comment.resolved) return state
   const note = String(action.resolutionNote || '').trim()
@@ -505,7 +505,7 @@ function hideRequestComment(state, action) {
   const requestId = requestIdForComment(state, action)
   const { request, comment } = findRequestComment(state, requestId, action.commentId)
   if (!request) return deny(state, 'Request not found.')
-  if (!canResolveRequestComments(user, request)) return deny(state, 'The creator hides a closed comment.')
+  if (!canResolveRequestComments(user, request)) return deny(state, 'The OIC or the site admin hides a closed comment.')
   if (!comment?.resolved) return deny(state, 'Close the comment before hiding it.')
   const next = {
     ...request,
@@ -525,7 +525,7 @@ function archiveRequestComment(state, action) {
   const requestId = requestIdForComment(state, action)
   const { request, comment } = findRequestComment(state, requestId, action.commentId)
   if (!request) return deny(state, 'Request not found.')
-  if (!canResolveRequestComments(user, request)) return deny(state, 'The creator archives closed comments on this requisition.')
+  if (!canResolveRequestComments(user, request)) return deny(state, 'The OIC or the site admin archives closed comments on this requisition.')
   if (!comment?.resolved) return deny(state, 'Close the comment before archiving it.')
   const archived = Boolean(action.archived)
   const next = {
@@ -2204,7 +2204,7 @@ function closeRequest(state, action) {
   const id = action.id || action.requestId
   const request = state.requests.find((item) => item.id === id)
   if (!request) return deny(state, 'Request not found.')
-  if (!canCloseRequest(user, request)) return deny(state, 'The creator closes this request.')
+  if (!canCloseRequest(user, request)) return deny(state, 'The OIC closes this request.')
   if (requestActionsLocked(state, request)) return deny(state, 'This request is locked.')
   if (requestIsClosed(request)) return deny(state, 'This request is already closed.')
   const allPaymentMade = action.allPaymentMade === true || action.allPaymentMade === 'yes'

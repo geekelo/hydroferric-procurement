@@ -37,12 +37,12 @@ export function Comments({ embedded = false }) {
   return (
     <div className="cm-page">
       {embedded ? (
-        <p className="hint"><InfoTip label="Comments instructions">New comments stay open until the creator closes them. Closed comments move to archive after 30 days, grouped by year and month.</InfoTip></p>
+        <p className="hint"><InfoTip label="Comments instructions">New comments stay open until the OIC or the site admin closes them. Closed comments move to archive after 30 days, grouped by year and month.</InfoTip></p>
       ) : (
         <PageHead
           kicker="Comments"
           title="Comments"
-          info="New comments stay open until the creator closes them. Closed comments move to archive after 30 days, grouped by year and month."
+          info="New comments stay open until the OIC or the site admin closes them. Closed comments move to archive after 30 days, grouped by year and month."
         />
       )}
 

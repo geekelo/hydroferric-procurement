@@ -44,7 +44,7 @@ export function Requests({ department: initialDepartment = '', paymentView = '',
   const lead = paymentView === 'open'
     ? (returnedTab
       ? 'Payment requests accounts sent back. Open a row to follow that requisition.'
-      : 'Requests waiting on accounts. These are processing, unpaid, partly paid, or paid until the creator closes them.')
+      : 'Requests waiting on accounts. These are processing, unpaid, partly paid, or paid until the OIC closes them.')
     : paymentView === 'account'
       ? 'Requests with payment statuses, from processing through partly paid, paid, completed, paused and abandoned.'
       : 'Requests you created, and requests where you are the OIC. Open a row to follow that requisition.'
