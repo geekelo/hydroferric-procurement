@@ -28,7 +28,7 @@ import { Icon } from '../components/Icons.jsx'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { canDeleteRequest, projectPageHash } from '../domain/projects.js'
-import { paymentRequestsHashFromParam } from '../domain/paymentRequests.js'
+import { paymentRequestsHashFromParam, paymentRequestsOf } from '../domain/paymentRequests.js'
 import { PaymentRequestsCard, VendorReviewsCard } from '../components/PaymentRequests.jsx'
 import { Chain, ConfirmDialog, DecisionForm, Empty, Field, InfoTip, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
@@ -39,6 +39,7 @@ export function RequestDetail({ id }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [closeOpen, setCloseOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [requestTab, setRequestTab] = useState(() => (requestFocus().addSchedule ? 'cash' : 'approval'))
   const request = state.requests.find((item) => item.id === id)
   if (!request) return <Empty title="Request Not Found" />
   if (request.listedOnly || !canOpenRequest(state, user, request)) {
@@ -72,6 +73,9 @@ export function RequestDetail({ id }) {
   const canSubmit = canEdit
   const canRemove = canDeleteRequest(user)
   const paymentRequestsReturn = paymentRequestsHashFromParam(new URLSearchParams((window.location.hash.split('?')[1] || '')).get('from') || '')
+  const approvalCount = documentStepsFor(request).length
+  const cashCount = paymentRequestsOf(request).length
+  const approvalTab = requestTab !== 'cash'
 
   return (
     <div className="rq-page">
@@ -173,11 +177,39 @@ export function RequestDetail({ id }) {
       {request.status === 'returned' ? <Notice tone="warn">Returned. Edit the request and resubmit so the approval chain can start again.</Notice> : null}
       {request.status === 'approved' && canSource ? <Notice>Approved. Collect at least two supplier quotations, then recommend one.</Notice> : null}
       <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={locked ? null : quoteLevel} />
-      <article className="card rq-card">
-        <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip></h2>
-        <DocumentWorkflow request={request} allowed={canFileOnRequest(user, request, project)} focusStage={focus.stage} focusDocument={focus.document} hideFlowInfo />
-      </article>
-      <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
+      <div className="cm-tabs rq-request-tabs" role="tablist" aria-label="Request sections">
+        <button
+          className={`cm-tab ${approvalTab ? 'on' : ''}`}
+          type="button"
+          role="tab"
+          id="rq-tab-approval"
+          aria-selected={approvalTab}
+          aria-controls="rq-panel-approval"
+          onClick={() => setRequestTab('approval')}
+        >
+          Approval Requests ({approvalCount})
+        </button>
+        <button
+          className={`cm-tab ${approvalTab ? '' : 'on'}`}
+          type="button"
+          role="tab"
+          id="rq-tab-cash"
+          aria-selected={!approvalTab}
+          aria-controls="rq-panel-cash"
+          onClick={() => setRequestTab('cash')}
+        >
+          Cash Requests ({cashCount})
+        </button>
+      </div>
+      <div id="rq-panel-approval" role="tabpanel" aria-labelledby="rq-tab-approval" hidden={!approvalTab}>
+        <article className="card rq-card">
+          <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip></h2>
+          <DocumentWorkflow request={request} allowed={canFileOnRequest(user, request, project)} focusStage={focus.stage} focusDocument={focus.document} hideFlowInfo />
+        </article>
+      </div>
+      <div id="rq-panel-cash" role="tabpanel" aria-labelledby="rq-tab-cash" hidden={approvalTab}>
+        <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
+      </div>
       {canClose ? (
         <article className="card rq-card">
           <h2 className="rq-h2">Close Request <InfoTip label="Close request instructions">The OIC closes the request. Job status is required on the close form. Once closed it cannot be reopened, and edit status becomes Closed.</InfoTip></h2>

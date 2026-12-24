@@ -305,6 +305,9 @@ p { margin: 0; }
 .rq-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .rq-pair > .rq-card, .rq-pair > .cm-card { min-width: 0; height: 100%; }
 .rq-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.rq-request-tabs { margin: 0; }
+.rq-page > [role="tabpanel"][hidden] { display: none; }
+.rq-page > [role="tabpanel"] { min-width: 0; }
 .rq-job-status { max-width: 320px; }
 .rq-job-status select { width: 100%; border: 1px solid var(--line); background: white; border-radius: 10px; padding: 9px 11px; }
 .rq-payreq-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
