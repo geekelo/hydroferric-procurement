@@ -958,11 +958,11 @@ export function CommentEntry({ state, request, comment, openResolve = false, foc
             <Icon name="check" size={14} />
             <span>Closed{comment.resolvedBy ? ` by ${personName(state, comment.resolvedBy)}` : ''}{comment.resolutionNote ? ` · ${comment.resolutionNote}` : ''}{comment.archived ? ` · Archived to ${monthLabel(monthKey(comment.resolvedAt || comment.at), true)}` : ''}{comment.hidden ? ' · Hidden from the comments list' : ''}</span>
           </span>
-        ) : canResolve ? (
+        ) : canResolve && !resolving ? (
           <button className="btn btn-small btn-primary cm-open-resolve" type="button" onClick={() => setResolving(true)}>
             <Icon name="check" size={16} /> Close
           </button>
-        ) : (
+        ) : canResolve ? null : (
           <span className="cm-state open">OPEN</span>
         )}
         {comment.resolved && !comment.hidden && canResolve ? (
