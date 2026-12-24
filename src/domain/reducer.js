@@ -3,7 +3,7 @@ import { roleLabel } from './constants.js'
 import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privileges.js'
 import { canDelegateStage, canManageRequest, ensureRequestOfficers, requestCanRevise, requestOfficerId } from './desk.js'
 import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js'
-import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, ensureDocumentFlows, firstStageApprovalBlock, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
+import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, ensureDocumentFlows, ensureRequestComments, firstStageApprovalBlock, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
 import { CLOSE_OUTCOMES, CLOSE_OUTCOME_LABELS, EXECUTION_DATE_KINDS, JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetExecutionDates, canSetJobStatus, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
 import { canAddAnotherSchedule, canChangeRecurrentPayment, canCreatePaymentRequest, canDeletePayment, canDeletePaymentRequest, canManagePaymentSchedule, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests } from './paymentRequests.js'
 import { createSeed } from './seed.js'
@@ -93,7 +93,6 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
     uploadedAt: nowIso(),
     status: 'pending',
     description: about,
-    comments: [],
     paymentStatus: category === 'mobilization' ? 'pending' : '',
     receiptName: '',
     receiptDescription: '',
@@ -442,103 +441,101 @@ function setMobilizationPayment(state, { projectId, documentId, paymentStatus })
   )
 }
 
-function addDocumentComment(state, { projectId, documentId, text }) {
+function requestIdForComment(state, { requestId, projectId, documentId }) {
+  if (requestId) return requestId
+  const { document } = findFiledDocument(state, projectId, documentId)
+  return document?.requestId || ''
+}
+
+function findRequestComment(state, requestId, commentId) {
+  const request = state.requests.find((item) => item.id === requestId)
+  const comment = (request?.comments || []).find((item) => item.id === commentId)
+  return { request, comment }
+}
+
+function addRequestComment(state, action) {
   const user = actor(state)
-  const { project, document } = findFiledDocument(state, projectId, documentId)
-  if (!document) return deny(state, 'Document not found.')
-  const request = state.requests.find((item) => item.id === document.requestId)
-  if (!canCommentOnRequest(user, state, request)) return deny(state, 'Anyone on this request can comment on a document stage.')
-  const body = String(text || '').trim()
+  const requestId = requestIdForComment(state, action)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (!canCommentOnRequest(user, state, request)) return deny(state, 'Anyone on this request can comment.')
+  const body = String(action.text || '').trim()
   if (!body) return deny(state, 'Write a comment.')
   const comment = { id: uid('cmt'), text: body, authorId: user.id, at: nowIso(), resolved: false, hidden: false, resolutionNote: '' }
-  const next = {
-    ...project,
-    documents: project.documents.map((item) => item.id === documentId ? { ...item, comments: [...(item.comments || []), comment] } : item),
-  }
-  let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
-  if (request) nextState = recordRequestHistory(nextState, request.id, user.id, 'Document comment added', `${document.name}: ${body}`)
+  const next = { ...request, comments: [...(request.comments || []), comment] }
+  let nextState = { ...state, requests: mapById(state.requests, request.id, () => next) }
+  nextState = recordRequestHistory(nextState, request.id, user.id, 'Comment added', body)
   return flash(
-    audit(nextState, 'Comment added', 'project', projectId, `${document.name}: ${body}`),
+    audit(nextState, 'Comment added', 'request', request.id, `${request.number}: ${body}`),
     'good',
     'Comment added.',
   )
 }
 
-function resolveDocumentComment(state, { projectId, documentId, commentId, resolutionNote }) {
+function resolveRequestComment(state, action) {
   const user = actor(state)
-  const { project, document } = findFiledDocument(state, projectId, documentId)
-  if (!document) return deny(state, 'Document not found.')
-  const request = state.requests.find((item) => item.id === document.requestId)
+  const requestId = requestIdForComment(state, action)
+  const { request, comment } = findRequestComment(state, requestId, action.commentId)
+  if (!request) return deny(state, 'Request not found.')
   if (!canResolveRequestComments(user, request)) return deny(state, 'The creator closes comments on this requisition.')
-  const comment = (document.comments || []).find((item) => item.id === commentId)
   if (!comment) return deny(state, 'Comment not found.')
   if (comment.resolved) return state
-  const note = String(resolutionNote || '').trim()
+  const note = String(action.resolutionNote || '').trim()
   const next = {
-    ...project,
-    documents: project.documents.map((item) => item.id === documentId ? {
-      ...item,
-      comments: item.comments.map((entry) => entry.id === commentId ? {
-        ...entry,
-        resolved: true,
-        resolvedBy: user.id,
-        resolvedAt: nowIso(),
-        resolutionNote: note,
-      } : entry),
-    } : item),
+    ...request,
+    comments: request.comments.map((entry) => entry.id === comment.id ? {
+      ...entry,
+      resolved: true,
+      resolvedBy: user.id,
+      resolvedAt: nowIso(),
+      resolutionNote: note,
+    } : entry),
   }
-  let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
-  if (request) nextState = recordRequestHistory(nextState, request.id, user.id, 'Document comment closed', document.name)
+  let nextState = { ...state, requests: mapById(state.requests, request.id, () => next) }
+  nextState = recordRequestHistory(nextState, request.id, user.id, 'Comment closed', request.number)
   return flash(
-    audit(nextState, 'Comment closed', 'project', projectId, document.name),
+    audit(nextState, 'Comment closed', 'request', request.id, request.number),
     'good',
     'Comment closed.',
   )
 }
 
-function hideDocumentComment(state, { projectId, documentId, commentId }) {
+function hideRequestComment(state, action) {
   const user = actor(state)
-  const { project, document } = findFiledDocument(state, projectId, documentId)
-  if (!document) return deny(state, 'Document not found.')
-  const request = state.requests.find((item) => item.id === document.requestId)
+  const requestId = requestIdForComment(state, action)
+  const { request, comment } = findRequestComment(state, requestId, action.commentId)
+  if (!request) return deny(state, 'Request not found.')
   if (!canResolveRequestComments(user, request)) return deny(state, 'The creator hides a closed comment.')
-  const comment = (document.comments || []).find((item) => item.id === commentId)
   if (!comment?.resolved) return deny(state, 'Close the comment before hiding it.')
   const next = {
-    ...project,
-    documents: project.documents.map((item) => item.id === documentId ? {
-      ...item,
-      comments: item.comments.map((entry) => entry.id === commentId ? { ...entry, hidden: true } : entry),
-    } : item),
+    ...request,
+    comments: request.comments.map((entry) => entry.id === comment.id ? { ...entry, hidden: true } : entry),
   }
-  let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
-  if (request) nextState = recordRequestHistory(nextState, request.id, user.id, 'Document comment hidden', document.name)
+  let nextState = { ...state, requests: mapById(state.requests, request.id, () => next) }
+  nextState = recordRequestHistory(nextState, request.id, user.id, 'Comment hidden', request.number)
   return flash(
-    audit(nextState, 'Comment hidden', 'project', projectId, document.name),
+    audit(nextState, 'Comment hidden', 'request', request.id, request.number),
     'good',
     'Closed comment hidden from the comments list.',
   )
 }
 
-function archiveDocumentComment(state, { projectId, documentId, commentId, archived }) {
+function archiveRequestComment(state, action) {
   const user = actor(state)
-  const { project, document } = findFiledDocument(state, projectId, documentId)
-  if (!document) return deny(state, 'Document not found.')
-  const request = state.requests.find((item) => item.id === document.requestId)
+  const requestId = requestIdForComment(state, action)
+  const { request, comment } = findRequestComment(state, requestId, action.commentId)
+  if (!request) return deny(state, 'Request not found.')
   if (!canResolveRequestComments(user, request)) return deny(state, 'The creator archives closed comments on this requisition.')
-  const comment = (document.comments || []).find((item) => item.id === commentId)
   if (!comment?.resolved) return deny(state, 'Close the comment before archiving it.')
+  const archived = Boolean(action.archived)
   const next = {
-    ...project,
-    documents: project.documents.map((item) => item.id === documentId ? {
-      ...item,
-      comments: item.comments.map((entry) => entry.id === commentId ? { ...entry, archived: Boolean(archived), archivedAt: archived ? nowIso() : null } : entry),
-    } : item),
+    ...request,
+    comments: request.comments.map((entry) => entry.id === comment.id ? { ...entry, archived, archivedAt: archived ? nowIso() : null } : entry),
   }
-  let nextState = { ...state, projects: mapById(state.projects, projectId, () => next) }
-  if (request) nextState = recordRequestHistory(nextState, request.id, user.id, archived ? 'Document comment archived' : 'Document comment restored', document.name)
+  let nextState = { ...state, requests: mapById(state.requests, request.id, () => next) }
+  nextState = recordRequestHistory(nextState, request.id, user.id, archived ? 'Comment archived' : 'Comment restored', request.number)
   return flash(
-    audit(nextState, archived ? 'Comment archived' : 'Comment restored', 'project', projectId, document.name),
+    audit(nextState, archived ? 'Comment archived' : 'Comment restored', 'request', request.id, request.number),
     'good',
     archived ? 'Comment archived by year and month.' : 'Comment restored to Closed.',
   )
@@ -549,36 +546,27 @@ function archiveCommentMonth(state, { month }) {
   const user = actor(state)
   let count = 0
   const stamp = nowIso()
-  const projects = state.projects.map((project) => ({
-    ...project,
-    documents: (project.documents || []).map((document) => {
-      if (!document.comments?.length) return document
-      const request = state.requests.find((item) => item.id === document.requestId)
-      if (!canResolveRequestComments(user, request)) return document
-      return {
-        ...document,
-        comments: document.comments.map((entry) => {
-          if (!entry.resolved || entry.hidden || entry.archived || monthKey(entry.resolvedAt || entry.at) !== month) return entry
-          count += 1
-          return { ...entry, archived: true, archivedAt: stamp }
-        }),
-      }
-    }),
-  }))
-  if (!count) return deny(state, 'No closed comments to archive for that month.')
-  let nextState = { ...state, projects }
-  const touched = new Set()
-  for (const project of projects) {
-    for (const document of project.documents || []) {
-      if (!document.requestId || touched.has(document.requestId)) continue
-      const archivedHere = (document.comments || []).some((entry) => entry.archived && entry.archivedAt === stamp)
-      if (!archivedHere) continue
-      touched.add(document.requestId)
-      nextState = recordRequestHistory(nextState, document.requestId, user.id, 'Closed comments archived', month)
+  const requests = state.requests.map((request) => {
+    if (!request.comments?.length) return request
+    if (!canResolveRequestComments(user, request)) return request
+    return {
+      ...request,
+      comments: request.comments.map((entry) => {
+        if (!entry.resolved || entry.hidden || entry.archived || monthKey(entry.resolvedAt || entry.at) !== month) return entry
+        count += 1
+        return { ...entry, archived: true, archivedAt: stamp }
+      }),
     }
+  })
+  if (!count) return deny(state, 'No closed comments to archive for that month.')
+  let nextState = { ...state, requests }
+  for (const request of requests) {
+    const archivedHere = (request.comments || []).some((entry) => entry.archived && entry.archivedAt === stamp)
+    if (!archivedHere) continue
+    nextState = recordRequestHistory(nextState, request.id, user.id, 'Closed comments archived', month)
   }
   return flash(
-    audit(nextState, 'Comments archived', 'project', 'comments', `${count} resolved ${count === 1 ? 'comment' : 'comments'} from ${month}`),
+    audit(nextState, 'Comments archived', 'request', 'comments', `${count} resolved ${count === 1 ? 'comment' : 'comments'} from ${month}`),
     'good',
     `${count} closed ${count === 1 ? 'comment' : 'comments'} archived.`,
   )
@@ -859,6 +847,7 @@ function saveRequest(state, payload) {
       quoteApproval: null,
       documentFlow: [],
       paymentRequests: [],
+      comments: [],
       history: [],
     },
     user.id,
@@ -3071,7 +3060,7 @@ function requestPaymentRecords(state, request, paymentRequest, userId) {
   }
 }
 
-export { ensureApprovedCosts, ensureDocumentFlows, ensureRequestOfficers }
+export { ensureApprovedCosts, ensureDocumentFlows, ensureRequestComments, ensureRequestOfficers }
 
 export function ensurePaymentProgress(state) {
   if (!state?.requests) return state
@@ -3629,7 +3618,7 @@ function restore(state, data) {
 }
 
 export function reducer(state, action) {
-  state = ensurePaymentProgress(ensureRecurrentPaymentInstances(ensureApprovedCosts(ensureDocumentFlows(ensureScheduledRequestPayments(ensureUncategorizedProject(sweepClosedCommentArchive(sweepFlaggedArchive(state))))))))
+  state = ensurePaymentProgress(ensureRecurrentPaymentInstances(ensureApprovedCosts(ensureDocumentFlows(ensureScheduledRequestPayments(ensureUncategorizedProject(sweepClosedCommentArchive(sweepFlaggedArchive(ensureRequestComments(state)))))))))
   const blocked = flagBlock(state, action)
   if (blocked) return deny(state, blocked)
   switch (action.type) {
@@ -3729,14 +3718,18 @@ export function reducer(state, action) {
       return setMobilizationPayment(state, action)
     case 'add-mobilization-receipt':
       return addMobilizationReceipt(state, action)
+    case 'add-request-comment':
     case 'add-document-comment':
-      return addDocumentComment(state, action)
+      return addRequestComment(state, action)
+    case 'resolve-request-comment':
     case 'resolve-document-comment':
-      return resolveDocumentComment(state, action)
+      return resolveRequestComment(state, action)
+    case 'hide-request-comment':
     case 'hide-document-comment':
-      return hideDocumentComment(state, action)
+      return hideRequestComment(state, action)
+    case 'archive-request-comment':
     case 'archive-document-comment':
-      return archiveDocumentComment(state, action)
+      return archiveRequestComment(state, action)
     case 'archive-comment-month':
       return archiveCommentMonth(state, action)
     case 'designate-stage':

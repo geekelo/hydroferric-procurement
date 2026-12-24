@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   MONTH_DATES,
@@ -426,86 +426,172 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
   )
 
   function renderPaymentRequest(item) {
-    const canDelete = !locked && canDeletePaymentRequest(user, request, item)
-    const canSchedule = !locked && canSchedulePaymentRequest(user, request, item)
-    const canReturn = !locked && canReturnPaymentRequestRecord(user, request, item)
-    const canManageReturned = !locked && canManageReturnedPaymentRequest(user, request, item)
-    const canChange = !locked && canChangeRecurrentPayment(user, request, item)
-    const canAddSchedule = !locked && canAddAnotherSchedule(user, request, item)
-    const canRemovePayment = canDeletePayment(user) && item.paymentId && !paymentIsDeleted(item)
-    const displayStatus = paymentRequestDisplayStatus(item)
     return (
-      <article key={item.id} className="rq-payreq">
-        <header>
-          <div>
-            <strong>{item.number}</strong>
-            <span className="muted">{paymentRequestKindLabel(item.kind)} · {money(item.amount)}</span>
-          </div>
-          <StatusBadge map={PAYMENT_REQUEST_STATUS} status={displayStatus} />
-        </header>
-        <dl className="rq-payreq-facts">
-          <div><dt>Reason</dt><dd>{item.reason}</dd></div>
-          <div><dt>Invoice approved</dt><dd>{item.invoiceApproved ? `Yes · ${item.invoiceStageLabel || 'Stage recorded'}` : 'No'}</dd></div>
-          <div><dt>Vendor</dt><dd>{item.vendorName || '—'}</dd></div>
-          <div><dt>Bank / payment details</dt><dd>{[item.bankName, item.accountName, item.accountNumber, item.paymentDetails].filter(Boolean).join(' · ') || '—'}</dd></div>
-          <div><dt>Expected payment</dt><dd>{formatDate(item.expectedDate)}</dd></div>
-          {item.note ? <div><dt>Note</dt><dd>{item.note}</dd></div> : null}
-          {item.status === 'returned' && item.returnNote ? <div><dt>Returned</dt><dd>{item.returnNote}</dd></div> : null}
-          {item.scheduleType ? <div><dt>Schedule</dt><dd>{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate)}` : `${paymentScheduleLabel(item)}${item.scheduleDate ? ` · ${formatDate(item.scheduleDate)}` : ''}${item.recurrenceStopped ? ' · Stopped' : ''}`}</dd></div> : null}
-          {item.paymentId && !paymentIsDeleted(item) ? <div><dt>Payment</dt><dd><a href={`#/payments/${item.paymentId}`}>Open payment</a></dd></div> : null}
-          {item.status === 'disbursed' && item.receiptName ? (
-            <div>
-              <dt>Success receipt</dt>
-              <dd>
-                {item.receiptName}
-                {item.receiptFileId ? <FileActions fileId={item.receiptFileId} name={item.receiptName} type={item.receiptType} compact /> : null}
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-        <p className="muted">Made by {personName(state, item.createdBy)} · {formatWhen(item.createdAt)}</p>
-        {paymentIsDeleted(item) ? <p className="hint">Payment deleted by {personName(state, item.paymentDeletedBy)}.</p> : null}
-        {canSchedule || canReturn ? (
-          <div className="btn-row">
-            {canSchedule ? <button className="btn btn-small btn-primary" type="button" onClick={() => openSchedule(item)}>Schedule</button> : null}
-            {canReturn ? <button className="btn btn-small btn-ghost" type="button" onClick={() => { setReturning(item); setReturnNote(''); setReturnError('') }}>Return</button> : null}
-          </div>
-        ) : null}
-        {canManageReturned ? (
-          <div className="btn-row">
-            <button className="btn btn-small btn-primary" type="button" onClick={() => store.resendPaymentRequest(request.id, item.id)}>Resend</button>
-            <button className="btn btn-small btn-ghost" type="button" onClick={() => store.archivePaymentRequest(request.id, item.id)}>Archive</button>
-          </div>
-        ) : null}
-        {canChange || canAddSchedule ? (
-          <div className="btn-row">
-            {canAddSchedule ? <button className="btn btn-small btn-primary" type="button" onClick={() => openAnotherSchedule(item)}>Add another schedule</button> : null}
-            {canChange ? <button className="btn btn-small btn-ghost" type="button" onClick={() => store.stopRecurrentPayment(request.id, item.id)}>Stop recurrent</button> : null}
-            {canChange ? <button className="btn btn-small btn-ghost" type="button" onClick={() => {
-              setChanging(item)
-              setScheduling(null)
-              setSchedule({
-                scheduleType: item.scheduleType || 'recurrent',
-                scheduleDate: item.scheduleDate || '',
-                frequency: item.recurrence?.frequency || 'weekly',
-                weekdays: item.recurrence?.weekdays || [],
-                monthDays: item.recurrence?.monthDays || [],
-              })
-              setScheduleError('')
-            }}>Change schedule</button> : null}
-          </div>
-        ) : null}
-        {canRemovePayment ? (
-          <button className="btn btn-danger btn-small" type="button" onClick={() => setPendingPaymentDelete(item)}>Delete payment</button>
-        ) : null}
-        {canDelete ? (
-          <button className="btn btn-danger btn-small" type="button" onClick={() => setPendingDelete(item)}>Delete</button>
-        ) : item.status === 'pending' && !item.archived ? null : paymentIsDeleted(item) ? null : (
-          <p className="hint">{item.archived ? 'This payment request is archived.' : item.status === 'scheduled' ? 'This payment request is accepted and on Scheduled payments.' : item.status === 'processing' ? 'This payment request is Paying.' : item.status === 'disbursed' ? 'This payment request is disbursed.' : 'This payment request can no longer be deleted.'}</p>
-        )}
-      </article>
+      <PaymentRequestItem
+        key={item.id}
+        item={item}
+        request={request}
+        user={user}
+        store={store}
+        state={state}
+        locked={locked}
+        onSchedule={openSchedule}
+        onReturn={(row) => { setReturning(row); setReturnNote(''); setReturnError('') }}
+        onAddSchedule={openAnotherSchedule}
+        onChangeSchedule={(row) => {
+          setChanging(row)
+          setScheduling(null)
+          setSchedule({
+            scheduleType: row.scheduleType || 'recurrent',
+            scheduleDate: row.scheduleDate || '',
+            frequency: row.recurrence?.frequency || 'weekly',
+            weekdays: row.recurrence?.weekdays || [],
+            monthDays: row.recurrence?.monthDays || [],
+          })
+          setScheduleError('')
+        }}
+        onDelete={setPendingDelete}
+        onDeletePayment={setPendingPaymentDelete}
+      />
     )
   }
+}
+
+function PaymentRequestDescription({ text }) {
+  const [expanded, setExpanded] = useState(false)
+  const [needsToggle, setNeedsToggle] = useState(false)
+  const ref = useRef(null)
+
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (!node || expanded) return undefined
+    const check = () => setNeedsToggle(node.scrollHeight > node.clientHeight + 1)
+    check()
+    window.addEventListener('resize', check)
+    return () => window.removeEventListener('resize', check)
+  }, [text, expanded])
+
+  if (!text) return null
+  return (
+    <div className="rq-payreq-desc">
+      <p ref={ref} className={expanded ? '' : 'clamped'}>{text}</p>
+      {needsToggle || expanded ? (
+        <button
+          className="rq-payreq-more"
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? 'Show less' : 'Read more'}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+function PaymentRequestItem({
+  item,
+  request,
+  user,
+  store,
+  state,
+  locked,
+  onSchedule,
+  onReturn,
+  onAddSchedule,
+  onChangeSchedule,
+  onDelete,
+  onDeletePayment,
+}) {
+  const [open, setOpen] = useState(false)
+  const detailsId = `payreq-details-${item.id}`
+  const canDelete = !locked && canDeletePaymentRequest(user, request, item)
+  const canSchedule = !locked && canSchedulePaymentRequest(user, request, item)
+  const canReturn = !locked && canReturnPaymentRequestRecord(user, request, item)
+  const canManageReturned = !locked && canManageReturnedPaymentRequest(user, request, item)
+  const canChange = !locked && canChangeRecurrentPayment(user, request, item)
+  const canAddSchedule = !locked && canAddAnotherSchedule(user, request, item)
+  const canRemovePayment = canDeletePayment(user) && item.paymentId && !paymentIsDeleted(item)
+  const displayStatus = paymentRequestDisplayStatus(item)
+  const hasActions = canSchedule || canReturn || canManageReturned || canChange || canAddSchedule || canRemovePayment || canDelete
+
+  return (
+    <article className={`rq-payreq ${open ? 'open' : ''}`}>
+      <header>
+        <button
+          className="rq-payreq-toggle"
+          type="button"
+          aria-expanded={open}
+          aria-controls={detailsId}
+          aria-label={open ? `Hide details for ${item.number}` : `Show details for ${item.number}`}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <span>
+            <strong>{item.number}</strong>
+            <span className="muted">{paymentRequestKindLabel(item.kind)} · {money(item.amount)}</span>
+          </span>
+          <Icon name={open ? 'chevronup' : 'chevron'} size={18} />
+        </button>
+        <StatusBadge map={PAYMENT_REQUEST_STATUS} status={displayStatus} />
+      </header>
+      <PaymentRequestDescription text={item.reason} />
+      {hasActions ? (
+        <div className="rq-payreq-actions">
+          {canSchedule || canReturn ? (
+            <div className="btn-row">
+              {canSchedule ? <button className="btn btn-small btn-primary" type="button" onClick={() => onSchedule(item)}>Schedule</button> : null}
+              {canReturn ? <button className="btn btn-small btn-ghost" type="button" onClick={() => onReturn(item)}>Return</button> : null}
+            </div>
+          ) : null}
+          {canManageReturned ? (
+            <div className="btn-row">
+              <button className="btn btn-small btn-primary" type="button" onClick={() => store.resendPaymentRequest(request.id, item.id)}>Resend</button>
+              <button className="btn btn-small btn-ghost" type="button" onClick={() => store.archivePaymentRequest(request.id, item.id)}>Archive</button>
+            </div>
+          ) : null}
+          {canChange || canAddSchedule ? (
+            <div className="btn-row">
+              {canAddSchedule ? <button className="btn btn-small btn-primary" type="button" onClick={() => onAddSchedule(item)}>Add another schedule</button> : null}
+              {canChange ? <button className="btn btn-small btn-ghost" type="button" onClick={() => store.stopRecurrentPayment(request.id, item.id)}>Stop recurrent</button> : null}
+              {canChange ? <button className="btn btn-small btn-ghost" type="button" onClick={() => onChangeSchedule(item)}>Change schedule</button> : null}
+            </div>
+          ) : null}
+          {canRemovePayment ? (
+            <button className="btn btn-danger btn-small" type="button" onClick={() => onDeletePayment(item)}>Delete payment</button>
+          ) : null}
+          {canDelete ? (
+            <button className="btn btn-danger btn-small" type="button" onClick={() => onDelete(item)}>Delete</button>
+          ) : null}
+        </div>
+      ) : null}
+      <div id={detailsId} className="rq-payreq-details" hidden={!open}>
+          <dl className="rq-payreq-facts">
+            <div><dt>Invoice approved</dt><dd>{item.invoiceApproved ? `Yes · ${item.invoiceStageLabel || 'Stage recorded'}` : 'No'}</dd></div>
+            <div><dt>Vendor</dt><dd>{item.vendorName || '—'}</dd></div>
+            <div><dt>Bank / payment details</dt><dd>{[item.bankName, item.accountName, item.accountNumber, item.paymentDetails].filter(Boolean).join(' · ') || '—'}</dd></div>
+            <div><dt>Expected payment</dt><dd>{formatDate(item.expectedDate)}</dd></div>
+            {item.note ? <div><dt>Note</dt><dd>{item.note}</dd></div> : null}
+            {item.status === 'returned' && item.returnNote ? <div><dt>Returned</dt><dd>{item.returnNote}</dd></div> : null}
+            {item.scheduleType ? <div><dt>Schedule</dt><dd>{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate)}` : `${paymentScheduleLabel(item)}${item.scheduleDate ? ` · ${formatDate(item.scheduleDate)}` : ''}${item.recurrenceStopped ? ' · Stopped' : ''}`}</dd></div> : null}
+            {item.paymentId && !paymentIsDeleted(item) ? <div><dt>Payment</dt><dd><a href={`#/payments/${item.paymentId}`}>Open payment</a></dd></div> : null}
+            {item.status === 'disbursed' && item.receiptName ? (
+              <div>
+                <dt>Success receipt</dt>
+                <dd>
+                  {item.receiptName}
+                  {item.receiptFileId ? <FileActions fileId={item.receiptFileId} name={item.receiptName} type={item.receiptType} compact /> : null}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+          <p className="muted">Made by {personName(state, item.createdBy)} · {formatWhen(item.createdAt)}</p>
+          {paymentIsDeleted(item) ? <p className="hint">Payment deleted by {personName(state, item.paymentDeletedBy)}.</p> : null}
+          {!canDelete && !(item.status === 'pending' && !item.archived) && !paymentIsDeleted(item) ? (
+            <p className="hint">{item.archived ? 'This payment request is archived.' : item.status === 'scheduled' ? 'This payment request is accepted and on Scheduled payments.' : item.status === 'processing' ? 'This payment request is Paying.' : item.status === 'disbursed' ? 'This payment request is disbursed.' : 'This payment request can no longer be deleted.'}</p>
+          ) : null}
+      </div>
+    </article>
+  )
 }
 
 function VendorReviewLine({ review, state, showRequest = false }) {

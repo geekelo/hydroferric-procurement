@@ -66,7 +66,7 @@ export function Comments() {
           open.length ? open.map((comment) => (
             <CommentItem key={comment.id} state={state} user={user} store={store} comment={comment} mode="new" />
           )) : (
-            <Empty icon="check" title="No Unresolved Comments" text="New comments on uploaded documents appear here." />
+            <Empty icon="check" title="No Unresolved Comments" text="New comments on requests appear here." />
           )
         ) : null}
 
@@ -144,15 +144,13 @@ function CommentItem({ state, user, store, comment, mode }) {
       <div className="cm-doc">
         <Icon name="file" size={16} />
         <a href={`#/projects/${comment.projectId}?request=${comment.request.id}`}>{comment.request.number}</a>
-        <span className="cm-dot" aria-hidden="true">•</span>
-        <span className="cm-doc-name">{comment.documentName}</span>
-        {comment.description ? (
+        {comment.request.title ? (
           <>
-            <span className="cm-dot cm-dot-desc" aria-hidden="true">•</span>
-            <span className="cm-doc-desc">{comment.description}</span>
+            <span className="cm-dot" aria-hidden="true">•</span>
+            <span className="cm-doc-name">{comment.request.title}</span>
           </>
         ) : null}
-        <a className="cm-ext" href={commentRequestHref(comment)} aria-label={`Open ${comment.request.number} at this document`}>
+        <a className="cm-ext" href={commentRequestHref(comment)} aria-label={`Open ${comment.request.number}`}>
           <Icon name="external" size={16} />
         </a>
       </div>
@@ -193,11 +191,11 @@ function CommentItem({ state, user, store, comment, mode }) {
               triggerClass="cm-icon-btn"
               label="Hide or archive this comment"
             >
-              <button className="cm-menu-item" type="button" role="menuitem" onClick={() => store.archiveDocumentComment(comment.projectId, comment.documentId, comment.id, true)}>
+              <button className="cm-menu-item" type="button" role="menuitem" onClick={() => store.archiveRequestComment(comment.request.id, comment.id, true)}>
                 <Icon name="archive" size={16} />
                 <span>Archive to {month}</span>
               </button>
-              <button className="cm-menu-item danger" type="button" role="menuitem" onClick={() => store.hideDocumentComment(comment.projectId, comment.documentId, comment.id)}>
+              <button className="cm-menu-item danger" type="button" role="menuitem" onClick={() => store.hideRequestComment(comment.request.id, comment.id)}>
                 <Icon name="eyeoff" size={16} />
                 <span>Hide completely</span>
               </button>
@@ -206,7 +204,7 @@ function CommentItem({ state, user, store, comment, mode }) {
           ) : null}
 
           {mode === 'archived' && canManage ? (
-            <button className="btn btn-small btn-ghost" type="button" onClick={() => store.archiveDocumentComment(comment.projectId, comment.documentId, comment.id, false)}>
+            <button className="btn btn-small btn-ghost" type="button" onClick={() => store.archiveRequestComment(comment.request.id, comment.id, false)}>
               <Icon name="restore" size={16} /> Restore
             </button>
           ) : null}
@@ -216,7 +214,7 @@ function CommentItem({ state, user, store, comment, mode }) {
       {mode === 'new' && resolving ? (
         <ResolveNoteForm
           onCancel={() => setResolving(false)}
-          onResolve={(note) => store.resolveDocumentComment(comment.projectId, comment.documentId, comment.id, note)}
+          onResolve={(note) => store.resolveRequestComment(comment.request.id, comment.id, note)}
         />
       ) : null}
     </article>

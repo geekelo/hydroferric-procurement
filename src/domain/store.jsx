@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { api, apiEnabled, getToken, setToken } from '../lib/api.js'
 import { connectWorkspaceLive } from '../lib/live.js'
 import { createSeed } from './seed.js'
-import { ensureApprovedCosts, ensureDocumentFlows, ensurePaymentProgress, ensureRecurrentPaymentInstances, ensureRequestOfficers, ensureScheduledRequestPayments, reducer } from './reducer.js'
+import { ensureApprovedCosts, ensureDocumentFlows, ensurePaymentProgress, ensureRecurrentPaymentInstances, ensureRequestComments, ensureRequestOfficers, ensureScheduledRequestPayments, reducer } from './reducer.js'
 import { ensureUncategorizedProject } from './projects.js'
 import { withVendorDefaults } from './vendors.js'
 
@@ -10,13 +10,13 @@ const KEY = 'hydroferric.procurement.v2'
 const StoreContext = createContext(null)
 
 function withSavedRequests(state) {
-  return ensurePaymentProgress(ensureRecurrentPaymentInstances(ensureApprovedCosts(ensureDocumentFlows(ensureScheduledRequestPayments(ensureRequestOfficers(ensureUncategorizedProject({
+  return ensurePaymentProgress(ensureRecurrentPaymentInstances(ensureApprovedCosts(ensureDocumentFlows(ensureScheduledRequestPayments(ensureRequestOfficers(ensureRequestComments(ensureUncategorizedProject({
     ...state,
     suppliers: (state.suppliers || []).map(withVendorDefaults),
     requests: (state.requests || []).map((request) => (
       request.status === 'draft' ? { ...request, status: 'saved' } : request
     )),
-  })))))))
+  }))))))))
 }
 
 function withSupplierAccounts(state, seedSuppliers) {
@@ -144,6 +144,10 @@ function LocalStoreProvider({ children }) {
       deleteDocument: (projectId, documentId) => dispatch({ type: 'delete-document', projectId, documentId }),
       setMobilizationPayment: (projectId, documentId, paymentStatus) => dispatch({ type: 'set-mobilization-payment', projectId, documentId, paymentStatus }),
       addMobilizationReceipt: (payload) => dispatch({ ...payload, type: 'add-mobilization-receipt' }),
+      addRequestComment: (requestId, text) => dispatch({ type: 'add-request-comment', requestId, text }),
+      resolveRequestComment: (requestId, commentId, resolutionNote) => dispatch({ type: 'resolve-request-comment', requestId, commentId, resolutionNote }),
+      hideRequestComment: (requestId, commentId) => dispatch({ type: 'hide-request-comment', requestId, commentId }),
+      archiveRequestComment: (requestId, commentId, archived = true) => dispatch({ type: 'archive-request-comment', requestId, commentId, archived }),
       addDocumentComment: (projectId, documentId, text) => dispatch({ type: 'add-document-comment', projectId, documentId, text }),
       resolveDocumentComment: (projectId, documentId, commentId, resolutionNote) => dispatch({ type: 'resolve-document-comment', projectId, documentId, commentId, resolutionNote }),
       hideDocumentComment: (projectId, documentId, commentId) => dispatch({ type: 'hide-document-comment', projectId, documentId, commentId }),
@@ -352,6 +356,14 @@ function ApiStoreProvider({ children }) {
         void run({ type: 'set-mobilization-payment', projectId, documentId, paymentStatus })
       },
       addMobilizationReceipt: (payload) => run({ ...payload, type: 'add-mobilization-receipt' }),
+      addRequestComment: (requestId, text) => { void run({ type: 'add-request-comment', requestId, text }) },
+      resolveRequestComment: (requestId, commentId, resolutionNote) => {
+        void run({ type: 'resolve-request-comment', requestId, commentId, resolutionNote })
+      },
+      hideRequestComment: (requestId, commentId) => { void run({ type: 'hide-request-comment', requestId, commentId }) },
+      archiveRequestComment: (requestId, commentId, archived = true) => {
+        void run({ type: 'archive-request-comment', requestId, commentId, archived })
+      },
       addDocumentComment: (projectId, documentId, text) => { void run({ type: 'add-document-comment', projectId, documentId, text }) },
       resolveDocumentComment: (projectId, documentId, commentId, resolutionNote) => {
         void run({ type: 'resolve-document-comment', projectId, documentId, commentId, resolutionNote })

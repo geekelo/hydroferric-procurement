@@ -281,11 +281,13 @@ function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
         <RequestProgress request={request} state={state} />
         <div className="doc-flow-info">
           <InfoTip label="Document workflow instructions">
-            <p>Everyone can view the flow. Only the HOD, procurement, accounts, the MD or the site admin can upload. Approving officers review and comment.</p>
+            <p>Everyone can view the flow. Only the HOD, procurement, accounts, the MD or the site admin can upload. Approving officers review documents and decide the stage.</p>
           </InfoTip>
         </div>
       </div>
       <DocumentWorkflow request={request} allowed={allowed} onFile={onFile} />
+      <RequestComments request={request} />
+      <RequestCommentFab request={request} />
     </div>
   )
 }
@@ -885,51 +887,8 @@ function UploadBox({ label, button = 'Upload', onUpload, quotation = false }) {
   )
 }
 
-function CommentThread({ state, request, file, locked = false }) {
-  const { addDocumentComment } = useStore()
-  const user = currentUser(state)
-  const comments = [...(file.comments || [])].sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
-  const canComment = !locked && canCommentOnRequest(user, state, request)
-  const [open, setOpen] = useState(false)
-  const latest = comments[comments.length - 1]
-  const earlier = comments.slice(0, -1)
-  const visible = open || earlier.length === 0 ? comments : (latest ? [latest] : [])
-  if (!comments.length && !canComment) return null
-  return (
-    <div className="doc-file-comments">
-      <div className="doc-comment-head">
-        <span className="doc-comment-count">
-          <Icon name="comment" size={14} />
-          {comments.length} {comments.length === 1 ? 'comment' : 'comments'}
-        </span>
-        {earlier.length ? (
-          <button
-            className="doc-comment-toggle"
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen((value) => !value)}
-          >
-            <Icon name={open ? 'chevronup' : 'chevron'} size={15} />
-            {open ? 'Hide earlier comments' : `Show ${earlier.length} earlier ${earlier.length === 1 ? 'comment' : 'comments'}`}
-          </button>
-        ) : null}
-      </div>
-      {visible.length ? (
-        <div className="comment-list">
-          {visible.map((comment) => (
-            <CommentEntry key={comment.id} state={state} request={request} projectId={file.projectId} documentId={file.id} comment={comment} />
-          ))}
-        </div>
-      ) : <p className="hint">No comments on this document yet.</p>}
-      {canComment ? (
-        <CommentComposer onSubmit={(text) => addDocumentComment(file.projectId, file.id, text)} />
-      ) : null}
-    </div>
-  )
-}
-
-export function CommentEntry({ state, request, projectId, documentId, comment, openResolve = false, focused = false }) {
-  const { resolveDocumentComment, hideDocumentComment } = useStore()
+export function CommentEntry({ state, request, comment, openResolve = false, focused = false }) {
+  const { resolveRequestComment, hideRequestComment } = useStore()
   const user = currentUser(state)
   const canResolve = canResolveRequestComments(user, request)
   const name = personName(state, comment.authorId)
@@ -956,12 +915,12 @@ export function CommentEntry({ state, request, projectId, documentId, comment, o
           <span>Closed{comment.resolvedBy ? ` by ${personName(state, comment.resolvedBy)}` : ''}{comment.resolutionNote ? ` · ${comment.resolutionNote}` : ''}{comment.archived ? ` · Archived to ${monthLabel(monthKey(comment.resolvedAt || comment.at), true)}` : ''}{comment.hidden ? ' · Hidden from the comments list' : ''}</span>
         </span>
       ) : canResolve ? (
-        <ResolveForm startOpen={openResolve} onResolve={(note) => resolveDocumentComment(projectId, documentId, comment.id, note)} />
+        <ResolveForm startOpen={openResolve} onResolve={(note) => resolveRequestComment(request.id, comment.id, note)} />
       ) : (
         <span className="cm-state open">OPEN</span>
       )}
       {comment.resolved && !comment.hidden && canResolve ? (
-        <button className="cm-hide" type="button" onClick={() => hideDocumentComment(projectId, documentId, comment.id)}>
+        <button className="cm-hide" type="button" onClick={() => hideRequestComment(request.id, comment.id)}>
           <Icon name="eyeoff" size={16} /> Hide
         </button>
       ) : null}
@@ -1016,19 +975,27 @@ function CommentComposer({ onSubmit }) {
         setText('')
       }}
     >
-      <textarea required rows={2} aria-label="Comment" value={text} onChange={(event) => setText(event.target.value)} placeholder="Write a comment on this upload..." />
+      <textarea required rows={2} aria-label="Comment" value={text} onChange={(event) => setText(event.target.value)} placeholder="Write a comment on this request..." />
       <button className="btn btn-small btn-primary" type="submit">Add comment</button>
     </form>
   )
 }
 
-export function RequestComments({ request }) {
-  const { state } = useStore()
-  const files = documentsForRequest(state, request).filter((file) => file.stored)
-  const comments = commentsForRequest(state, request.id)
+export function RequestComments({ request, focusComment = '' }) {
+  const { state, addRequestComment } = useStore()
+  const user = currentUser(state)
+  const comments = [...commentsForRequest(state, request.id)].sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
   const unresolved = comments.filter((comment) => !comment.resolved && !comment.hidden).length
+  const canComment = !requestActionsLocked(state, request) && canCommentOnRequest(user, state, request)
+  useEffect(() => {
+    if (!focusComment) return undefined
+    const timer = window.setTimeout(() => {
+      document.getElementById(`cmt-${focusComment}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 320)
+    return () => window.clearTimeout(timer)
+  }, [focusComment])
   return (
-    <section className="card rq-card cm-card">
+    <section className="card rq-card cm-card" id="request-comments">
       <div className="cm-head">
         <h2 className="rq-h2"><Icon name="comment" size={20} /> Comments</h2>
         <span className="cm-count">
@@ -1036,25 +1003,58 @@ export function RequestComments({ request }) {
           {unresolved ? <b>{unresolved} new</b> : null}
         </span>
       </div>
-      {files.length ? files.map((file) => (
-        <article key={file.id} className="cm-thread">
-          <header className="cm-file">
-            <span className="cm-file-ico"><Icon name="file" size={16} /></span>
-            <div>
-              <strong>{file.name}</strong>
-              {file.description ? <span>{file.description}</span> : null}
-            </div>
-          </header>
-          <CommentThread state={state} request={request} file={file} locked={requestActionsLocked(state, request)} />
-        </article>
-      )) : (
+      {comments.length ? (
+        <div className="comment-list">
+          {comments.map((comment) => (
+            <CommentEntry
+              key={comment.id}
+              state={state}
+              request={request}
+              comment={comment}
+              focused={comment.id === focusComment}
+              openResolve={comment.id === focusComment}
+            />
+          ))}
+        </div>
+      ) : (
         <div className="cm-empty">
           <span className="cm-empty-ico"><Icon name="comment" size={22} /></span>
           <strong>No comments yet</strong>
-          <span>Comments appear under each uploaded document.</span>
+          <span>Comments belong to this request. Use the comment button to add one from anywhere on the page.</span>
         </div>
       )}
+      {canComment ? (
+        <CommentComposer onSubmit={(text) => addRequestComment(request.id, text)} />
+      ) : null}
     </section>
+  )
+}
+
+export function RequestCommentFab({ request }) {
+  const { state, addRequestComment } = useStore()
+  const user = currentUser(state)
+  const [open, setOpen] = useState(false)
+  const canComment = Boolean(request) && !requestActionsLocked(state, request) && canCommentOnRequest(user, state, request)
+  if (!canComment) return null
+  return createPortal(
+    <>
+      {open ? null : (
+        <button className="comment-fab" type="button" aria-label="Add a comment" title="Add a comment" onClick={() => setOpen(true)}>
+          <Icon name="comment" size={22} />
+        </button>
+      )}
+      {open ? (
+        <Modal title={`Comment on ${request.number}`} onClose={() => setOpen(false)}>
+          <CommentComposer
+            onSubmit={(text) => {
+              addRequestComment(request.id, text)
+              setOpen(false)
+            }}
+          />
+        </Modal>
+      ) : null}
+    </>,
+    document.body,
   )
 }
 

@@ -182,7 +182,7 @@ export function canEditDocumentFlow(user, request, _state) {
   return canManageRequest(user, request)
 }
 
-// Anyone who can open the request can read the flow and leave a stage comment.
+// Anyone who can open the request can read the flow and leave a comment on the request.
 export function canCommentOnRequest(user, state, request) {
   if (!user || !request || user.active === false) return false
   if (['management', 'finance', 'admin', 'procurement', 'approver', 'reviewer', 'verifier'].includes(user.role)) return true
@@ -206,78 +206,85 @@ export function commentRequestHref(comment) {
   const requestId = comment?.request?.id || comment?.requestId
   if (!requestId) return '#/comments'
   const params = new URLSearchParams()
-  if (comment.category) params.set('stage', comment.category)
-  if (comment.documentId) params.set('document', comment.documentId)
   if (comment.id) params.set('comment', comment.id)
   const query = params.toString()
   return `#/requests/${requestId}${query ? `?${query}` : ''}`
 }
 
-export function sweepClosedCommentArchive(state, now = Date.now()) {
-  if (!state?.projects) return state
-  let changed = false
-  const cutoff = COMMENT_ARCHIVE_DAYS * 24 * 60 * 60 * 1000
-  const projects = state.projects.map((project) => {
+// Older workspaces stored comments on documents. Lift them onto the request once.
+export function ensureRequestComments(state) {
+  if (!state?.requests) return state
+  const lifted = new Map()
+  let documentsChanged = false
+  const projects = (state.projects || []).map((project) => {
     let projectChanged = false
     const documents = (project.documents || []).map((document) => {
       if (!document.comments?.length) return document
-      let documentChanged = false
-      const comments = document.comments.map((comment) => {
-        if (!comment.resolved || comment.hidden || comment.archived) return comment
-        const closedAt = comment.resolvedAt || comment.at
-        const age = now - new Date(closedAt).getTime()
-        if (!Number.isFinite(age) || age < cutoff) return comment
-        documentChanged = true
-        projectChanged = true
-        changed = true
-        return { ...comment, archived: true, archivedAt: new Date(now).toISOString() }
-      })
-      return documentChanged ? { ...document, comments } : document
+      if (document.requestId) {
+        const rows = lifted.get(document.requestId) || []
+        for (const comment of document.comments) rows.push(comment)
+        lifted.set(document.requestId, rows)
+      }
+      projectChanged = true
+      documentsChanged = true
+      return { ...document, comments: [] }
     })
     return projectChanged ? { ...project, documents } : project
   })
-  return changed ? { ...state, projects } : state
+  let requestsChanged = false
+  const requests = state.requests.map((request) => {
+    const existing = Array.isArray(request.comments) ? request.comments : []
+    const extra = (lifted.get(request.id) || []).filter((comment) => !existing.some((entry) => entry.id === comment.id))
+    if (Array.isArray(request.comments) && !extra.length) return request
+    requestsChanged = true
+    return { ...request, comments: extra.length ? [...existing, ...extra] : existing }
+  })
+  if (!documentsChanged && !requestsChanged) return state
+  return {
+    ...state,
+    requests: requestsChanged ? requests : state.requests,
+    projects: documentsChanged ? projects : state.projects,
+  }
+}
+
+export function sweepClosedCommentArchive(state, now = Date.now()) {
+  if (!state?.requests) return state
+  let changed = false
+  const cutoff = COMMENT_ARCHIVE_DAYS * 24 * 60 * 60 * 1000
+  const requests = state.requests.map((request) => {
+    if (!request.comments?.length) return request
+    let requestChanged = false
+    const comments = request.comments.map((comment) => {
+      if (!comment.resolved || comment.hidden || comment.archived) return comment
+      const closedAt = comment.resolvedAt || comment.at
+      const age = now - new Date(closedAt).getTime()
+      if (!Number.isFinite(age) || age < cutoff) return comment
+      requestChanged = true
+      changed = true
+      return { ...comment, archived: true, archivedAt: new Date(now).toISOString() }
+    })
+    return requestChanged ? { ...request, comments } : request
+  })
+  return changed ? { ...state, requests } : state
 }
 
 export function commentsForRequest(state, requestId) {
-  const rows = []
   const request = (state.requests || []).find((item) => item.id === requestId)
-  for (const project of state.projects || []) {
-    for (const document of project.documents || []) {
-      if (document.requestId !== requestId) continue
-      for (const comment of document.comments || []) {
-        rows.push({
-          ...comment,
-          documentId: document.id,
-          documentName: document.name,
-          projectId: project.id,
-          category: visibleDocumentCategory(request, document.category),
-          description: document.description || '',
-        })
-      }
-    }
-  }
-  return rows.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
+  return [...(request?.comments || [])].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
 }
 
 export function menuComments(state, user) {
   const rows = []
-  for (const project of state.projects || []) {
-    for (const document of project.documents || []) {
-      const request = state.requests.find((item) => item.id === document.requestId)
-      if (!request || !canCommentOnRequest(user, state, request)) continue
-      for (const comment of document.comments || []) {
-        if (comment.hidden) continue
-        rows.push({
-          ...comment,
-          documentId: document.id,
-          documentName: document.name,
-          projectId: project.id,
-          category: visibleDocumentCategory(request, document.category),
-          request,
-          description: document.description || '',
-        })
-      }
+  for (const request of state.requests || []) {
+    if (!canCommentOnRequest(user, state, request)) continue
+    for (const comment of request.comments || []) {
+      if (comment.hidden) continue
+      rows.push({
+        ...comment,
+        requestId: request.id,
+        projectId: request.projectId,
+        request,
+      })
     }
   }
   return rows.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
@@ -360,7 +367,6 @@ export function documentsForRequest(state, request) {
       projectId: project.id,
       category,
       description: file.description || '',
-      comments: file.comments || [],
       source: 'Filed on the request',
       status: file.status === 'rejected' ? 'rejected' : file.status === 'approved' || (file.category === 'invoice' && !file.status) ? 'approved' : 'pending',
       stored: true,

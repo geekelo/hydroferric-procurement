@@ -20,7 +20,7 @@ import {
 import { isRequestCreator, isRequestOfficer, requestIsSaved, requestOfficerId } from '../domain/desk.js'
 import { canDirectlyEditRequest, canRequestEdit, canSeeEditRequests, openEditRequests } from '../domain/edits.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
-import { DOCUMENT_WORKFLOW_INFO, DocumentWorkflow, FlagControl, RequestComments, StepDocuments } from '../components/Documents.jsx'
+import { DOCUMENT_WORKFLOW_INFO, DocumentWorkflow, FlagControl, RequestCommentFab, RequestComments, StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock, canFileDocuments, canFileOnRequest, documentStepsFor, firstDocumentStep, firstStageApprovalBlock } from '../domain/documents.js'
 import { canOpenRequest } from '../domain/visibility.js'
 import { JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canRequestFlag, canSeeFlagRequests, canSeeRequestTimeline, canSetJobStatus, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked } from '../domain/flags.js'
@@ -172,7 +172,7 @@ export function RequestDetail({ id }) {
       <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={locked ? null : quoteLevel} />
       <article className="card rq-card">
         <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip></h2>
-        <DocumentWorkflow request={request} allowed={canFileOnRequest(user, request, project)} focusStage={focus.stage} focusDocument={focus.document} focusComment={focus.comment} hideFlowInfo />
+        <DocumentWorkflow request={request} allowed={canFileOnRequest(user, request, project)} focusStage={focus.stage} focusDocument={focus.document} hideFlowInfo />
       </article>
       {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
       <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
@@ -183,7 +183,8 @@ export function RequestDetail({ id }) {
         </article>
       ) : null}
       <VendorReviewsCard request={request} user={user} store={store} state={state} />
-      <RequestComments request={request} />
+      <RequestComments request={request} focusComment={focus.comment} />
+      <RequestCommentFab request={request} />
       <article className="card rq-card rq-history">
         <button
           className="rq-history-toggle"
