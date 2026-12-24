@@ -230,7 +230,17 @@ p { margin: 0; }
 .doc-icon-btn.accept:hover, .doc-icon-btn.accept:focus-visible { background: var(--good); border-color: var(--good); color: white; }
 .doc-icon-btn.reject { color: var(--bad); border-color: #ecc4c4; background: var(--bad-bg); }
 .doc-icon-btn.reject:hover, .doc-icon-btn.reject:focus-visible { background: var(--bad); border-color: var(--bad); color: white; }
-.doc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.doc-files-toggle { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 1px solid #b9cde0; border-radius: 14px; background: #eef4f8; color: var(--purple-deep); font: inherit; text-align: left; cursor: pointer; box-shadow: 0 6px 16px rgba(22, 50, 79, 0.06); }
+.doc-files-toggle:hover, .doc-files-toggle:focus-visible { border-color: var(--purple); background: #e4eef6; }
+.doc-files-toggle.open { background: white; }
+.doc-files-toggle-mark { width: 40px; height: 40px; display: grid; place-items: center; flex: none; border-radius: 999px; background: var(--purple-deep); color: white; box-shadow: 0 6px 14px rgba(27, 62, 98, 0.22); }
+.doc-files-toggle.open .doc-files-toggle-mark { background: var(--purple); }
+.doc-files-toggle-copy { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.doc-files-toggle-copy strong { font-size: 0.98rem; line-height: 1.2; }
+.doc-files-toggle-copy small { color: var(--muted); font-size: 0.78rem; font-weight: 600; }
+.doc-files-toggle-count { min-width: 28px; height: 28px; display: grid; place-items: center; flex: none; border-radius: 999px; background: white; color: var(--purple-deep); font-size: 0.82rem; font-weight: 800; border: 1px solid #c5d4e4; }
+.doc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; animation: doc-reveal 0.22s ease; }
+@keyframes doc-reveal { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .doc-tile { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-top-width: 4px; border-radius: 14px; background: white; overflow: hidden; }
 .doc-tile.tone-good { border-top-color: var(--good); }
 .doc-tile.tone-wait { border-top-color: var(--purple); }
@@ -238,11 +248,16 @@ p { margin: 0; }
 .doc-tile.focus { outline: 2px solid var(--purple); box-shadow: 0 0 0 4px #2a5c8c22; }
 .doc-tile-open { flex: 1; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; width: 100%; padding: 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .doc-tile-open:hover, .doc-tile-open:focus-visible { background: #f4f8fb; }
-.doc-tile-open .doc-chip { margin-bottom: 4px; }
+.doc-tile-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; width: 100%; margin-bottom: 4px; }
+.doc-tile-view-mark { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: #e7f0f6; color: var(--purple-deep); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.02em; }
+.doc-tile-open:hover .doc-tile-view-mark, .doc-tile-open:focus-visible .doc-tile-view-mark { background: var(--purple-deep); color: white; }
 .doc-tile-open strong { overflow-wrap: anywhere; line-height: 1.25; }
 .doc-tile-desc { color: var(--ink); font-size: 0.86rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .doc-tile-meta { color: var(--muted); font-size: 0.78rem; }
 .doc-tile-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); background: #fafcfd; }
+.doc-tile-actions { display: flex; align-items: center; gap: 6px; }
+.doc-tile-view-btn { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: 1px solid #b9cde0; border-radius: 999px; background: white; color: var(--purple-deep); font: inherit; font-size: 0.78rem; font-weight: 800; cursor: pointer; }
+.doc-tile-view-btn:hover, .doc-tile-view-btn:focus-visible { background: var(--purple-deep); border-color: var(--purple-deep); color: white; }
 .doc-tile-review { display: flex; gap: 6px; }
 .doc-view-details { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .doc-view-details p { margin: 0; }

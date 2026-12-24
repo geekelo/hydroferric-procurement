@@ -512,7 +512,17 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
   const [stageReason, setStageReason] = useState('')
   const [confirm, setConfirm] = useState(null)
   const [changingApproval, setChangingApproval] = useState(false)
+  const stageApproved = step.decision === 'approved' || settled
+  const focusedHere = Boolean(focusDocument && rows.some((file) => file.id === focusDocument))
+  const [docsOpen, setDocsOpen] = useState(() => focusedHere || !stageApproved)
   const stageDescription = step.description || (step.before ? `Required before ${step.before}.` : '')
+  useEffect(() => {
+    if (focusedHere) {
+      setDocsOpen(true)
+      return
+    }
+    if (stageApproved) setDocsOpen(false)
+  }, [focusedHere, stageApproved])
   return (
     <>
       <header className="doc-stage-head">
@@ -551,7 +561,8 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
             <li>The next stage opens only after this stage is approved.</li>
             {step.decision === 'rejected' ? <li>This stage is disapproved. Upload a replacement, then review the documents again.</li> : null}
             {canRemove ? <li>No document has been accepted or rejected on this stage yet.</li> : null}
-            <li>Select a document to view it. Use the tick to accept it or the cross to reject it.</li>
+            <li>Select a document, or use the eye icon, to view it. Use the tick to accept it or the cross to reject it.</li>
+            <li>Approved stages keep uploaded documents collapsed. Open stages show their documents.</li>
             {!allowed && !waiting ? <li>View only. The HOD, procurement, the MD or the site admin uploads documents for this stage.</li> : null}
             <li>Assign an officer from any department to review documents and decide this stage.</li>
           </ul>
@@ -601,26 +612,46 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
         </div>
       ) : null}
       {rows.length ? (
-        <div className="doc-tiles">
-          {rows.map((file) => (
-            <DocumentCard
-              key={file.id}
-              state={state}
-              request={request}
-              file={file}
-              canApprove={canReviewDocuments}
-              canMarkPaid={!frozen && canMarkPaid}
-              canUpload={!frozen && allowed}
-              canReceipt={!frozen && canReceipt}
-              onApprove={() => onApprove(file.id)}
-              onReject={(reason) => onReject(file.id, reason)}
-              onDelete={() => onDelete(file.id)}
-              onPayment={(paymentStatus) => onPayment(file.id, paymentStatus)}
-              onReceipt={(receipt, description) => onReceipt(file.id, receipt, description)}
-              focused={file.id === focusDocument}
-            />
-          ))}
-        </div>
+        <>
+          <button
+            className={`doc-files-toggle ${docsOpen ? 'open' : ''}`}
+            type="button"
+            aria-expanded={docsOpen}
+            aria-controls={`stage-docs-${step.id}`}
+            onClick={() => setDocsOpen((open) => !open)}
+          >
+            <span className="doc-files-toggle-mark" aria-hidden="true">
+              <Icon name={docsOpen ? 'chevronup' : 'chevron'} size={22} />
+            </span>
+            <span className="doc-files-toggle-copy">
+              <strong>{docsOpen ? 'Hide documents' : 'Show documents'}</strong>
+              <small>{rows.length} {rows.length === 1 ? 'document' : 'documents'} uploaded</small>
+            </span>
+            <span className="doc-files-toggle-count">{rows.length}</span>
+          </button>
+          {docsOpen ? (
+            <div className="doc-tiles" id={`stage-docs-${step.id}`}>
+              {rows.map((file) => (
+                <DocumentCard
+                  key={file.id}
+                  state={state}
+                  request={request}
+                  file={file}
+                  canApprove={canReviewDocuments}
+                  canMarkPaid={!frozen && canMarkPaid}
+                  canUpload={!frozen && allowed}
+                  canReceipt={!frozen && canReceipt}
+                  onApprove={() => onApprove(file.id)}
+                  onReject={(reason) => onReject(file.id, reason)}
+                  onDelete={() => onDelete(file.id)}
+                  onPayment={(paymentStatus) => onPayment(file.id, paymentStatus)}
+                  onReceipt={(receipt, description) => onReceipt(file.id, receipt, description)}
+                  focused={file.id === focusDocument}
+                />
+              ))}
+            </div>
+          ) : null}
+        </>
       ) : <p className="hint">{waiting ? 'Nothing to show until the previous stage is approved.' : 'Nothing filed yet.'}</p>}
       {canApprove && !waiting && pending.length ? <StageNotice tone="wait" icon="file" title="Documents Waiting for Review">Accept or reject every filed document before deciding this stage.</StageNotice> : null}
       {canDecideStage ? (
@@ -715,8 +746,14 @@ function DocumentCard({ state, request, file, canApprove, canMarkPaid, canUpload
   }
   return (
     <div className={`doc-tile tone-${tone} ${focused ? 'focus' : ''}`} id={`doc-${file.id}`}>
-      <button className="doc-tile-open" type="button" title={`View ${file.name}`} onClick={() => setViewing(true)}>
-        <span className={`doc-chip tone-${tone}`} aria-hidden="true">{kind}</span>
+      <button className="doc-tile-open" type="button" title={`View ${file.name}`} aria-label={`View ${file.name}`} onClick={() => setViewing(true)}>
+        <span className="doc-tile-top">
+          <span className={`doc-chip tone-${tone}`} aria-hidden="true">{kind}</span>
+          <span className="doc-tile-view-mark" aria-hidden="true">
+            <Icon name="eye" size={16} />
+            View
+          </span>
+        </span>
         <strong>{file.flagged ? <><Icon name="flag" size={13} /> </> : null}{file.name}</strong>
         {file.description ? <span className="doc-tile-desc">{file.description}</span> : null}
         <span className="doc-tile-meta">
@@ -726,12 +763,18 @@ function DocumentCard({ state, request, file, canApprove, canMarkPaid, canUpload
       </button>
       <div className="doc-tile-foot">
         <span className={`pill ${file.flagged ? 'pill-bad' : `pill-${tone}`}`}>{file.flagged ? 'Flagged' : file.status === 'approved' ? 'Accepted' : file.status === 'rejected' ? 'Rejected' : 'Pending review'}</span>
-        {reviewable ? (
-          <span className="doc-tile-review">
-            <button className="doc-icon-btn accept" type="button" title="Accept" aria-label={`Accept ${file.name}`} onClick={onApprove}><Icon name="check" size={16} /></button>
-            <button className="doc-icon-btn reject" type="button" title="Reject" aria-label={`Reject ${file.name}`} onClick={() => setRejecting(true)}><Icon name="close" size={16} /></button>
-          </span>
-        ) : null}
+        <span className="doc-tile-actions">
+          <button className="doc-tile-view-btn" type="button" title={`View ${file.name}`} aria-label={`View ${file.name}`} onClick={() => setViewing(true)}>
+            <Icon name="eye" size={16} />
+            View
+          </button>
+          {reviewable ? (
+            <span className="doc-tile-review">
+              <button className="doc-icon-btn accept" type="button" title="Accept" aria-label={`Accept ${file.name}`} onClick={onApprove}><Icon name="check" size={16} /></button>
+              <button className="doc-icon-btn reject" type="button" title="Reject" aria-label={`Reject ${file.name}`} onClick={() => setRejecting(true)}><Icon name="close" size={16} /></button>
+            </span>
+          ) : null}
+        </span>
       </div>
       {viewing ? createPortal(
         <FileViewer fileId={file.fileId} name={file.name} type={file.type} onClose={() => setViewing(false)}>
