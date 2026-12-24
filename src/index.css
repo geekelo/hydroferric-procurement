@@ -614,7 +614,7 @@ p { margin: 0; }
 .rq-head h1 .ico, .doc-stage-head h3 .ico, .doc-file strong .ico, .table .link .ico { color: #d12323; margin-right: 4px; }
 .comment-list { display: flex; flex-direction: column; gap: 10px; }
 .comment { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 12px; align-items: start; width: 100%; background: white; border: 1px solid var(--line); border-left: 3px solid #d12323; border-radius: 12px; padding: 12px 14px; }
-.comment.lead, .cm-item.lead { background: #eef4f9; border-color: #2a5c8c; border-left: 4px solid #16324f; box-shadow: 0 0 0 1px #2a5c8c22; }
+.comment.lead, .cm-item.lead { background: #eef4f9; border-color: #2a5c8c; border-left: 4px solid #16324f; box-shadow: 0 0 0 1px #2a5c8c22; max-width: none; margin-top: 0; color: inherit; }
 .comment.lead .cm-meta strong, .cm-item.lead .cm-meta strong { color: #16324f; }
 .cm-lead-tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 8px; background: #16324f; color: white; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; }
 .flag-request-panel { display: flex; flex-direction: column; gap: 12px; }
