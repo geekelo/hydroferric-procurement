@@ -5,8 +5,6 @@ import { currentUser } from './domain/selectors.js'
 import { deskOf, homeHash, isAccountsDepartment } from './domain/desk.js'
 import { canSeeSection, hasPrivilege } from './domain/privileges.js'
 import { Admin } from './pages/Admin.jsx'
-import { Comments } from './pages/Comments.jsx'
-import { Flagged } from './pages/Flagged.jsx'
 import { Activity, Desk, Notifications } from './pages/Dashboard.jsx'
 import { InvoiceDetail, InvoiceForm } from './pages/Invoices.jsx'
 import { Login } from './pages/Login.jsx'
@@ -73,12 +71,12 @@ function Workspace() {
   const [section, id] = parseRoute(hash).parts
   const title = {
     requests: 'Requests',
-    desk: 'Desk',
-    pending: 'Desk',
-    done: 'Desk',
+    desk: 'Tasks',
+    pending: 'Tasks',
+    done: 'Tasks',
     notifications: 'Notifications',
-    comments: 'Comments',
-    flagged: 'Flagged',
+    comments: 'Notifications',
+    flagged: 'Notifications',
     activity: 'Activity',
     quotations: 'Quotations',
     orders: 'Purchase Orders',
@@ -130,9 +128,9 @@ function Workspace() {
     if (!pageAllowed(desk, part, key, user, verb)) return <Empty title="That Page Is Not on Your Desk" action={homeLink} />
     if (part === 'desk' || part === 'pending') return <Desk tab={key === 'done' || part === 'done' ? 'done' : 'pending'} />
     if (part === 'done') return <Desk tab="done" />
-    if (part === 'notifications') return <Notifications />
-    if (part === 'comments') return <Comments />
-    if (part === 'flagged') return <Flagged />
+    if (part === 'notifications') return <Notifications tab={query.get('tab') || ''} />
+    if (part === 'comments') return <Notifications tab="comments" />
+    if (part === 'flagged') return <Notifications tab="flagged" />
     if (part === 'activity') return <Activity />
     if (part === 'requests' && key === 'new') return <RequestForm key={query.get('project') || 'new'} projectId={query.get('project') || ''} />
     if (part === 'requests' && verb === 'edit') return <RequestForm key={key} id={key} />

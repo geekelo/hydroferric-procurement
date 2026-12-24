@@ -12,7 +12,7 @@ import { AVATAR_TONES, initials } from '../lib/people.js'
 
 const whenResolved = (comment) => comment.resolvedAt || comment.at
 
-export function Comments() {
+export function Comments({ embedded = false }) {
   const store = useStore()
   const { state } = store
   const user = currentUser(state)
@@ -36,11 +36,15 @@ export function Comments() {
 
   return (
     <div className="cm-page">
-      <PageHead
-        kicker="Comments"
-        title="Comments"
-        info="New comments stay open until the creator closes them. Closed comments move to archive after 30 days, grouped by year and month."
-      />
+      {embedded ? (
+        <p className="hint"><InfoTip label="Comments instructions">New comments stay open until the creator closes them. Closed comments move to archive after 30 days, grouped by year and month.</InfoTip></p>
+      ) : (
+        <PageHead
+          kicker="Comments"
+          title="Comments"
+          info="New comments stay open until the creator closes them. Closed comments move to archive after 30 days, grouped by year and month."
+        />
+      )}
 
       <div className="cm-tabs" role="tablist" aria-label="Comment lists">
         {tabs.map((item) => (

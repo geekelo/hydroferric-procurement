@@ -204,7 +204,7 @@ export function canResolveRequestComments(user, request) {
 
 export function commentRequestHref(comment) {
   const requestId = comment?.request?.id || comment?.requestId
-  if (!requestId) return '#/comments'
+  if (!requestId) return '#/notifications?tab=comments'
   const params = new URLSearchParams()
   if (comment.id) params.set('comment', comment.id)
   const query = params.toString()

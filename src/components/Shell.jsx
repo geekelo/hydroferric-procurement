@@ -24,6 +24,7 @@ export function Shell({ hash, children }) {
   const unread = state.notifications.filter((item) => item.userId === user?.id && !item.read).length
   const openComments = user ? menuComments(state, user).filter((comment) => !comment.resolved).length : 0
   const flagged = user ? flaggedNavCount(state, user) : 0
+  const inbox = unread + openComments + flagged
   const paymentRequests = user ? pendingPaymentRequestCount(state) : 0
   const path = hash.split('?')[0]
   const home = homeHash(user)
@@ -47,7 +48,7 @@ export function Shell({ hash, children }) {
         <nav>
           {navFor(user).map((item) => {
             const active = navActive(path, item.href)
-            const count = item.badge === 'pending' ? pending : item.badge === 'notes' ? unread : item.badge === 'comments' ? openComments : item.badge === 'flagged' ? flagged : item.badge === 'paymentRequests' ? paymentRequests : 0
+            const count = item.badge === 'pending' ? pending : item.badge === 'notes' ? inbox : item.badge === 'paymentRequests' ? paymentRequests : 0
             return (
               <div key={item.href}>
                 {item.section ? <p className="nav-section">{item.section}</p> : null}
@@ -75,7 +76,7 @@ export function Shell({ hash, children }) {
           </button>
           <a className="icon-btn phone-bell" href="#/notifications" aria-label="Notifications">
             <Icon name="bell" />
-            {unread ? <i className="dot" /> : null}
+            {inbox ? <i className="dot" /> : null}
           </a>
           <button className="user-btn" type="button" onClick={() => setMenu((value) => !value)}>
             <span className="phone-initials">{initials(user.name)}</span>
@@ -103,6 +104,7 @@ function initials(name) {
 
 function navActive(path, href) {
   if (href === '#/desk') return path === '#/desk' || path.startsWith('#/desk/') || path === '#/pending' || path === '#/done'
+  if (href === '#/notifications') return path === '#/notifications' || path.startsWith('#/notifications/') || path === '#/comments' || path === '#/flagged'
   return path === href || path.startsWith(`${href}/`)
 }
 

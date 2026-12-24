@@ -8,9 +8,12 @@ import {
 import { useStore } from '../domain/store.jsx'
 import { formatWhen } from '../lib/format.js'
 import { StepDocuments } from '../components/Documents.jsx'
-import { approvalBlock, firstStageApprovalBlock } from '../domain/documents.js'
+import { approvalBlock, firstStageApprovalBlock, menuComments } from '../domain/documents.js'
 import { VerificationCard } from '../components/Verification.jsx'
 import { hasPrivilege } from '../domain/privileges.js'
+import { flaggedNavCount } from '../domain/flags.js'
+import { Comments } from './Comments.jsx'
+import { Flagged } from './Flagged.jsx'
 import { DecisionForm, Empty, PageHead } from '../components/ui.jsx'
 import { useState } from 'react'
 
@@ -25,12 +28,12 @@ export function Desk({ tab = 'pending' }) {
     <>
       <PageHead
         kicker={verifying ? 'Verifying' : 'Approving'}
-        title="Desk"
+        title="Tasks"
         lead={active === 'done'
           ? (verifying ? 'Delivery confirmations you have already recorded.' : 'Decisions and stage reviews you have already recorded.')
           : (verifying ? 'Delivery checklists waiting for your confirmation.' : 'Items waiting for your decision.')}
       />
-      <div className="cm-tabs desk-tabs" role="tablist" aria-label="Desk">
+      <div className="cm-tabs desk-tabs" role="tablist" aria-label="Tasks">
         {showPending ? <a className={`cm-tab ${active === 'pending' ? 'on' : ''}`} href="#/desk" role="tab" aria-selected={active === 'pending'}>PENDING</a> : null}
         {showDone ? <a className={`cm-tab ${active === 'done' ? 'on' : ''}`} href="#/desk/done" role="tab" aria-selected={active === 'done'}>DONE</a> : null}
       </div>
@@ -144,25 +147,51 @@ function DoneList() {
   ) : <Empty title="No Decisions Yet" />
 }
 
-export function Notifications() {
+export function Notifications({ tab = '' }) {
   const { state, readNotifications, readNotification } = useStore()
   const user = currentUser(state)
   const notes = state.notifications.filter((item) => item.userId === user.id)
+  const unread = notes.filter((item) => !item.read).length
+  const openComments = menuComments(state, user).filter((comment) => !comment.resolved).length
+  const flagged = flaggedNavCount(state, user)
+  const active = tab === 'comments' || tab === 'flagged' ? tab : 'inbox'
+  const tabs = [
+    { id: 'inbox', href: '#/notifications', label: 'Notifications', count: unread },
+    { id: 'comments', href: '#/notifications?tab=comments', label: 'Comments', count: openComments },
+    { id: 'flagged', href: '#/notifications?tab=flagged', label: 'Flagged', count: flagged },
+  ]
   return (
     <>
-      <PageHead kicker="Inbox" title="Notifications" lead="Updates on requisitions, approvals and payments that involve you.">
-        {notes.some((item) => !item.read) ? <button className="btn btn-ghost" type="button" onClick={readNotifications}>Mark all read</button> : null}
+      <PageHead kicker="Inbox" title="Notifications" lead="Updates on requisitions, approvals and payments that involve you. Comments and flagged requests sit on their own tabs.">
+        {active === 'inbox' && unread ? <button className="btn btn-ghost" type="button" onClick={readNotifications}>Mark all read</button> : null}
       </PageHead>
-      {notes.length ? (
-        <section className="card card-pad">
-          {notes.map((item) => (
-            <a key={item.id} className={`task ${item.read ? '' : 'unread-row'}`} href={item.href} onClick={() => readNotification(item.id)}>
-              <strong>{item.title}</strong>
-              <span>{item.body}</span>
-            </a>
-          ))}
-        </section>
-      ) : <Empty title="No Notifications" />}
+      <div className="cm-tabs" role="tablist" aria-label="Notification lists">
+        {tabs.map((item) => (
+          <a
+            key={item.id}
+            className={`cm-tab ${active === item.id ? 'on' : ''} ${item.count ? 'alert' : ''}`}
+            href={item.href}
+            role="tab"
+            aria-selected={active === item.id}
+          >
+            {item.label} ({item.count})
+          </a>
+        ))}
+      </div>
+      {active === 'comments' ? <Comments embedded /> : null}
+      {active === 'flagged' ? <Flagged embedded /> : null}
+      {active === 'inbox' ? (
+        notes.length ? (
+          <section className="card card-pad">
+            {notes.map((item) => (
+              <a key={item.id} className={`task ${item.read ? '' : 'unread-row'}`} href={item.href} onClick={() => readNotification(item.id)}>
+                <strong>{item.title}</strong>
+                <span>{item.body}</span>
+              </a>
+            ))}
+          </section>
+        ) : <Empty title="No Notifications" />
+      ) : null}
     </>
   )
 }

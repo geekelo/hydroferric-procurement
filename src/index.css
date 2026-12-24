@@ -72,6 +72,11 @@ p { margin: 0; }
   text-transform: uppercase;
   font-weight: 700;
 }
+.sidebar nav > div:first-child .nav-section {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
 .nav-link {
   display: flex; align-items: center; gap: 10px;
   color: #e8eef4; text-decoration: none;

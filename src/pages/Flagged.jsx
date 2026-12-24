@@ -7,9 +7,9 @@ import { useStore } from '../domain/store.jsx'
 import { formatWhen } from '../lib/format.js'
 import { FlagControl } from '../components/Documents.jsx'
 import { Icon } from '../components/Icons.jsx'
-import { Empty, PageHead, StatusBadge } from '../components/ui.jsx'
+import { Empty, InfoTip, PageHead, StatusBadge } from '../components/ui.jsx'
 
-export function Flagged() {
+export function Flagged({ embedded = false }) {
   const store = useStore()
   const { state } = store
   const user = currentUser(state)
@@ -23,7 +23,11 @@ export function Flagged() {
   const edits = pendingEditRequests(state, user)
   return (
     <>
-      <PageHead kicker="Oversight" title="Flagged" info="The creator or anyone assigned to a request can ask for a flag. After a request can no longer be edited, the creator sends an Edit Request. Only the MD and the site admin see those requests. A flag freezes approval, stages and new stages, and still allows uploads on a flagged stage. Request details stay locked. An approved Edit Request replaces the current details. The MD or the site admin can unflag. A flagged request moves to archive after 30 days, or sooner if the creator, the MD or the site admin archives it." />
+      {embedded ? (
+        <p className="hint"><InfoTip label="Flagged instructions">The creator or anyone assigned to a request can ask for a flag. After a request can no longer be edited, the creator sends an Edit Request. Only the MD and the site admin see those requests. A flag freezes approval, stages and new stages, and still allows uploads on a flagged stage. Request details stay locked. An approved Edit Request replaces the current details. The MD or the site admin can unflag. A flagged request moves to archive after 30 days, or sooner if the creator, the MD or the site admin archives it.</InfoTip></p>
+      ) : (
+        <PageHead kicker="Oversight" title="Flagged" info="The creator or anyone assigned to a request can ask for a flag. After a request can no longer be edited, the creator sends an Edit Request. Only the MD and the site admin see those requests. A flag freezes approval, stages and new stages, and still allows uploads on a flagged stage. Request details stay locked. An approved Edit Request replaces the current details. The MD or the site admin can unflag. A flagged request moves to archive after 30 days, or sooner if the creator, the MD or the site admin archives it." />
+      )}
       <div className="cm-tabs" role="tablist" aria-label="Flagged requests">
         {seeRequests ? <button className={`cm-tab ${tab === 'requests' ? 'on' : ''}`} type="button" onClick={() => setTab('requests')}>Flag Requests ({requests.length})</button> : null}
         {seeEdits ? <button className={`cm-tab ${tab === 'edits' ? 'on' : ''}`} type="button" onClick={() => setTab('edits')}>Edit Requests ({edits.length})</button> : null}
