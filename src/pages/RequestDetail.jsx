@@ -211,10 +211,12 @@ export function RequestDetail({ id }) {
         <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
       </div>
       {canClose ? (
-        <article className="card rq-card">
-          <h2 className="rq-h2">Close Request <InfoTip label="Close request instructions">The OIC closes the request. Job status is required on the close form. Once closed it cannot be reopened, and edit status becomes Closed.</InfoTip></h2>
-          <button className="btn btn-primary" type="button" onClick={() => setCloseOpen(true)}>Close request</button>
-        </article>
+        <div className="rq-close-action">
+          <div className="rq-close-btn">
+            <button className="rq-close-btn-label" type="button" onClick={() => setCloseOpen(true)}>Close request</button>
+            <InfoTip label="Close request instructions">The OIC closes the request. Job status is required on the close form. Once closed it cannot be reopened, and edit status becomes Closed.</InfoTip>
+          </div>
+        </div>
       ) : null}
       <RequestComments request={request} focusComment={focus.comment} />
       <RequestCommentFab request={request} />

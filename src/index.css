@@ -319,6 +319,39 @@ p { margin: 0; }
 .rq-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .rq-pair > .rq-card, .rq-pair > .cm-card { min-width: 0; height: 100%; }
 .rq-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.rq-close-action { display: flex; }
+.rq-close-btn {
+  width: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 16px;
+  background: var(--purple);
+  color: white;
+  box-shadow: 0 10px 24px rgba(22, 50, 79, 0.28);
+}
+.rq-close-btn-label {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+.rq-close-btn .info-tip-btn {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.38);
+  color: white;
+}
+.rq-close-btn .info-tip-btn:hover,
+.rq-close-btn .info-tip.open .info-tip-btn {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.55);
+}
 .rq-request-tabs { margin: 0; }
 .rq-page > [role="tabpanel"][hidden] { display: none; }
 .rq-page > [role="tabpanel"] { min-width: 0; }
@@ -331,7 +364,10 @@ p { margin: 0; }
 .rq-payreq header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .rq-payreq header .muted { display: block; margin-top: 2px; }
 .rq-payreq-toggle { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; cursor: pointer; text-align: left; color: inherit; }
-.rq-payreq-toggle .ico { margin-top: 4px; color: var(--muted); flex: none; }
+.rq-payreq-toggle .ico { margin-top: 1px; color: var(--purple-deep); flex: none; padding: 5px; border-radius: 999px; background: #d5e4f0; box-sizing: content-box; }
+.rq-payreq-toggle:hover .ico, .rq-payreq-toggle:focus-visible .ico { background: #c3d7e8; }
+.rq-payreq.open .rq-payreq-toggle .ico { background: var(--purple); color: white; }
+.rq-payreq.open .rq-payreq-toggle:hover .ico, .rq-payreq.open .rq-payreq-toggle:focus-visible .ico { background: var(--purple-deep); }
 .rq-payreq-desc { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .rq-payreq-desc p { margin: 0; }
 .rq-payreq-desc p.clamped { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

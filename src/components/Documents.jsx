@@ -745,7 +745,7 @@ function DocumentCard({ state, request, file, canApprove, canMarkPaid, canUpload
   }
   return (
     <div className={`doc-tile tone-${tone} ${focused ? 'focus' : ''}`} id={`doc-${file.id}`}>
-      <button className="doc-tile-open" type="button" title={`View ${file.name}`} aria-label={`View ${file.name}`} onClick={() => setViewing(true)}>
+      <button className="doc-tile-open" type="button" title={`View ${file.name}`} aria-label={file.name} onClick={() => setViewing(true)}>
         <span className={`doc-chip tone-${tone}`} aria-hidden="true">{kind}</span>
         <strong>{file.flagged ? <><Icon name="flag" size={13} /> </> : null}{file.name}</strong>
         {file.description ? <span className="doc-tile-desc">{file.description}</span> : null}
