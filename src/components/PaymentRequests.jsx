@@ -110,8 +110,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     if (!(Number(form.amount) > 0)) return 'Enter the payment amount.'
     if (!['part', 'full'].includes(form.kind)) return 'Choose part payment or full payment.'
     if (form.reason.trim().length < 3) return 'Give a reason for payment.'
-    if (form.invoiceApproved === 'yes' && !form.invoiceStageId) return 'Say which stage approved the invoice.'
-    if (!form.supplierId) return 'Choose an active vendor.'
+    if (form.invoiceApproved === 'yes' && !form.invoiceStageId) return 'Say which stage approved the invoice or request.'
     if (![form.bankName, form.accountName, form.accountNumber, form.paymentDetails].some((value) => String(value || '').trim())) {
       return 'Enter the bank or payment details.'
     }
@@ -254,7 +253,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
                 <option value="yes">Yes</option>
               </select>
             </Field>
-            <Field label="What stage was invoice approved?">
+            <Field label="What stage was invoice or request approved?">
               <select value={form.invoiceStageId} onChange={(event) => setField('invoiceStageId', event.target.value)} disabled={form.invoiceApproved !== 'yes'}>
                 <option value="">Choose a stage</option>
                 {stages.map((step) => <option key={step.id} value={step.id}>{step.label}{step.approved ? ' · Approved' : ''}</option>)}
@@ -262,12 +261,12 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
             </Field>
           </div>
           <Field label="Vendor">
-            <select value={form.supplierId} onChange={(event) => chooseSupplier(event.target.value)} required>
-              <option value="">Choose an active vendor</option>
+            <select value={form.supplierId} onChange={(event) => chooseSupplier(event.target.value)}>
+              <option value="">No vendor</option>
               {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
             </select>
           </Field>
-          {!suppliers.length ? <p className="hint">No active vendors yet. The site admin or MD adds a vendor first.</p> : null}
+          {!suppliers.length ? <p className="hint">No active vendors yet.</p> : null}
           <div className="form-grid">
             <Field label="Bank">
               <input value={form.bankName} onChange={(event) => setField('bankName', event.target.value)} />
@@ -447,7 +446,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
         <dl className="rq-payreq-facts">
           <div><dt>Reason</dt><dd>{item.reason}</dd></div>
           <div><dt>Invoice approved</dt><dd>{item.invoiceApproved ? `Yes · ${item.invoiceStageLabel || 'Stage recorded'}` : 'No'}</dd></div>
-          <div><dt>Vendor</dt><dd>{item.vendorName}</dd></div>
+          <div><dt>Vendor</dt><dd>{item.vendorName || '—'}</dd></div>
           <div><dt>Bank / payment details</dt><dd>{[item.bankName, item.accountName, item.accountNumber, item.paymentDetails].filter(Boolean).join(' · ') || '—'}</dd></div>
           <div><dt>Expected payment</dt><dd>{formatDate(item.expectedDate)}</dd></div>
           {item.note ? <div><dt>Note</dt><dd>{item.note}</dd></div> : null}

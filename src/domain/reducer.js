@@ -2910,10 +2910,11 @@ function createPaymentRequest(state, action) {
   const invoiceApproved = Boolean(action.invoiceApproved)
   const stages = invoiceStagesFor(request)
   const stage = stages.find((item) => item.id === action.invoiceStageId)
-  if (invoiceApproved && !stage) return deny(state, 'Say which stage approved the invoice.')
-  const supplier = withVendorDefaults(state.suppliers.find((item) => item.id === action.supplierId))
-  if (!supplier || !vendorIsActive(supplier)) return deny(state, 'Choose an active vendor.')
-  const vendorName = supplier.name
+  if (invoiceApproved && !stage) return deny(state, 'Say which stage approved the invoice or request.')
+  const supplierId = String(action.supplierId || '').trim()
+  const supplier = supplierId ? withVendorDefaults(state.suppliers.find((item) => item.id === supplierId)) : null
+  if (supplierId && (!supplier || !vendorIsActive(supplier))) return deny(state, 'Choose an active vendor.')
+  const vendorName = supplier?.name || ''
   const bankName = String(action.bankName || '').trim()
   const accountName = String(action.accountName || '').trim()
   const accountNumber = String(action.accountNumber || '').trim()
@@ -2932,7 +2933,7 @@ function createPaymentRequest(state, action) {
     invoiceApproved,
     invoiceStageId: invoiceApproved ? stage.id : '',
     invoiceStageLabel: invoiceApproved ? stage.label : '',
-    supplierId: supplier.id,
+    supplierId: supplier?.id || '',
     vendorName,
     bankName,
     accountName,

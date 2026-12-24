@@ -81,7 +81,7 @@ export function PaymentRequests({ tab = 'open' }) {
                       <strong>{item.requestNumber}</strong>
                       <span className="muted">{item.requestTitle} · {projectById(state, item.projectId)?.code}</span>
                     </td>
-                    <td data-label="Vendor">{item.vendorName}</td>
+                    <td data-label="Vendor">{item.vendorName || '—'}</td>
                     <td data-label="Type">{item.kind === 'full' ? 'Full payment' : 'Part payment'}</td>
                     <td data-label="Status"><StatusBadge map={PAYMENT_REQUEST_STATUS} status={item.status} /></td>
                     <td data-label="Expected">{formatDate(item.expectedDate)}</td>

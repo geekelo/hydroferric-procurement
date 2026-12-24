@@ -241,7 +241,7 @@ export function Payments({ view = 'all' }) {
                   ) : <span />}
                   <span>
                     <a href={item.paymentId ? `#/payments/${item.paymentId}` : `#/requests/${item.requestId}`}>{item.number}</a>
-                    {' · '}{item.vendorName}
+                    {' · '}{item.vendorName || 'No vendor'}
                     {' · '}{money(item.amount)}
                     {' · '}{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate)}` : `${paymentScheduleLabel(item)} · ${formatDate(item.scheduleDate)}`}
                     {' · '}<StatusBadge map={{ scheduled: { label: 'Scheduled', tone: 'info' }, processing: { label: 'Processing', tone: 'teal' }, disbursed: { label: 'Disbursed', tone: 'good' } }} status={item.status} />
@@ -281,7 +281,7 @@ export function Payments({ view = 'all' }) {
                 <div key={item.id} className="pay-select-row">
                   <span>
                     <a href={payment ? `#/payments/${payment.id}` : `#/requests/${item.requestId}`}>{item.number}</a>
-                    {' · '}{item.vendorName}
+                    {' · '}{item.vendorName || 'No vendor'}
                     {' · '}{money(item.amount)}
                     {' · '}{formatDate(item.scheduleDate)}
                     {' · '}<StatusBadge map={{ processing: { label: 'Paying', tone: 'teal' } }} status="processing" />
