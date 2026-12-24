@@ -130,7 +130,6 @@ export function RequestDetail({ id }) {
       {canSeeFlagRequests(user) ? <FlagRequestPanel request={request} state={state} store={store} /> : null}
       {canSeeEditRequests(user) ? <EditRequestPanel request={request} state={state} store={store} /> : null}
       {openEditRequests(request).length && !canSeeEditRequests(user) ? <Notice>An Edit Request is waiting for the MD and the site admin. The current details stay in place until it is approved.</Notice> : null}
-      <VendorReviewsCard request={request} user={user} store={store} state={state} />
       <article className="card rq-card">
         <h2 className="rq-h2"><Icon name="file" size={20} /> Requisition Details</h2>
         <div className="rq-facts">
@@ -183,6 +182,7 @@ export function RequestDetail({ id }) {
           <button className="btn btn-primary" type="button" onClick={() => setCloseOpen(true)}>Close request</button>
         </article>
       ) : null}
+      <VendorReviewsCard request={request} user={user} store={store} state={state} />
       <RequestComments request={request} />
       <article className="card rq-card rq-history">
         <button

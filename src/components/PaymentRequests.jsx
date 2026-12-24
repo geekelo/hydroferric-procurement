@@ -509,9 +509,22 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
   }
 }
 
+function VendorReviewLine({ review, state, showRequest = false }) {
+  return (
+    <p>
+      <strong>{personName(state, review.authorId)}</strong>
+      {showRequest ? ` · ${review.requestNumber || 'Request'}` : ''}
+      {' · '}{formatWhen(review.at)}
+      <br />
+      {review.text}
+    </p>
+  )
+}
+
 export function VendorReviewsCard({ request, user, store, state }) {
   const vendors = vendorsOnRequestPayments(state, request)
   const [drafts, setDrafts] = useState({})
+  const [previousOpen, setPreviousOpen] = useState({})
   if (!vendors.length) return null
   return (
     <article className="card rq-card">
@@ -520,13 +533,31 @@ export function VendorReviewsCard({ request, user, store, state }) {
         const mine = vendorReviewFor(vendor, request.id, user.id)
         const canReview = canReviewVendorOnRequest(user, request, vendor, state)
         const reviews = (vendor.reviews || []).filter((review) => review.requestId === request.id)
+        const previous = (vendor.reviews || []).filter((review) => review.requestId !== request.id)
         const draft = drafts[vendor.id] ?? mine?.text ?? ''
+        const open = Boolean(previousOpen[vendor.id])
         return (
           <div key={vendor.id} className="stack">
             <strong><a href={`#/suppliers/${vendor.id}`}>{vendor.name}</a></strong>
             {reviews.length ? reviews.map((review) => (
-              <p key={review.id}><strong>{personName(state, review.authorId)}</strong> · {formatWhen(review.at)}<br />{review.text}</p>
+              <VendorReviewLine key={review.id} review={review} state={state} />
             )) : <p className="hint">No review yet.</p>}
+            {previous.length ? (
+              <div className="vr-previous">
+                <button
+                  className="vr-previous-toggle"
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => setPreviousOpen((current) => ({ ...current, [vendor.id]: !current[vendor.id] }))}
+                >
+                  <span>Previous reviews ({previous.length})</span>
+                  <Icon name={open ? 'chevronup' : 'chevron'} size={16} />
+                </button>
+                {open ? previous.map((review) => (
+                  <VendorReviewLine key={review.id} review={review} state={state} showRequest />
+                )) : null}
+              </div>
+            ) : null}
             {canReview ? (
               <form className="stack" onSubmit={(event) => {
                 event.preventDefault()

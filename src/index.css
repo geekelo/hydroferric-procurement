@@ -369,6 +369,9 @@ p { margin: 0; }
 .doc-assign-prior { margin: 0 0 4px; color: var(--muted); }
 .trail li p { color: var(--muted); font-size: 0.86rem; }
 .trail time { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+.vr-previous { display: flex; flex-direction: column; gap: 10px; }
+.vr-previous-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; border: 1px solid var(--line); border-radius: 12px; background: #f4f7fa; padding: 8px 12px; cursor: pointer; text-align: left; color: var(--ink); font: inherit; font-weight: 700; }
+.vr-previous-toggle .ico { color: var(--muted); }
 .rq-history-toggle { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; width: 100%; border: 0; background: transparent; padding: 0; cursor: pointer; text-align: left; color: inherit; }
 .rq-history-toggle .rq-h2 { flex: 1; }
 .rq-history-toggle .ico:last-child { margin-top: 6px; color: var(--muted); }
