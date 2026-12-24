@@ -2129,6 +2129,17 @@ function jobLooksDone(status) {
   return ['unpaid_done', 'partly_paid_done', 'paid_done', 'paid_completed'].includes(status)
 }
 
+function jobStatusLabel(status) {
+  return {
+    unpaid_in_progress: 'Unpaid in Progress',
+    partly_paid_in_progress: 'Partly Paid in Progress',
+    paid_in_progress: 'Paid in Progress',
+    unpaid_done: 'Unpaid Done',
+    partly_paid_done: 'Partly Paid Done',
+    paid_done: 'Paid Done',
+  }[status] || status
+}
+
 function paymentProgressLabel(status) {
   return {
     partly_paid_in_progress: 'Partly Paid in Progress',
@@ -2207,6 +2218,8 @@ function closeRequest(state, action) {
   if (!(action.understandNoReopen === true || action.understandNoReopen === 'yes')) {
     return deny(state, 'Confirm that a closed request cannot be reopened.')
   }
+  const jobStatus = String(action.jobStatus || action.closeJobStatus || '').trim()
+  if (!JOB_STATUSES.includes(jobStatus)) return deny(state, 'Choose the job status.')
   const outcomeKey = String(action.outcome || '').trim()
   const closeOutcome = CLOSE_OUTCOMES[outcomeKey] || (['completed', 'paused', 'abandoned'].includes(outcomeKey) ? outcomeKey : '')
   if (!closeOutcome) return deny(state, 'Choose whether you are closing, abandoning or completing.')
@@ -2224,6 +2237,7 @@ function closeRequest(state, action) {
   const historyNote = [
     `All payment made: ${allPaymentMade ? 'Yes' : 'No'}`,
     `Fully executed and confirmed: ${fullyExecuted ? 'Yes' : 'No'}`,
+    `Job status: ${jobStatusLabel(jobStatus)}`,
     stageLabels.length ? `Confirmed stages: ${stageLabels.join(', ')}` : '',
     notes,
   ].filter(Boolean).join(' · ')
@@ -2238,6 +2252,7 @@ function closeRequest(state, action) {
     closeNotes: notes,
     closeAllPaymentMade: allPaymentMade,
     closeFullyExecuted: fullyExecuted,
+    closeJobStatus: jobStatus,
     closeConfirmedStageIds: selected,
     executionClosedDate: abandonedClosedDate || request.executionClosedDate || '',
     operationalStatus: closeOutcome,

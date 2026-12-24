@@ -13,6 +13,7 @@ import { Login } from './pages/Login.jsx'
 import { OrderDetail } from './pages/Orders.jsx'
 import { PaymentRecord, Payments } from './pages/Payments.jsx'
 import { ProjectDetail, ProjectForm, Projects } from './pages/Projects.jsx'
+import { UNCATEGORIZED_PROJECT_ID, projectPageHash, uncategorizedRedirectHash } from './domain/projects.js'
 import { Reports } from './pages/Reports.jsx'
 import { RequestDetail } from './pages/RequestDetail.jsx'
 import { RequestForm } from './pages/RequestForm.jsx'
@@ -44,8 +45,15 @@ function Workspace() {
   })
   const hash = nav.hash
   useEffect(() => {
+    const applyHash = (incoming) => {
+      const next = (ready ? uncategorizedRedirectHash(incoming, state.requests) : '') || incoming || '#/'
+      if (next !== (window.location.hash || '#/')) window.history.replaceState(null, '', next)
+      return next
+    }
+    const current = applyHash(window.location.hash || '#/')
+    setNav((prev) => (prev.hash === current ? prev : { hash: current, base: isDetailPanel(current) ? '' : current, fromPanel: false }))
     const onChange = () => {
-      const next = window.location.hash || '#/'
+      const next = applyHash(window.location.hash || '#/')
       setNav((prev) => ({
         hash: next,
         base: isDetailPanel(next) ? prev.base : next,
@@ -54,7 +62,7 @@ function Workspace() {
     }
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)
-  }, [])
+  }, [ready, state.requests])
   const panelOpen = isDetailPanel(hash)
   const keepScroll = panelOpen || nav.fromPanel
   useEffect(() => {
@@ -158,7 +166,7 @@ function Workspace() {
   const payment = panelOpen && section === 'payments' && !schedule ? state.payments.find((item) => item.id === id) : null
   const paymentPanel = Boolean(schedule || payment || (panelOpen && section === 'payments'))
   const fallback = request?.projectId && desk !== 'approving' && desk !== 'accounts'
-    ? `#/projects/${request.projectId}`
+    ? (request.projectId === UNCATEGORIZED_PROJECT_ID ? '#/requests' : projectPageHash(request.projectId))
     : paymentPanel
       ? '#/payments'
       : home

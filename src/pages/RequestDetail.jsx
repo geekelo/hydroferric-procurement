@@ -23,11 +23,11 @@ import { fileSize, formatWhen, money } from '../lib/format.js'
 import { DOCUMENT_WORKFLOW_INFO, DocumentWorkflow, FlagControl, RequestCommentFab, RequestComments, StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock, canFileDocuments, canFileOnRequest, documentStepsFor, firstDocumentStep, firstStageApprovalBlock } from '../domain/documents.js'
 import { canOpenRequest } from '../domain/visibility.js'
-import { JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canRequestFlag, canSeeFlagRequests, canSeeRequestTimeline, canSetJobStatus, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked } from '../domain/flags.js'
+import { JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canRequestFlag, canSeeFlagRequests, canSeeRequestTimeline, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked } from '../domain/flags.js'
 import { Icon } from '../components/Icons.jsx'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
-import { canDeleteRequest } from '../domain/projects.js'
+import { canDeleteRequest, projectPageHash } from '../domain/projects.js'
 import { PaymentRequestsCard, VendorReviewsCard } from '../components/PaymentRequests.jsx'
 import { Chain, ConfirmDialog, DecisionForm, Empty, Field, InfoTip, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
@@ -75,7 +75,7 @@ export function RequestDetail({ id }) {
     <div className="rq-page">
       <RequestDrawerBar>
         <nav className="crumbs" aria-label="Breadcrumb">
-          <a href={`#/projects/${project?.id}`}>{project?.name || 'Project'}</a>
+          <a href={projectPageHash(project, request.id)}>{project?.name || 'Project'}</a>
           <span aria-hidden="true">›</span>
           <strong>{request.number}</strong>
         </nav>
@@ -140,7 +140,7 @@ export function RequestDetail({ id }) {
           </div>
           <div>
             <RqFact icon="admin" label="OIC">{personName(state, requestOfficerId(request))}</RqFact>
-            <RqFact icon="project" label="Project"><a href={`#/projects/${project?.id}`}>{project?.name}</a></RqFact>
+            <RqFact icon="project" label="Project"><a href={projectPageHash(project, request.id)}>{project?.name}</a></RqFact>
             <RqFact icon="quotes" label="Description">{request.justification}</RqFact>
           </div>
         </div>
@@ -174,11 +174,10 @@ export function RequestDetail({ id }) {
         <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip></h2>
         <DocumentWorkflow request={request} allowed={canFileOnRequest(user, request, project)} focusStage={focus.stage} focusDocument={focus.document} hideFlowInfo />
       </article>
-      {!locked ? <JobStatusCard request={request} user={user} store={store} /> : null}
       <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
       {canClose ? (
         <article className="card rq-card">
-          <h2 className="rq-h2">Close Request <InfoTip label="Close request instructions">The OIC closes the request. Once closed it cannot be reopened, and edit status becomes Closed.</InfoTip></h2>
+          <h2 className="rq-h2">Close Request <InfoTip label="Close request instructions">The OIC closes the request. Job status is required on the close form. Once closed it cannot be reopened, and edit status becomes Closed.</InfoTip></h2>
           <button className="btn btn-primary" type="button" onClick={() => setCloseOpen(true)}>Close request</button>
         </article>
       ) : null}
@@ -276,42 +275,17 @@ function RequestStatusMark({ status }) {
   )
 }
 
-function JobStatusCard({ request, user, store }) {
-  const canJob = canSetJobStatus(user, request) && request.operationalStatus && request.operationalStatus !== 'paid_completed'
-  if (!canJob) return null
-  return (
-    <article className="card rq-card">
-      <h2 className="rq-h2">Job Status <InfoTip label="Job status instructions">The creator sets the job status while the work is underway. After a payment the request stays partly paid, or moves to paid when the approved cost is covered. Each change is recorded in history.</InfoTip></h2>
-      <label className="field rq-job-status">
-        <span>Status</span>
-        <select
-          value={JOB_STATUSES.includes(request.operationalStatus) ? request.operationalStatus : ''}
-          onChange={(event) => {
-            if (event.target.value && event.target.value !== request.operationalStatus) {
-              store.setOperationalStatus(request.id, event.target.value)
-            }
-          }}
-        >
-          {JOB_STATUSES.includes(request.operationalStatus) ? null : <option value="">Choose a status</option>}
-          {JOB_STATUSES.map((status) => (
-            <option key={status} value={status}>{REQUEST_STATUS[status].label}</option>
-          ))}
-        </select>
-      </label>
-    </article>
-  )
-}
-
 function CloseRequestDialog({ request, figures, onCancel, onSubmit }) {
   const approvedStages = documentStepsFor(request).filter((step) => step.decision === 'approved')
   const [allPaymentMade, setAllPaymentMade] = useState('')
   const [fullyExecuted, setFullyExecuted] = useState('')
   const [confirmedStageIds, setConfirmedStageIds] = useState([])
+  const [jobStatus, setJobStatus] = useState(JOB_STATUSES.includes(request.operationalStatus) ? request.operationalStatus : '')
   const [understandNoReopen, setUnderstandNoReopen] = useState(false)
   const [outcome, setOutcome] = useState('')
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
-  const canSubmit = Boolean(allPaymentMade && fullyExecuted && understandNoReopen && outcome && (fullyExecuted !== 'yes' || !approvedStages.length || confirmedStageIds.length))
+  const canSubmit = Boolean(allPaymentMade && fullyExecuted && jobStatus && understandNoReopen && outcome && (fullyExecuted !== 'yes' || !approvedStages.length || confirmedStageIds.length))
 
   function toggleStage(stepId) {
     setConfirmedStageIds((current) => (current.includes(stepId) ? current.filter((id) => id !== stepId) : [...current, stepId]))
@@ -330,6 +304,7 @@ function CloseRequestDialog({ request, figures, onCancel, onSubmit }) {
               allPaymentMade,
               fullyExecuted,
               confirmedStageIds: fullyExecuted === 'yes' ? confirmedStageIds : [],
+              jobStatus,
               understandNoReopen: true,
               outcome,
               notes,
@@ -369,6 +344,14 @@ function CloseRequestDialog({ request, figures, onCancel, onSubmit }) {
             ) : <p className="hint">No approved stages are on this request.</p>}
           </fieldset>
         ) : null}
+        <Field label="Job status">
+          <select value={jobStatus} onChange={(event) => setJobStatus(event.target.value)} required>
+            <option value="">Choose a status</option>
+            {JOB_STATUSES.map((status) => (
+              <option key={status} value={status}>{REQUEST_STATUS[status].label}</option>
+            ))}
+          </select>
+        </Field>
         <label className={`pay-choice-item close-understand ${understandNoReopen ? 'on' : ''}`}>
           <input type="checkbox" checked={understandNoReopen} onChange={(event) => setUnderstandNoReopen(event.target.checked)} />
           Do you understand that once closed you can no longer reopen this request? Yes

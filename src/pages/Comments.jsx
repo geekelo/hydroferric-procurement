@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { canResolveRequestComments, commentRequestHref, menuComments } from '../domain/documents.js'
+import { projectPageHash } from '../domain/projects.js'
 import { commentIsLeadership } from '../domain/flags.js'
 import { currentUser, personName } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
@@ -143,7 +144,7 @@ function CommentItem({ state, user, store, comment, mode }) {
     <article className={`cm-item ${mode} ${leadership ? 'lead' : ''}`}>
       <div className="cm-doc">
         <Icon name="file" size={16} />
-        <a href={`#/projects/${comment.projectId}?request=${comment.request.id}`}>{comment.request.number}</a>
+        <a href={projectPageHash(comment.projectId, comment.request.id)}>{comment.request.number}</a>
         {comment.request.title ? (
           <>
             <span className="cm-dot" aria-hidden="true">•</span>

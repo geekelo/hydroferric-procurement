@@ -12,6 +12,7 @@ import { fileSize, formatDate, formatWhen, money, monthKey, monthLabel } from '.
 import { AVATAR_TONES, initials } from '../lib/people.js'
 import { Icon } from './Icons.jsx'
 import { PAYMENT_TERMS, requestDates, requestMatches, requestTermMatches, requestVendorIds, vesselsOf } from '../domain/filters.js'
+import { projectPageHash } from '../domain/projects.js'
 import { ConfirmDialog, Drawer, Field, InfoTip, Modal, StatusBadge } from './ui.jsx'
 
 export const DOCUMENT_WORKFLOW_INFO = 'Add the first stage with its name and description. After it is created, the stage is locked. Later stages use Add New Stage. Locked stages can be reordered. Accept or reject each document, then approve or disapprove the stage. When the open stage is approved, the next stage opens.'
@@ -231,7 +232,7 @@ function RequisitionFacts({ state, request, project }) {
         <Fact icon="flag" label="Urgency"><span className={`badge tone-${tone}`}>{urgency?.label || request.urgency}</span></Fact>
       </div>
       <div>
-        <Fact icon="project" label="Project"><a href={`#/projects/${project?.id}`}>{project?.name}</a></Fact>
+        <Fact icon="project" label="Project"><a href={projectPageHash(project, request.id)}>{project?.name}</a></Fact>
         <Fact icon="calendar" label="Date requested">{formatWhen(requestedAt(request))}</Fact>
         <Fact icon="invoice" label="Estimate (total)">{money(requestTotal(request))}</Fact>
         <Fact icon="quotes" label="Description">{request.justification}</Fact>
@@ -689,7 +690,7 @@ export function StepDocuments({ request, through }) {
           </div>
         )
       })}
-      <p className="hint"><a href={`#/projects/${request.projectId}?request=${request.id}`}>Open this request on the project</a></p>
+      <p className="hint"><a href={projectPageHash(request.projectId, request.id)}>Open this request on the project</a></p>
     </div>
   )
 }
@@ -975,7 +976,7 @@ function CommentComposer({ onSubmit }) {
         setText('')
       }}
     >
-      <textarea required rows={2} aria-label="Comment" value={text} onChange={(event) => setText(event.target.value)} placeholder="Write a comment on this request..." />
+      <textarea required rows={1} aria-label="Comment" value={text} onChange={(event) => setText(event.target.value)} placeholder="Write a comment..." />
       <button className="btn btn-small btn-primary" type="submit">Add comment</button>
     </form>
   )
@@ -984,7 +985,7 @@ function CommentComposer({ onSubmit }) {
 export function RequestComments({ request, focusComment = '' }) {
   const { state, addRequestComment } = useStore()
   const user = currentUser(state)
-  const comments = [...commentsForRequest(state, request.id)].sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
+  const comments = commentsForRequest(state, request.id)
   const unresolved = comments.filter((comment) => !comment.resolved && !comment.hidden).length
   const canComment = !requestActionsLocked(state, request) && canCommentOnRequest(user, state, request)
   useEffect(() => {
@@ -1003,6 +1004,9 @@ export function RequestComments({ request, focusComment = '' }) {
           {unresolved ? <b>{unresolved} new</b> : null}
         </span>
       </div>
+      {canComment ? (
+        <CommentComposer onSubmit={(text) => addRequestComment(request.id, text)} />
+      ) : null}
       {comments.length ? (
         <div className="comment-list">
           {comments.map((comment) => (
@@ -1023,9 +1027,6 @@ export function RequestComments({ request, focusComment = '' }) {
           <span>Comments belong to this request. Use the comment button to add one from anywhere on the page.</span>
         </div>
       )}
-      {canComment ? (
-        <CommentComposer onSubmit={(text) => addRequestComment(request.id, text)} />
-      ) : null}
     </section>
   )
 }

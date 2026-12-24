@@ -3,6 +3,7 @@ import { INVOICE_STATUS } from '../domain/constants.js'
 import { canFileDocuments } from '../domain/documents.js'
 import { isRequestParty } from '../domain/desk.js'
 import { currentUser, effectiveInvoiceStatus, personName, projectById, supplierById } from '../domain/selectors.js'
+import { projectPageHash } from '../domain/projects.js'
 import { useStore } from '../domain/store.jsx'
 import { invoiceOutstanding } from '../domain/workflow.js'
 import { formatDate, formatWhen, money, todayISO } from '../lib/format.js'
@@ -194,7 +195,7 @@ export function InvoiceDetail({ id }) {
           <h2>Invoice and Procurement Details</h2>
           <dl className="invoice-facts">
             <div><dt>Supplier</dt><dd><a href={`#/suppliers/${invoice.supplierId}`}>{supplier?.name || '—'}</a></dd></div>
-            <div><dt>Project</dt><dd><a href={`#/projects/${invoice.projectId}`}>{project?.name || '—'}</a></dd></div>
+            <div><dt>Project</dt><dd><a href={projectPageHash(invoice.projectId)}>{project?.name || '—'}</a></dd></div>
             <div><dt>Purchase Order</dt><dd>{order ? <a href={`#/orders/${order.id}`}>{order.number}</a> : '—'}</dd></div>
             <div><dt>Request</dt><dd>{request ? <a href={`#/requests/${request.id}`}>{request.number}</a> : '—'}</dd></div>
             <div><dt>Invoice Date</dt><dd>{formatDate(invoice.invoiceDate)}</dd></div>

@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DEPARTMENTS } from '../domain/constants.js'
 import { navFor } from '../domain/desk.js'
 import { hasPrivilege } from '../domain/privileges.js'
 import { Icon } from '../components/Icons.jsx'
 import { currentUser, personName, projectFigures, visibleProjects } from '../domain/selectors.js'
 import { canSeeProject } from '../domain/visibility.js'
-import { canCreateProject, canDeleteProject, canEditProject, isUncategorizedProject, projectRequestCount } from '../domain/projects.js'
+import { canCreateProject, canDeleteProject, canEditProject, isUncategorizedProject, projectPageHash, projectRequestCount } from '../domain/projects.js'
 import { useStore } from '../domain/store.jsx'
 import { RequestList } from '../components/Documents.jsx'
 import { VerificationCard } from '../components/Verification.jsx'
@@ -26,7 +26,7 @@ export function Projects() {
           const committed = figures.budget ? Math.min(100, (figures.committed / figures.budget) * 100) : 0
           const actual = figures.budget ? Math.min(100, (figures.actual / figures.budget) * 100) : 0
           return (
-            <a key={project.id} className="card card-pad budget-row" href={`#/projects/${project.id}`}>
+            <a key={project.id} className="card card-pad budget-row" href={projectPageHash(project, '', state.requests)}>
               <div>
                 <strong>{project.code} · {project.name}</strong>
                 <span>{personName(state, project.ownerId)} · {project.site || 'No site'} · {project.paymentHold ? 'Payment hold on' : 'No payment hold'}</span>
@@ -102,8 +102,14 @@ export function ProjectDetail({ id, verificationId, requestId = '' }) {
   const user = currentUser(state)
   const project = state.projects.find((item) => item.id === id)
   const [confirm, setConfirm] = useState(false)
+  useEffect(() => {
+    if (!isUncategorizedProject(project)) return
+    const next = projectPageHash(project, requestId, state.requests)
+    if (window.location.hash !== next) window.location.replace(next)
+  }, [project, requestId, state.requests])
   if (!project) return <Empty title="Project Not Found" />
   if (!canSeeProject(state, user, project)) return <Empty title="This Project Is Not on Your Desk" />
+  if (isUncategorizedProject(project)) return <Empty title="Opening request" />
   const verifications = state.verifications.filter((item) => item.projectId === id)
   const namedVerification = verifications.find((item) => item.id === verificationId)
   const focus = namedVerification || verifications.find((item) => item.status === 'assigned')

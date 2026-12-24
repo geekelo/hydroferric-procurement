@@ -1,9 +1,34 @@
 export const UNCATEGORIZED_PROJECT_ID = 'p-uncategorized'
 export const UNCATEGORIZED_PROJECT_NAME = 'Uncategorized Requests'
 export const UNCATEGORIZED_PROJECT_CODE = 'UNCAT'
+export const UNCATEGORIZED_HOME_REQUEST_ID = 'req-0zk8ea2ai'
 
 export function isUncategorizedProject(project) {
   return Boolean(project && (project.id === UNCATEGORIZED_PROJECT_ID || project.uncategorized))
+}
+
+function requestHash(requestId, requests) {
+  if (requests && requestId === UNCATEGORIZED_HOME_REQUEST_ID && !requests.some((request) => request.id === requestId)) {
+    return '#/requests'
+  }
+  return `#/requests/${requestId}`
+}
+
+export function projectPageHash(projectOrId, requestId = '', requests = null) {
+  const id = typeof projectOrId === 'string' ? projectOrId : projectOrId?.id
+  if (id === UNCATEGORIZED_PROJECT_ID || projectOrId?.uncategorized) {
+    return requestHash(requestId || UNCATEGORIZED_HOME_REQUEST_ID, requests)
+  }
+  return id ? `#/projects/${id}${requestId ? `?request=${requestId}` : ''}` : '#/projects'
+}
+
+export function uncategorizedRedirectHash(hash, requests = null) {
+  const raw = String(hash || '').replace(/^#/, '')
+  const [path, search = ''] = raw.split('?')
+  const parts = path.split('/').filter(Boolean)
+  if (parts[0] !== 'projects' || parts[1] !== UNCATEGORIZED_PROJECT_ID || parts[2] === 'edit') return ''
+  const requestId = new URLSearchParams(search).get('request') || UNCATEGORIZED_HOME_REQUEST_ID
+  return requestHash(requestId, requests)
 }
 
 export function uncategorizedProject(state) {
