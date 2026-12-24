@@ -5,7 +5,7 @@ import { REQUEST_STATUS, statusMeta } from './constants.js'
 import { effectiveInvoiceStatus, projectFigures } from './selectors.js'
 import { paymentTermLabel, requestDates, requestInStartClosedRange, requestMatches, requestTermMatches, requestVendorLabels, supplierTermMatches } from './filters.js'
 import { displayStatus } from './flags.js'
-import { PAYMENT_REQUEST_STATUS, allPaymentRequests, paymentRequestDisplayStatus, paymentScheduleTypeLabel } from './paymentRequests.js'
+import { PAYMENT_REQUEST_STATUS, allPaymentRequests, paymentRequestDisplayStatus, paymentRequestKindLabel, paymentScheduleTypeLabel } from './paymentRequests.js'
 
 function textMatches(keyword, ...parts) {
   const needle = String(keyword || '').trim().toLowerCase()
@@ -159,7 +159,7 @@ export function buildReport(state, kind, filters) {
         Request: item.requestNumber,
         Title: item.requestTitle,
         Vendor: item.vendorName,
-        Type: item.kind === 'full' ? 'Full payment' : 'Part payment',
+        Type: paymentRequestKindLabel(item.kind),
         Amount: money(item.amount),
         Status: statusMeta(PAYMENT_REQUEST_STATUS, paymentRequestDisplayStatus(item)).label,
         Schedule: item.scheduleType ? paymentScheduleTypeLabel(item) : '—',

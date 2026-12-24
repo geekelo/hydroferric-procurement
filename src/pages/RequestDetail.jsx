@@ -21,7 +21,7 @@ import { isRequestCreator, isRequestOfficer, requestIsSaved, requestOfficerId } 
 import { canDirectlyEditRequest, canRequestEdit, canSeeEditRequests, openEditRequests } from '../domain/edits.js'
 import { fileSize, formatWhen, money } from '../lib/format.js'
 import { DOCUMENT_WORKFLOW_INFO, DocumentWorkflow, FlagControl, RequestCommentFab, RequestComments, StepDocuments } from '../components/Documents.jsx'
-import { approvalBlock, canFileDocuments, canFileOnRequest, documentStepsFor, firstDocumentStep, firstStageApprovalBlock } from '../domain/documents.js'
+import { approvalBlock, canFileOnRequest, documentStepsFor, firstDocumentStep, firstStageApprovalBlock } from '../domain/documents.js'
 import { canOpenRequest } from '../domain/visibility.js'
 import { JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canRequestFlag, canSeeFlagRequests, canSeeRequestTimeline, commentIsLeadership, displayStatus, openFlagRequests, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked } from '../domain/flags.js'
 import { Icon } from '../components/Icons.jsx'
@@ -478,7 +478,7 @@ function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel
             <Field label="Delivery note"><input value={form.deliveryNote} onChange={(event) => setForm({ ...form, deliveryNote: event.target.value })} /></Field>
             <Field label="Quality note"><input value={form.qualityNote} onChange={(event) => setForm({ ...form, qualityNote: event.target.value })} /></Field>
             <Field label="Compliance note"><input value={form.complianceNote} onChange={(event) => setForm({ ...form, complianceNote: event.target.value })} /></Field>
-            {canFileDocuments(user) ? (
+            {canFileOnRequest(user, request, project) ? (
               <Field label="Quotation file" className="span-2">
                 <input
                   type="file"
@@ -501,7 +501,7 @@ function QuoteBoard({ request, quotes, canSource, user, state, store, quoteLevel
                 {form.attachmentName ? <FileActions fileId={form.fileId} name={form.attachmentName} type={form.fileType} compact /> : null}
                 {fileError ? <p className="hint file-error">{fileError}</p> : null}
               </Field>
-            ) : <p className="hint span-2"><InfoTip label="Quotation file instructions">The quotation file is added on the request by the HOD, procurement, accounts, the MD or the site admin.</InfoTip></p>}
+            ) : <p className="hint span-2"><InfoTip label="Quotation file instructions">The quotation file is added on the request by the HOD, procurement, the MD or the site admin.</InfoTip></p>}
           </div>
           <button className="btn btn-teal" type="submit">Add quotation</button>
         </form>

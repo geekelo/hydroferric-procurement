@@ -16,7 +16,9 @@ import {
   canReturnPaymentRequestRecord,
   canSchedulePaymentRequest,
   invoiceStagesFor,
+  isPaymentRequestKind,
   parsePaymentSchedule,
+  paymentRequestKind,
   paymentIsDeleted,
   paymentRequestDisplayStatus,
   paymentRequestKindLabel,
@@ -30,12 +32,15 @@ import { FileActions } from './FileActions.jsx'
 import { Icon } from './Icons.jsx'
 import { ConfirmDialog, Empty, Field, InfoTip, Modal, Notice, StatusBadge } from './ui.jsx'
 
+const CREATE_VENDOR = '__create__'
+
 const EMPTY_FORM = {
   amount: '',
   kind: 'part',
   reason: '',
   invoiceApproved: 'no',
   invoiceStageId: '',
+  vendorChoice: '',
   supplierId: '',
   vendorName: '',
   bankName: '',
@@ -44,7 +49,6 @@ const EMPTY_FORM = {
   bankCode: '',
   paymentDetails: '',
   expectedDate: '',
-  note: '',
 }
 
 const EMPTY_SCHEDULE = {
@@ -91,28 +95,56 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     setForm((current) => ({ ...current, [key]: value }))
   }
 
-  function chooseSupplier(supplierId) {
-    const supplier = supplierById(state, supplierId)
+  function chooseVendor(choice) {
+    if (choice === CREATE_VENDOR) {
+      setForm((current) => ({
+        ...current,
+        vendorChoice: CREATE_VENDOR,
+        supplierId: '',
+        vendorName: '',
+        bankName: '',
+        accountName: '',
+        accountNumber: '',
+        bankCode: '',
+      }))
+      return
+    }
+    if (!choice) {
+      setForm((current) => ({
+        ...current,
+        vendorChoice: '',
+        supplierId: '',
+        vendorName: '',
+        bankName: '',
+        accountName: '',
+        accountNumber: '',
+        bankCode: '',
+      }))
+      return
+    }
+    const supplier = supplierById(state, choice)
     const account = supplierAccount(supplier)
     setForm((current) => ({
       ...current,
-      supplierId,
+      vendorChoice: choice,
+      supplierId: choice,
       vendorName: supplier?.name || '',
-      bankName: account.bankName || current.bankName,
-      accountName: account.accountName || current.accountName,
-      accountNumber: account.accountNumber || current.accountNumber,
-      bankCode: account.bankCode || current.bankCode,
+      bankName: account.bankName,
+      accountName: account.accountName,
+      accountNumber: account.accountNumber,
+      bankCode: account.bankCode,
     }))
     if (supplier) setVendorNotes(supplier)
   }
 
   function paymentRequestFormError() {
     if (!(Number(form.amount) > 0)) return 'Enter the payment amount.'
-    if (!['part', 'full'].includes(form.kind)) return 'Choose part payment or full payment.'
+    if (!isPaymentRequestKind(form.kind)) return 'Choose part payment, full payment or extra payment.'
     if (form.reason.trim().length < 3) return 'Give a reason for payment.'
     if (form.invoiceApproved === 'yes' && !form.invoiceStageId) return 'Say which stage approved the invoice or request.'
-    if (![form.bankName, form.accountName, form.accountNumber, form.paymentDetails].some((value) => String(value || '').trim())) {
-      return 'Enter the bank or payment details.'
+    if (form.vendorChoice === CREATE_VENDOR && form.vendorName.trim().length < 2) return 'Enter the vendor name.'
+    if (![form.bankName, form.accountName, form.accountNumber].some((value) => String(value || '').trim())) {
+      return 'Enter the bank details.'
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(form.expectedDate)) return 'Enter the expected date of payment.'
     return ''
@@ -131,8 +163,9 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       kind: form.kind,
       reason: form.reason,
       invoiceApproved: form.invoiceApproved === 'yes',
-      invoiceStageId: form.invoiceStageId,
-      supplierId: form.supplierId,
+      invoiceStageId: form.invoiceApproved === 'yes' ? form.invoiceStageId : '',
+      supplierId: form.vendorChoice === CREATE_VENDOR ? '' : form.supplierId,
+      createVendor: form.vendorChoice === CREATE_VENDOR,
       vendorName: form.vendorName,
       bankName: form.bankName,
       accountName: form.accountName,
@@ -140,7 +173,6 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       bankCode: form.bankCode,
       paymentDetails: form.paymentDetails,
       expectedDate: form.expectedDate,
-      note: form.note,
       fromPaymentRequestId,
     })
     setOpen(false)
@@ -155,10 +187,11 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     const keepVendor = previous && previous.status !== 'inactive'
     setForm({
       amount: item.amount ? String(item.amount) : '',
-      kind: item.kind === 'full' ? 'full' : 'part',
+      kind: paymentRequestKind(item.kind),
       reason: item.reason || '',
       invoiceApproved: item.invoiceApproved ? 'yes' : 'no',
-      invoiceStageId: item.invoiceStageId || '',
+      invoiceStageId: item.invoiceApproved ? item.invoiceStageId || '' : '',
+      vendorChoice: keepVendor ? item.supplierId : '',
       supplierId: keepVendor ? item.supplierId : '',
       vendorName: keepVendor ? item.vendorName || '' : '',
       bankName: item.bankName || '',
@@ -167,7 +200,6 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       bankCode: item.bankCode || '',
       paymentDetails: item.paymentDetails || '',
       expectedDate: '',
-      note: item.note || '',
     })
     setFormError('')
     setOpen(true)
@@ -229,7 +261,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
           {afterClose.length ? <h3 className="rq-payreq-after-close">Added After Request Was Closed:</h3> : null}
           {afterClose.map((item) => renderPaymentRequest(item))}
         </div>
-      ) : <Empty title="No Payment Requests" text="Make a payment request when this requisition needs a part or full payment." />}
+      ) : <Empty title="No Payment Requests" text="Make a payment request when this requisition needs a part, full or extra payment." />}
       {open ? createPortal(
         <Modal title={fromPaymentRequestId ? 'Add Another Schedule' : 'Make Payment Request'} wide onClose={() => { setOpen(false); setFromPaymentRequestId('') }}>
           <form className="stack" onSubmit={submit} noValidate>
@@ -246,27 +278,43 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
           <Field label="Reason for payment">
             <textarea rows={2} value={form.reason} onChange={(event) => setField('reason', event.target.value)} required minLength={3} />
           </Field>
-          <div className="form-grid">
-            <Field label="Has the invoice been approved?">
-              <select value={form.invoiceApproved} onChange={(event) => setField('invoiceApproved', event.target.value)}>
-                <option value="no">No</option>
-                <option value="yes">Yes</option>
-              </select>
-            </Field>
+          <Field label="Is there an approved invoice for this payment?">
+            <select
+              value={form.invoiceApproved}
+              onChange={(event) => {
+                const invoiceApproved = event.target.value
+                setForm((current) => ({
+                  ...current,
+                  invoiceApproved,
+                  invoiceStageId: invoiceApproved === 'yes' ? current.invoiceStageId : '',
+                }))
+              }}
+            >
+              <option value="no">No</option>
+              <option value="yes">Yes</option>
+            </select>
+          </Field>
+          {form.invoiceApproved === 'yes' ? (
             <Field label="What stage was invoice or request approved?">
-              <select value={form.invoiceStageId} onChange={(event) => setField('invoiceStageId', event.target.value)} disabled={form.invoiceApproved !== 'yes'}>
+              <select value={form.invoiceStageId} onChange={(event) => setField('invoiceStageId', event.target.value)}>
                 <option value="">Choose a stage</option>
                 {stages.map((step) => <option key={step.id} value={step.id}>{step.label}{step.approved ? ' · Approved' : ''}</option>)}
               </select>
             </Field>
-          </div>
+          ) : null}
           <Field label="Vendor">
-            <select value={form.supplierId} onChange={(event) => chooseSupplier(event.target.value)}>
+            <select value={form.vendorChoice} onChange={(event) => chooseVendor(event.target.value)}>
               <option value="">No vendor</option>
+              <option value={CREATE_VENDOR}>Create a vendor</option>
               {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
             </select>
           </Field>
-          {!suppliers.length ? <p className="hint">No active vendors yet.</p> : null}
+          {!suppliers.length ? <p className="hint">No active vendors yet. Create a vendor or fill the bank details for this payment.</p> : null}
+          {form.vendorChoice === CREATE_VENDOR ? (
+            <Field label="Vendor name">
+              <input value={form.vendorName} onChange={(event) => setField('vendorName', event.target.value)} required minLength={2} />
+            </Field>
+          ) : null}
           <div className="form-grid">
             <Field label="Bank">
               <input value={form.bankName} onChange={(event) => setField('bankName', event.target.value)} />
@@ -281,17 +329,13 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
               <input value={form.bankCode} onChange={(event) => setField('bankCode', event.target.value)} />
             </Field>
           </div>
-          <Field label="Payment details">
-            <textarea rows={2} value={form.paymentDetails} onChange={(event) => setField('paymentDetails', event.target.value)} placeholder="Any other bank or payment details" />
+          {!form.vendorChoice ? <p className="hint">No vendor chosen. Fill in the bank details for this payment.</p> : null}
+          <Field label="Extra payment details/notes">
+            <textarea rows={2} value={form.paymentDetails} onChange={(event) => setField('paymentDetails', event.target.value)} placeholder="Any extra payment details or notes" />
           </Field>
-          <div className="form-grid">
-            <Field label="Expected date of payment">
-              <input type="date" value={form.expectedDate} onChange={(event) => setField('expectedDate', event.target.value)} required />
-            </Field>
-            <Field label="Note">
-              <input value={form.note} onChange={(event) => setField('note', event.target.value)} />
-            </Field>
-          </div>
+          <Field label="Expected date of payment">
+            <input type="date" value={form.expectedDate} onChange={(event) => setField('expectedDate', event.target.value)} required />
+          </Field>
           {formError ? <p className="file-error">{formError}</p> : null}
           <div className="btn-row">
             <button className="btn btn-ghost" type="button" onClick={() => { setOpen(false); setFromPaymentRequestId('') }}>Cancel</button>
@@ -566,9 +610,10 @@ function PaymentRequestItem({
       ) : null}
       <div id={detailsId} className="rq-payreq-details" hidden={!open}>
           <dl className="rq-payreq-facts">
-            <div><dt>Invoice approved</dt><dd>{item.invoiceApproved ? `Yes · ${item.invoiceStageLabel || 'Stage recorded'}` : 'No'}</dd></div>
+            <div><dt>Approved invoice</dt><dd>{item.invoiceApproved ? `Yes · ${item.invoiceStageLabel || 'Stage recorded'}` : 'No'}</dd></div>
             <div><dt>Vendor</dt><dd>{item.vendorName || '—'}</dd></div>
-            <div><dt>Bank / payment details</dt><dd>{[item.bankName, item.accountName, item.accountNumber, item.paymentDetails].filter(Boolean).join(' · ') || '—'}</dd></div>
+            <div><dt>Bank details</dt><dd>{[item.bankName, item.accountName, item.accountNumber, item.bankCode].filter(Boolean).join(' · ') || '—'}</dd></div>
+            {item.paymentDetails ? <div><dt>Extra payment details/notes</dt><dd>{item.paymentDetails}</dd></div> : null}
             <div><dt>Expected payment</dt><dd>{formatDate(item.expectedDate)}</dd></div>
             {item.note ? <div><dt>Note</dt><dd>{item.note}</dd></div> : null}
             {item.status === 'returned' && item.returnNote ? <div><dt>Returned</dt><dd>{item.returnNote}</dd></div> : null}

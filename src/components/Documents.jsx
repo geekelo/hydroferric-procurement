@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { REQUEST_STATUS, URGENCIES } from '../domain/constants.js'
-import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, listedPriorApproverIds, looksLikeQuotation, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
+import { canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, canUploadMobilizationReceipt, commentsForRequest, documentApprovalCandidates, documentStepsFor, documentsDecided, documentsForRequest, flowStepReviewed, listedPriorApproverIds, looksLikeQuotation, missingSteps, stageSettled, stepLock } from '../domain/documents.js'
 import { canFlag, commentIsLeadership, displayStatus, documentActionsLocked, requestActionsLocked, requestIsClosed, stageActionsLocked, stageAllowsFlaggedUpload } from '../domain/flags.js'
 import { currentUser, personName } from '../domain/selectors.js'
 import { isRequestParty, requestOfficerId } from '../domain/desk.js'
@@ -282,7 +282,7 @@ function RequestDocuments({ state, request, allowed, onFile, onOpenRequest }) {
         <RequestProgress request={request} state={state} />
         <div className="doc-flow-info">
           <InfoTip label="Document workflow instructions">
-            <p>Everyone can view the flow. Only the HOD, procurement, accounts, the MD or the site admin can upload. Approving officers review documents and decide the stage.</p>
+            <p>Everyone can view the flow. Only the HOD, procurement, the MD or the site admin can upload. Approving officers review documents and decide the stage.</p>
           </InfoTip>
         </div>
       </div>
@@ -331,6 +331,7 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null, focu
   const canAssign = canAssignDocumentApprover(user, request, state)
   const approvalChoices = documentApprovalCandidates(state, request, user)
   const canMarkPaid = canMarkMobilizationPaid(user, project)
+  const canReceipt = !request.archived && canUploadMobilizationReceipt(user, request, project)
   const panel = (item, index) => (
     <CategoryPanel
       state={state}
@@ -340,6 +341,7 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null, focu
       rows={files.filter((file) => file.category === item.id)}
       waiting={stepLock(state, request, item.id)}
       allowed={canUpload}
+      canReceipt={canReceipt}
       canApprove={!locked && canApproveAssignedDocument(state, user, request, item.id)}
       focusDocument={focusDocument}
       canAssign={!locked && canAssign && !stepLock(state, request, item.id)}
@@ -490,7 +492,7 @@ function RequestProgress({ request, state }) {
   )
 }
 
-function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed, canApprove, canAssign = false, approvalChoices = [], onAssign, canMarkPaid, canMove = false, canMoveUp = false, canMoveDown = false, onMove, canRemove = false, onRemove, onFile, onApprove, onReject, onApproveStage, onRejectStage, onDelete, onPayment, onReceipt, focusDocument = '' }) {
+function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed, canReceipt = false, canApprove, canAssign = false, approvalChoices = [], onAssign, canMarkPaid, canMove = false, canMoveUp = false, canMoveDown = false, onMove, canRemove = false, onRemove, onFile, onApprove, onReject, onApproveStage, onRejectStage, onDelete, onPayment, onReceipt, focusDocument = '' }) {
   const { flagRecord, unflagRecord } = useStore()
   const user = currentUser(state)
   const settled = stageSettled(request, step.id, rows)
@@ -547,7 +549,7 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
             {step.decision === 'rejected' ? <li>This stage is disapproved. Upload a replacement, then review the documents again.</li> : null}
             {canRemove ? <li>No document has been accepted or rejected on this stage yet.</li> : null}
             <li>Select a document to view it. Use the tick to accept it or the cross to reject it.</li>
-            {!allowed && !waiting ? <li>View only. The HOD, procurement, accounts, the MD or the site admin uploads documents for this stage.</li> : null}
+            {!allowed && !waiting ? <li>View only. The HOD, procurement, the MD or the site admin uploads documents for this stage.</li> : null}
             <li>Assign an officer from any department to review documents and decide this stage.</li>
           </ul>
         </InfoTip>
@@ -606,6 +608,7 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
               canApprove={canReviewDocuments}
               canMarkPaid={!frozen && canMarkPaid}
               canUpload={!frozen && allowed}
+              canReceipt={!frozen && canReceipt}
               onApprove={() => onApprove(file.id)}
               onReject={(reason) => onReject(file.id, reason)}
               onDelete={() => onDelete(file.id)}
@@ -695,7 +698,7 @@ export function StepDocuments({ request, through }) {
   )
 }
 
-function DocumentCard({ state, request, file, canApprove, canMarkPaid, canUpload, onApprove, onReject, onDelete, onPayment, onReceipt, focused = false }) {
+function DocumentCard({ state, request, file, canApprove, canMarkPaid, canUpload, canReceipt = false, onApprove, onReject, onDelete, onPayment, onReceipt, focused = false }) {
   const frozen = documentActionsLocked(state, request, file)
   const [viewing, setViewing] = useState(false)
   const [rejecting, setRejecting] = useState(false)
@@ -737,6 +740,7 @@ function DocumentCard({ state, request, file, canApprove, canMarkPaid, canUpload
             reviewable={reviewable}
             canMarkPaid={canMarkPaid}
             canUpload={canUpload}
+            canReceipt={canReceipt}
             onApprove={() => { onApprove(); setViewing(false) }}
             onReject={() => { setViewing(false); setRejecting(true) }}
             onDelete={() => { onDelete(); setViewing(false) }}
@@ -772,7 +776,7 @@ function DocumentCard({ state, request, file, canApprove, canMarkPaid, canUpload
   )
 }
 
-function DocumentDetails({ state, request, file, frozen, reviewable, canMarkPaid, canUpload, onApprove, onReject, onDelete, onPayment, onReceipt }) {
+function DocumentDetails({ state, request, file, frozen, reviewable, canMarkPaid, canUpload, canReceipt = false, onApprove, onReject, onDelete, onPayment, onReceipt }) {
   const { flagRecord, unflagRecord } = useStore()
   const user = currentUser(state)
   const mobilization = file.category === 'mobilization'
@@ -814,13 +818,13 @@ function DocumentDetails({ state, request, file, frozen, reviewable, canMarkPaid
             file.receiptName ? (
               <span>Receipt · {file.receiptName}{file.receiptDescription ? ` · ${file.receiptDescription}` : ''}</span>
             ) : (
-              <span>{canUpload ? 'Upload the receipt' : 'Waiting for the receipt'}</span>
+              <span>{canReceipt ? 'Upload the receipt' : 'Waiting for the receipt'}</span>
             )
           ) : null}
         </div>
       ) : null}
       {file.receiptFileId ? <FileActions fileId={file.receiptFileId} name={file.receiptName} type={file.receiptType} /> : null}
-      {mobilization && file.stored && file.status === 'approved' && file.paymentStatus === 'paid' && canUpload ? (
+      {mobilization && file.stored && file.status === 'approved' && file.paymentStatus === 'paid' && canReceipt ? (
         <UploadBox label={`Upload receipt for ${file.name}`} button="Upload receipt" onUpload={({ file: receipt, description }) => onReceipt(receipt, description)} />
       ) : null}
     </div>

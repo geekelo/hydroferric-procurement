@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { PAYMENT_REQUEST_STATUS, SCHEDULED_PAYMENT_REQUEST_STATUSES, allPaymentRequests, OPEN_PAYMENT_REQUEST_RECORD_STATUSES, canAddAnotherSchedule } from '../domain/paymentRequests.js'
+import { PAYMENT_REQUEST_STATUS, SCHEDULED_PAYMENT_REQUEST_STATUSES, allPaymentRequests, OPEN_PAYMENT_REQUEST_RECORD_STATUSES, canAddAnotherSchedule, paymentRequestKindLabel } from '../domain/paymentRequests.js'
 import { currentUser, projectById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { formatDate, money } from '../lib/format.js'
@@ -82,7 +82,7 @@ export function PaymentRequests({ tab = 'open' }) {
                       <span className="muted">{item.requestTitle} · {projectById(state, item.projectId)?.code}</span>
                     </td>
                     <td data-label="Vendor">{item.vendorName || '—'}</td>
-                    <td data-label="Type">{item.kind === 'full' ? 'Full payment' : 'Part payment'}</td>
+                    <td data-label="Type">{paymentRequestKindLabel(item.kind)}</td>
                     <td data-label="Status"><StatusBadge map={PAYMENT_REQUEST_STATUS} status={item.status} /></td>
                     <td data-label="Expected">{formatDate(item.expectedDate)}</td>
                     <td className="num" data-label="Amount">{money(item.amount)}</td>

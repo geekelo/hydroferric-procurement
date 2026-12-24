@@ -3,9 +3,9 @@ import { roleLabel } from './constants.js'
 import { hasPrivilege, hasReviewerPrivileges, privilegeOverrides } from './privileges.js'
 import { canDelegateStage, canManageRequest, ensureRequestOfficers, requestCanRevise, requestOfficerId } from './desk.js'
 import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js'
-import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, ensureDocumentFlows, ensureRequestComments, firstStageApprovalBlock, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
+import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, canUploadMobilizationReceipt, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, ensureDocumentFlows, ensureRequestComments, firstStageApprovalBlock, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
 import { CLOSE_OUTCOMES, CLOSE_OUTCOME_LABELS, EXECUTION_DATE_KINDS, JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetExecutionDates, canSetJobStatus, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
-import { canAddAnotherSchedule, canChangeRecurrentPayment, canCreatePaymentRequest, canDeletePayment, canDeletePaymentRequest, canManagePaymentSchedule, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests } from './paymentRequests.js'
+import { canAddAnotherSchedule, canChangeRecurrentPayment, canCreatePaymentRequest, canDeletePayment, canDeletePaymentRequest, canManagePaymentSchedule, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, isPaymentRequestKind, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestKindLabel, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests } from './paymentRequests.js'
 import { createSeed } from './seed.js'
 import { canCreateProject, canDeleteProject, canDeleteRequest, canEditProject, ensureUncategorizedProject, isUncategorizedProject, uncategorizedProject } from './projects.js'
 import { PAYMENT_TERMS } from './filters.js'
@@ -67,7 +67,7 @@ function addProjectDocument(state, { projectId, category, requestId, name, size,
   if (!project) return deny(state, 'Project not found.')
   const request = state.requests.find((item) => item.id === requestId && item.projectId === projectId)
   if (!request) return deny(state, 'Choose the request this document belongs to.')
-  if (!canFileOnRequest(user, request, project)) return deny(state, 'Only the OIC, the HOD, procurement, accounts, the MD and the site admin can upload documents.')
+  if (!canFileOnRequest(user, request, project)) return deny(state, 'Only the OIC, the HOD, procurement, the MD and the site admin can upload documents.')
   const step = documentStepsFor(request).find((item) => item.id === category)
   if (!step) return deny(state, "Choose a document category on this request's flow.")
   const fileName = String(name || '').trim()
@@ -404,7 +404,7 @@ function deleteDocument(state, { projectId, documentId }) {
   const { project, document } = findFiledDocument(state, projectId, documentId)
   if (!project || !document) return deny(state, 'Document not found.')
   const request = requestForDocument(state, document)
-  if (!canFileOnRequest(user, request, project)) return deny(state, 'Only the OIC, the HOD, procurement, accounts, the MD and the site admin can delete an unreviewed document.')
+  if (!canFileOnRequest(user, request, project)) return deny(state, 'Only the OIC, the HOD, procurement, the MD and the site admin can delete an unreviewed document.')
   if (document.status === 'approved' || document.status === 'rejected') {
     return deny(state, 'An approved or rejected document cannot be deleted.')
   }
@@ -578,7 +578,7 @@ function addMobilizationReceipt(state, { projectId, documentId, name, size, desc
   if (!project) return deny(state, 'Project not found.')
   if (!document) return deny(state, 'Mobilisation invoice not found.')
   const request = requestForDocument(state, document)
-  if (!canFileOnRequest(user, request, project)) return deny(state, 'Only the OIC, the HOD, procurement, accounts, the MD and the site admin can upload documents.')
+  if (!canUploadMobilizationReceipt(user, request, project)) return deny(state, 'Only accounts, the OIC, the HOD, procurement, the MD and the site admin can upload a mobilisation receipt.')
   if (document.paymentStatus !== 'paid') return deny(state, 'Mark the mobilisation invoice paid before uploading its receipt.')
   const fileName = String(name || '').trim()
   const about = String(description || '').trim()
@@ -2907,24 +2907,61 @@ function createPaymentRequest(state, action) {
   if (requestPaymentsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before making a payment request.')
   const amount = Number(action.amount)
   if (!Number.isFinite(amount) || amount <= 0) return deny(state, 'Enter the payment amount.')
-  const kind = action.kind === 'full' ? 'full' : action.kind === 'part' ? 'part' : ''
-  if (!kind) return deny(state, 'Choose part payment or full payment.')
+  const kind = isPaymentRequestKind(action.kind) ? action.kind : ''
+  if (!kind) return deny(state, 'Choose part payment, full payment or extra payment.')
   const reason = String(action.reason || '').trim()
   if (reason.length < 3) return deny(state, 'Give a reason for payment.')
   const invoiceApproved = Boolean(action.invoiceApproved)
   const stages = invoiceStagesFor(request)
   const stage = stages.find((item) => item.id === action.invoiceStageId)
   if (invoiceApproved && !stage) return deny(state, 'Say which stage approved the invoice or request.')
-  const supplierId = String(action.supplierId || '').trim()
-  const supplier = supplierId ? withVendorDefaults(state.suppliers.find((item) => item.id === supplierId)) : null
+  let suppliers = state.suppliers || []
+  let supplierId = String(action.supplierId || '').trim()
+  let supplier = supplierId ? withVendorDefaults(suppliers.find((item) => item.id === supplierId)) : null
   if (supplierId && (!supplier || !vendorIsActive(supplier))) return deny(state, 'Choose an active vendor.')
-  const vendorName = supplier?.name || ''
+  const createVendor = Boolean(action.createVendor) && !supplierId
   const bankName = String(action.bankName || '').trim()
   const accountName = String(action.accountName || '').trim()
   const accountNumber = String(action.accountNumber || '').trim()
   const bankCode = String(action.bankCode || '').trim()
+  if (createVendor) {
+    const name = String(action.vendorName || '').trim()
+    if (name.length < 2) return deny(state, 'Enter the vendor name.')
+    if (![bankName, accountName, accountNumber].some(Boolean)) return deny(state, 'Enter the bank details.')
+    const duplicate = suppliers.find((item) => String(item.name || '').trim().toLowerCase() === name.toLowerCase())
+    if (duplicate) return deny(state, 'A vendor with this name already exists. Choose that vendor.')
+    supplier = {
+      id: uid('s'),
+      name,
+      category: 'General',
+      contactName: '',
+      email: '',
+      phone: '',
+      address: '',
+      taxId: '',
+      specialNotes: '',
+      paymentTerms: '',
+      paymentDays: null,
+      bankName,
+      accountName,
+      accountNumber,
+      bankCode,
+      status: 'active',
+      statusReason: '',
+      statusHistory: [],
+      reviews: [],
+      documents: [],
+    }
+    suppliers = [supplier, ...suppliers]
+    supplierId = supplier.id
+  }
+  const vendorName = supplier?.name || ''
+  const resolvedBankName = bankName || String(supplier?.bankName || '').trim()
+  const resolvedAccountName = accountName || String(supplier?.accountName || '').trim()
+  const resolvedAccountNumber = accountNumber || String(supplier?.accountNumber || '').trim()
+  const resolvedBankCode = bankCode || String(supplier?.bankCode || '').trim()
   const paymentDetails = String(action.paymentDetails || '').trim()
-  if (![bankName, accountName, accountNumber, paymentDetails].some(Boolean)) return deny(state, 'Enter the bank or payment details.')
+  if (![resolvedBankName, resolvedAccountName, resolvedAccountNumber].some(Boolean)) return deny(state, 'Enter the bank details.')
   const expectedDate = String(action.expectedDate || '').trim()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expectedDate)) return deny(state, 'Enter the expected date of payment.')
   const numbered = nextNumber(state.counters, 'paymentRequests', 'PRQ')
@@ -2939,13 +2976,13 @@ function createPaymentRequest(state, action) {
     invoiceStageLabel: invoiceApproved ? stage.label : '',
     supplierId: supplier?.id || '',
     vendorName,
-    bankName,
-    accountName,
-    accountNumber,
-    bankCode,
+    bankName: resolvedBankName,
+    accountName: resolvedAccountName,
+    accountNumber: resolvedAccountNumber,
+    bankCode: resolvedBankCode,
     paymentDetails,
     expectedDate,
-    note: String(action.note || '').trim(),
+    note: '',
     status: 'pending',
     returnNote: '',
     archived: false,
@@ -2974,10 +3011,11 @@ function createPaymentRequest(state, action) {
   const nextRequest = addHistory({
     ...request,
     paymentRequests: [created, ...paymentRequestsOf(request)],
-  }, user.id, addingSchedule ? 'Another schedule added' : 'Payment request made', `${created.number} · ${kind === 'full' ? 'Full payment' : 'Part payment'} · ${reason}`)
+  }, user.id, addingSchedule ? 'Another schedule added' : 'Payment request made', `${created.number} · ${paymentRequestKindLabel(kind)} · ${reason}`)
   let nextState = {
     ...state,
     counters: numbered.counters,
+    suppliers,
     requests: mapById(state.requests, request.id, () => nextRequest),
   }
   nextState = notify(nextState, financeIds(state), {
@@ -2985,6 +3023,7 @@ function createPaymentRequest(state, action) {
     body: `${request.number}: ${reason}`,
     href: `#/requests/${request.id}`,
   })
+  if (createVendor && supplier) nextState = audit(nextState, 'Vendor added', 'supplier', supplier.id, supplier.name)
   return flash(audit(nextState, 'Payment request made', 'request', request.id, created.number), 'good', `${created.number} is pending.`)
 }
 

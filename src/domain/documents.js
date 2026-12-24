@@ -108,7 +108,8 @@ export function flowStepReviewed(state, request, stepId) {
 
 // Approval officers review and approve. They never upload into the document flow.
 const APPROVAL_ROLES = new Set(['reviewer', 'approver', 'verifier'])
-// Non-approval roles file documents: HOD (requester), procurement, accounts, MD and site admin.
+// Non-approval roles file documents: HOD (requester), procurement, MD and site admin.
+// Accounts can still attach invoice files, but they do not upload into a request stage.
 const UPLOAD_ROLES = ['requester', 'procurement', 'finance', 'management', 'admin']
 const APPROVE_ROLES = ['reviewer', 'approver', 'verifier', 'management', 'admin']
 export function canFileDocuments(user) {
@@ -173,9 +174,16 @@ export function canFileOnProject(user, project) {
 
 export function canFileOnRequest(user, request, project) {
   if (!user || user.active === false || !request) return false
+  if (user.role === 'finance') return false
   if (canManageRequest(user, request)) return true
   if (isRequestCreator(user, request) && !isRequestOfficer(user, request)) return false
   return canFileOnProject(user, project)
+}
+
+export function canUploadMobilizationReceipt(user, request, project) {
+  if (!user || user.active === false || !request) return false
+  if (user.role === 'finance') return canFileDocuments(user)
+  return canFileOnRequest(user, request, project)
 }
 
 export function canEditDocumentFlow(user, request, _state) {

@@ -9,7 +9,16 @@ function isAccountsUser(user) {
 export const PAYMENT_REQUEST_KINDS = [
   { id: 'part', label: 'Part payment' },
   { id: 'full', label: 'Full payment' },
+  { id: 'extra', label: 'Extra payment' },
 ]
+
+export function isPaymentRequestKind(kind) {
+  return PAYMENT_REQUEST_KINDS.some((item) => item.id === kind)
+}
+
+export function paymentRequestKind(kind) {
+  return isPaymentRequestKind(kind) ? kind : 'part'
+}
 
 export const PAYMENT_REQUEST_RECORD_STATUSES = ['pending', 'scheduled', 'returned', 'processing', 'disbursed']
 
@@ -357,7 +366,7 @@ export function paymentScheduleLabel(item) {
 
 export function normalizePaymentRequest(item) {
   const status = PAYMENT_REQUEST_RECORD_STATUSES.includes(item?.status) ? item.status : 'pending'
-  const kind = item?.kind === 'full' ? 'full' : 'part'
+  const kind = paymentRequestKind(item?.kind)
   const scheduleType = item?.scheduleType === 'recurrent' ? 'recurrent' : item?.scheduleType === 'one-off' ? 'one-off' : ''
   const frequency = RECURRENCE_FREQUENCIES.some((entry) => entry.id === item?.recurrence?.frequency) ? item.recurrence.frequency : ''
   return {

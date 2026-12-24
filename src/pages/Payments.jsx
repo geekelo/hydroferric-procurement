@@ -47,7 +47,7 @@ function payingExportRows(state, payments) {
       'Account number': item?.accountNumber || '',
       'Bank code': item?.bankCode || '',
       Amount: item?.amount || payment.approvedAmount || '',
-      'Payment details': item?.paymentDetails || payment.receiverDetails || '',
+      'Extra payment details/notes': item?.paymentDetails || payment.receiverDetails || '',
       Date: payment.scheduleDate || item?.scheduleDate || '',
     }
   })
