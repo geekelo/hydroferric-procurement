@@ -467,7 +467,7 @@ function StageCreateForm({ first = false, name, description, onName, onDescripti
 
 function stageStatus(step, rows, locked, ready) {
   if (locked) return { label: 'Locked', tone: 'pill-locked' }
-  if (ready || step.decision === 'approved') return { label: 'Approved', tone: 'pill-good' }
+  if (ready || step.decision === 'approved') return { label: 'Approved', tone: 'pill-approved' }
   if (step.decision === 'rejected') return { label: 'Disapproved', tone: 'pill-bad' }
   return { label: 'Requested Document', tone: rows.length ? 'pill-wait' : 'pill-open' }
 }
@@ -522,7 +522,10 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
           {stageDescription ? <p className="doc-stage-desc">{stageDescription}</p> : null}
         </div>
         <div className="doc-stage-actions">
-          <span className={`pill ${step.flagged || frozen ? 'pill-bad' : status.tone}`}>{step.flagged ? 'Flagged' : frozen ? 'Locked' : status.label}</span>
+          <div className="doc-stage-status">
+            <span className={`pill ${step.flagged || frozen ? 'pill-bad' : status.tone}`}>{step.flagged ? 'Flagged' : frozen ? 'Locked' : status.label}</span>
+            {step.decision === 'approved' && approvedName ? <span className="doc-stage-by">by {approvedName}</span> : null}
+          </div>
           {canMove ? (
             <>
               <button className="doc-icon-btn" type="button" title="Move up" aria-label={`Move ${step.label} up`} disabled={!canMoveUp} onClick={() => onMove('up')}><Icon name="chevronup" size={15} /></button>
@@ -561,12 +564,12 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
           <p>Upload a replacement, then review the documents again.</p>
         </StageNotice>
       ) : null}
-      {!waiting ? (
+      {!waiting && step.decision !== 'approved' ? (
         <div className="doc-assign">
           <StageNotice
             tone={approvedName ? 'info' : 'wait'}
             icon="admin"
-            title={step.decision === 'approved' ? 'Stage Approved' : approvedName ? 'Assigned for Approval' : 'Approval Not Assigned'}
+            title={approvedName ? 'Assigned for Approval' : 'Approval Not Assigned'}
           >
             {priorApproverNames.length ? (
               <p className="doc-assign-prior">Previously reviewed by {priorApproverNames.join(', ')}</p>

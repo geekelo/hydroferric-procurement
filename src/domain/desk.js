@@ -145,7 +145,6 @@ export function accountNavFor(user) {
   const items = []
   if (hasPrivilege(user, 'see_requests')) {
     items.push({ section: 'Account', href: '#/payment-requests', label: 'Payment Requests', icon: 'invoice', badge: 'paymentRequests' })
-    items.push({ href: '#/account-requests', label: 'Requests', icon: 'file' })
   }
   items.push({ href: '#/payments', label: 'Scheduled Payments', icon: 'pay' })
   if (hasPrivilege(user, 'see_disbursements')) {

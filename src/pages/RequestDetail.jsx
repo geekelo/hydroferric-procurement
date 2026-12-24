@@ -428,7 +428,7 @@ function RequestDecision({ request, level, user, state, store }) {
   const ownRequest = user.id === request.requesterId
   const allowed = !ownRequest && userMayDecide(state, user, level, request) && !alreadyActed(request.approval.levels, user)
   if (ownRequest) {
-    return <Notice>You raised this request, so another officer must review it.</Notice>
+    return null
   }
   if (!allowed) {
     return <Notice>Waiting for the {roleLabel(level.role)}. You will be notified if it reaches your desk.</Notice>
