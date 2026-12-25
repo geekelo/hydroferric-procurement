@@ -417,14 +417,15 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null, focu
   )
 }
 
-function StageNotice({ tone = 'info', icon, title, children }) {
+function StageNotice({ tone = 'info', icon, title, action = null, children }) {
   return (
-    <div className={`doc-notice doc-notice-${tone}`} role="status">
+    <div className={`doc-notice doc-notice-${tone}${action ? ' doc-notice-split' : ''}`} role="status">
       <span className="doc-notice-mark"><Icon name={icon} size={15} /></span>
-      <div>
+      <div className="doc-notice-copy">
         <strong>{title}</strong>
         {children ? <div className="doc-notice-body">{children}</div> : null}
       </div>
+      {action ? <div className="doc-notice-action">{action}</div> : null}
     </div>
   )
 }
@@ -591,14 +592,17 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
   const [rejectingStage, setRejectingStage] = useState(false)
   const [stageReason, setStageReason] = useState('')
   const [confirm, setConfirm] = useState(null)
-  const [draftApproverId, setDraftApproverId] = useState(step.approverId || '')
+  const assignedApproverId = step.approverId || ''
+  const [draftApproverId, setDraftApproverId] = useState(assignedApproverId)
+  const [draftSourceId, setDraftSourceId] = useState(assignedApproverId)
+  if (draftSourceId !== assignedApproverId) {
+    setDraftSourceId(assignedApproverId)
+    setDraftApproverId(assignedApproverId)
+  }
   const stageApproved = step.decision === 'approved' || settled
   const focusedHere = Boolean(focusDocument && rows.some((file) => file.id === focusDocument))
   const [docsOpen, setDocsOpen] = useState(() => focusedHere || !stageApproved)
   const stageDescription = step.description || (step.before ? `Required before ${step.before}.` : '')
-  useEffect(() => {
-    setDraftApproverId(step.approverId || '')
-  }, [step.approverId])
   useEffect(() => {
     if (focusedHere) {
       setDocsOpen(true)
@@ -664,25 +668,25 @@ function CategoryPanel({ state, request, step, index = 0, rows, waiting, allowed
             tone={approvedName ? 'info' : 'wait'}
             icon="admin"
             title={approvedName ? 'Assigned for Approval' : 'Approval Not Assigned'}
+            action={canChangeApproval ? (
+              <div className="rq-delegate">
+                <button className="btn btn-small btn-primary doc-assign-btn" type="button" onClick={() => onAssign(draftApproverId)}>
+                  {step.approverId ? 'Reassign' : 'Assign'}
+                </button>
+                <StaffSearchSelect
+                  value={draftApproverId}
+                  people={approvalChoices}
+                  onChange={setDraftApproverId}
+                  label={`${step.approverId ? 'Reassign' : 'Assign'} approval for ${step.label}`}
+                />
+              </div>
+            ) : null}
           >
             {priorApproverNames.length ? (
               <p className="doc-assign-prior">Previously reviewed by {priorApproverNames.join(', ')}</p>
             ) : null}
             {approvedName ? <strong className="doc-assign-name">{approvedName}</strong> : null}
           </StageNotice>
-          {canChangeApproval ? (
-            <div className="rq-delegate">
-              <button className="btn btn-small btn-primary doc-assign-btn" type="button" onClick={() => onAssign(draftApproverId)}>
-                {step.approverId ? 'Reassign' : 'Assign'}
-              </button>
-              <StaffSearchSelect
-                value={draftApproverId}
-                people={approvalChoices}
-                onChange={setDraftApproverId}
-                label={`${step.approverId ? 'Reassign' : 'Assign'} approval for ${step.label}`}
-              />
-            </div>
-          ) : null}
         </div>
       ) : null}
       {rows.length ? (

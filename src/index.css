@@ -523,6 +523,11 @@ p { margin: 0; }
   display: flex; gap: 10px; align-items: flex-start;
   margin: 0; padding: 12px 14px; border-radius: 14px; border: 1px solid transparent;
 }
+.doc-notice-copy { min-width: 0; flex: 1; }
+.doc-notice-split { align-items: center; }
+.doc-notice-action { margin-left: auto; flex: none; }
+.doc-notice-action .rq-delegate { margin: 0; }
+.doc-notice-action .doc-staff-pick-pop { left: auto; right: 0; }
 .doc-notice-mark {
   width: 28px; height: 28px; border-radius: 999px;
   display: grid; place-items: center; flex: none; color: white;
@@ -769,6 +774,9 @@ p { margin: 0; }
   .cm-tab { font-size: 0.8rem; padding: 9px 4px; }
 }
 @media (max-width: 640px) {
+  .doc-notice-split { flex-wrap: wrap; }
+  .doc-notice-action { width: 100%; }
+  .doc-notice-action .rq-delegate { justify-content: flex-end; }
   .comment.resolved { grid-template-columns: auto minmax(0, 1fr); }
   .comment.resolved .cm-tools {
     grid-column: 2;
