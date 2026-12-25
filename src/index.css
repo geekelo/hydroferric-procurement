@@ -406,6 +406,8 @@ p { margin: 0; }
 .pay-choice-grid.dates .pay-choice-item { justify-content: center; border-radius: 10px; padding: 8px 0; }
 .pay-choice-item.on { border-color: var(--purple); background: #e7f0f6; color: var(--purple-deep); font-weight: 700; }
 .pay-choice-item input { margin: 0; }
+.pay-month-day { display: flex; align-items: center; gap: 8px; }
+.pay-month-day input { width: 5.5rem; }
 .rq-h2 { display: flex; align-items: center; gap: 10px; font-size: 1.3rem; color: var(--ink); flex-wrap: wrap; }
 .rq-h2 .ico { color: var(--purple); }
 .rq-h2::after { content: ''; flex: 0 0 100%; height: 3px; background: linear-gradient(90deg, #d12323 0 28px, transparent 28px); border-radius: 99px; }

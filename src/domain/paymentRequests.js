@@ -42,17 +42,18 @@ export const SCHEDULE_TYPES = [
 ]
 
 export const RECURRENCE_FREQUENCIES = [
-  { id: 'friday', label: 'Friday Payment' },
-  { id: 'mid-month', label: 'Mid-month payment' },
-  { id: 'end-of-month', label: 'End of month payment' },
-  { id: 'other', label: 'Other payment terms' },
-]
-
-const LEGACY_RECURRENCE_FREQUENCIES = [
   { id: 'daily', label: 'Everyday' },
   { id: 'weekly', label: 'Every week' },
   { id: 'biweekly', label: 'Every 2 weeks' },
   { id: 'monthly', label: 'Every month' },
+  { id: 'mid-month', label: 'Every Mid-month' },
+  { id: 'end-of-month', label: 'Every end of month payment' },
+  { id: 'month-day', label: 'Every day of the month' },
+]
+
+const STORED_RECURRENCE_FREQUENCIES = [
+  { id: 'friday', label: 'Friday Payment' },
+  { id: 'other', label: 'Other payment terms' },
 ]
 
 const WEEKDAY_NAMES = {
@@ -227,7 +228,25 @@ function resolveScheduleType(value) {
 
 function isKnownFrequency(value) {
   return RECURRENCE_FREQUENCIES.some((item) => item.id === value)
-    || LEGACY_RECURRENCE_FREQUENCIES.some((item) => item.id === value)
+    || STORED_RECURRENCE_FREQUENCIES.some((item) => item.id === value)
+}
+
+function ordinalDay(value) {
+  const day = Number(value)
+  const teen = day % 100
+  if (teen >= 11 && teen <= 13) return `${day}th`
+  switch (day % 10) {
+    case 1: return `${day}st`
+    case 2: return `${day}nd`
+    case 3: return `${day}rd`
+    default: return `${day}th`
+  }
+}
+
+function monthDayFromPayload(payload) {
+  const raw = payload?.monthDay ?? payload?.monthDays?.[0] ?? payload?.recurrence?.monthDays?.[0]
+  const day = Number(raw)
+  return Number.isInteger(day) && day >= 1 && day <= 31 ? day : 0
 }
 
 function emptyRecurrence() {
@@ -299,6 +318,11 @@ function recurrenceFromFrequency(payload) {
     return { error: 'Choose the day or days of the week.' }
   }
   if (frequency === 'monthly' && !monthDays.length) return { error: 'Choose the date or dates of the month.' }
+  if (frequency === 'month-day') {
+    const day = monthDayFromPayload(payload)
+    if (!day) return { error: 'Enter a day of the month from 1 to 31.' }
+    return { recurrence: { frequency, weekdays: [], monthDays: [day], otherTerms: '', endOfMonth: false } }
+  }
   return {
     recurrence: {
       frequency,
@@ -318,6 +342,7 @@ export function paymentSchedulePayload(source = {}) {
     frequency: source.frequency || source.recurrence?.frequency || '',
     weekdays: source.weekdays || source.recurrence?.weekdays || [],
     monthDays: source.monthDays || source.recurrence?.monthDays || [],
+    monthDay: source.monthDay || source.monthDays?.[0] || source.recurrence?.monthDays?.[0] || '',
     otherTerms: source.otherTerms || source.recurrence?.otherTerms || '',
     expectedDate: String(source.expectedDate || '').trim(),
   }
@@ -331,6 +356,7 @@ export function storedPaymentSchedulePayload(item = {}) {
     frequency: item.recurrence?.frequency || item.frequency || '',
     weekdays: item.recurrence?.weekdays || item.weekdays || [],
     monthDays: item.recurrence?.monthDays || item.monthDays || [],
+    monthDay: item.monthDay || item.recurrence?.monthDays?.[0] || item.monthDays?.[0] || '',
     otherTerms: item.recurrence?.otherTerms || item.otherTerms || '',
     expectedDate: String(item.expectedDate || '').trim(),
   }
@@ -443,7 +469,7 @@ export function paymentRequestOccursInRange(item, from, to) {
   }
   if (frequency === 'mid-month') return eachDay(from, to, (date) => date.getDate() === 15)
   if (frequency === 'end-of-month') return eachDay(from, to, (date) => date.getDate() === lastDayOfMonth(date))
-  if (frequency === 'monthly') {
+  if (frequency === 'monthly' || frequency === 'month-day') {
     const dates = item.recurrence?.monthDays || []
     return eachDay(from, to, (date) => dates.includes(date.getDate()))
   }
@@ -518,8 +544,12 @@ export function paymentScheduleLabel(item) {
   if (item.scheduleType !== 'recurrent') return ''
   const frequency = item.recurrence?.frequency
   if (frequency === 'friday') return 'Recurrent · Friday Payment'
-  if (frequency === 'mid-month') return 'Recurrent · Mid-month payment'
-  if (frequency === 'end-of-month') return 'Recurrent · End of month payment'
+  if (frequency === 'mid-month') return 'Recurrent · Every Mid-month'
+  if (frequency === 'end-of-month') return 'Recurrent · Every end of month payment'
+  if (frequency === 'month-day') {
+    const day = (item.recurrence?.monthDays || [])[0]
+    return day ? `Recurrent · Every ${ordinalDay(day)} of the month` : 'Recurrent · Every day of the month'
+  }
   if (frequency === 'other') {
     const terms = String(item.recurrence?.otherTerms || '').trim()
     return terms ? `Recurrent · Other payment terms · ${terms}` : 'Recurrent · Other payment terms'
@@ -540,24 +570,26 @@ export function paymentScheduleLabel(item) {
 export function scheduleFormFromItem(item) {
   const scheduleType = resolveScheduleType(item?.scheduleType) || 'one-off'
   const recurrence = item?.recurrence || {}
-  let frequency = recurrence.frequency || 'friday'
-  let otherTerms = String(recurrence.otherTerms || '').trim()
-  const weekdays = uniqueNumbers(recurrence.weekdays, 0, 6)
-  const monthDays = uniqueNumbers(recurrence.monthDays, 1, 31)
-  if (frequency === 'weekly' && weekdays.length === 1 && weekdays[0] === 5) frequency = 'friday'
-  else if (frequency === 'monthly' && monthDays.length === 1 && monthDays[0] === 15) frequency = 'mid-month'
-  else if (frequency === 'monthly' && monthDays.length === 1 && monthDays[0] >= 28) frequency = 'end-of-month'
-  else if (LEGACY_RECURRENCE_FREQUENCIES.some((entry) => entry.id === frequency)) {
-    otherTerms = otherTerms || paymentScheduleLabel({ ...item, scheduleType: 'recurrent' }).replace(/^Recurrent · /, '')
-    frequency = 'other'
+  let frequency = recurrence.frequency || 'weekly'
+  const otherTerms = String(recurrence.otherTerms || '').trim()
+  let weekdays = uniqueNumbers(recurrence.weekdays, 0, 6)
+  let monthDays = uniqueNumbers(recurrence.monthDays, 1, 31)
+  if (frequency === 'friday') {
+    frequency = 'weekly'
+    weekdays = [5]
+  } else if (frequency === 'other' && monthDays.length === 1 && !weekdays.length && !recurrence.endOfMonth) {
+    frequency = 'month-day'
+  } else if (frequency === 'other' && recurrence.endOfMonth && !monthDays.length && !weekdays.length) {
+    frequency = 'end-of-month'
   }
-  if (!RECURRENCE_FREQUENCIES.some((entry) => entry.id === frequency)) frequency = 'friday'
+  if (!RECURRENCE_FREQUENCIES.some((entry) => entry.id === frequency)) frequency = 'weekly'
   return {
     scheduleType,
     scheduleDate: item?.scheduleDate || item?.expectedDate || '',
     frequency,
     weekdays,
     monthDays,
+    monthDay: monthDays[0] || 12,
     otherTerms,
   }
 }

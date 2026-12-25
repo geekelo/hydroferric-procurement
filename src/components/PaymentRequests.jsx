@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  MONTH_DATES,
   PAYMENT_REQUEST_KINDS,
   PAYMENT_REQUEST_STATUS,
   RECURRENCE_FREQUENCIES,
   SCHEDULE_TYPES,
+  WEEKDAYS,
   canAddAnotherSchedule,
   canChangeRecurrentPayment,
   canCreatePaymentRequest,
@@ -53,19 +55,25 @@ const EMPTY_FORM = {
   expectedDate: '',
   scheduleType: 'one-off',
   scheduleDate: '',
-  frequency: 'friday',
+  frequency: 'weekly',
   weekdays: [],
   monthDays: [],
+  monthDay: 12,
   otherTerms: '',
 }
 
 const EMPTY_SCHEDULE = {
   scheduleType: 'one-off',
   scheduleDate: '',
-  frequency: 'friday',
+  frequency: 'weekly',
   weekdays: [],
   monthDays: [],
+  monthDay: 12,
   otherTerms: '',
+}
+
+function toggleNumber(list, value) {
+  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
 }
 
 function scheduleFromItem(item) {
@@ -187,7 +195,8 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       scheduleDate: form.scheduleType === 'one-off' ? (form.scheduleDate || form.expectedDate) : form.scheduleType === 'immediate' ? form.expectedDate : '',
       frequency: form.frequency,
       weekdays: form.weekdays,
-      monthDays: form.monthDays,
+      monthDays: form.frequency === 'month-day' ? [Number(form.monthDay)] : form.monthDays,
+      monthDay: form.monthDay,
       otherTerms: form.otherTerms,
       fromPaymentRequestId,
     })
@@ -491,14 +500,61 @@ function ScheduleFields({ schedule, onChange }) {
               {RECURRENCE_FREQUENCIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
           </Field>
-          {schedule.frequency === 'other' ? (
-            <Field label="Other payment terms">
-              <input
-                value={schedule.otherTerms || ''}
-                onChange={(event) => onChange({ ...schedule, otherTerms: event.target.value })}
-                placeholder="e.g. every 12th"
-                required
-              />
+          {schedule.frequency === 'weekly' || schedule.frequency === 'biweekly' ? (
+            <fieldset className="pay-choice">
+              <legend>Day or days of the week</legend>
+              <div className="pay-choice-grid">
+                {WEEKDAYS.map((day) => (
+                  <label key={day.id} className={`pay-choice-item ${schedule.weekdays.includes(day.id) ? 'on' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={schedule.weekdays.includes(day.id)}
+                      onChange={() => onChange({ ...schedule, weekdays: toggleNumber(schedule.weekdays, day.id) })}
+                    />
+                    {day.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+          {schedule.frequency === 'monthly' ? (
+            <fieldset className="pay-choice">
+              <legend>Date or dates of the month</legend>
+              <div className="pay-choice-grid dates">
+                {MONTH_DATES.map((day) => (
+                  <label key={day} className={`pay-choice-item ${schedule.monthDays.includes(day) ? 'on' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={schedule.monthDays.includes(day)}
+                      onChange={() => onChange({ ...schedule, monthDays: toggleNumber(schedule.monthDays, day) })}
+                    />
+                    {day}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+          {schedule.frequency === 'month-day' ? (
+            <Field label="Day of the month">
+              <div className="pay-month-day">
+                <span>Every</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="31"
+                  value={schedule.monthDay || ''}
+                  onChange={(event) => {
+                    const monthDay = event.target.value
+                    onChange({
+                      ...schedule,
+                      monthDay,
+                      monthDays: monthDay ? [Number(monthDay)] : [],
+                    })
+                  }}
+                  required
+                />
+                <span>of the month</span>
+              </div>
             </Field>
           ) : null}
         </>
