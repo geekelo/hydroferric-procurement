@@ -5,7 +5,7 @@ import { canDelegateStage, canManageRequest, ensureRequestOfficers, requestCanRe
 import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js'
 import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, canUploadMobilizationReceipt, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, ensureDocumentFlows, ensureRequestComments, firstStageApprovalBlock, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
 import { CLOSE_OUTCOMES, CLOSE_OUTCOME_LABELS, EXECUTION_DATE_KINDS, JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetExecutionDates, canSetJobStatus, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
-import { canAddAnotherSchedule, canChangeRecurrentPayment, canCreatePaymentRequest, canDeletePayment, canDeletePaymentRequest, canManagePaymentSchedule, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, isPaymentRequestKind, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestKindLabel, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleMissingMessage, paymentSchedulePayload, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests, storedPaymentSchedulePayload } from './paymentRequests.js'
+import { canAddAnotherSchedule, canChangeRecurrentPayment, canCreatePaymentRequest, canDeletePayment, canDeletePaymentRequest, canManagePaymentSchedule, canManageReturnedPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, isPaymentRequestKind, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestKindLabel, paymentRequestReadyForAccounts, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleMissingMessage, paymentSchedulePayload, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests, storedPaymentSchedulePayload } from './paymentRequests.js'
 import { createSeed } from './seed.js'
 import { canCreateProject, canDeleteProject, canDeleteRequest, canEditProject, ensureUncategorizedProject, isUncategorizedProject, uncategorizedProject } from './projects.js'
 import { PAYMENT_TERMS } from './filters.js'
@@ -358,8 +358,23 @@ function approveFlowStep(state, { projectId, requestId, stepId }) {
   if (costChanged && filled.approvedCostSource === 'stage') {
     nextRequest = addHistory(nextRequest, user.id, 'Approved cost filled', `${step.label} · ${moneyLabel(filled.approvedCost)}`)
   }
+  let nextState = audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Document stage approved', 'request', requestId, `${request.number}: ${step.label}`)
+  const released = paymentRequestsOf(nextRequest).filter((item) => (
+    item.status === 'pending'
+    && !item.archived
+    && item.invoiceStageId === stepId
+    && paymentRequestReadyForAccounts(nextRequest, item)
+    && !paymentRequestReadyForAccounts(request, item)
+  ))
+  for (const item of released) {
+    nextState = notify(nextState, financeIds(nextState), {
+      title: `${item.number} Waiting on Accounts`,
+      body: `${nextRequest.number}: ${item.reason}`,
+      href: `#/requests/${nextRequest.id}`,
+    })
+  }
   return flash(
-    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Document stage approved', 'request', requestId, `${request.number}: ${step.label}`),
+    nextState,
     'good',
     `${step.label} approved.`,
   )
@@ -2911,10 +2926,74 @@ function createPaymentRequest(state, action) {
   if (!kind) return deny(state, 'Choose part payment, full payment or extra payment.')
   const reason = String(action.reason || '').trim()
   if (reason.length < 3) return deny(state, 'Give a reason for payment.')
-  const invoiceApproved = Boolean(action.invoiceApproved)
-  const stages = invoiceStagesFor(request)
-  const stage = stages.find((item) => item.id === action.invoiceStageId)
-  if (invoiceApproved && !stage) return deny(state, 'Say which stage approved the invoice or request.')
+  const invoiceRequired = Boolean(action.invoiceRequired) || Boolean(action.invoiceApproved) || Boolean(action.uploadInvoice)
+  const invoiceApproved = invoiceRequired && Boolean(action.invoiceApproved)
+  const uploadInvoice = invoiceRequired && !invoiceApproved && Boolean(action.uploadInvoice)
+  let workingRequest = request
+  let workingProject = state.projects.find((item) => item.id === request.projectId) || null
+  let stage = invoiceStagesFor(workingRequest).find((item) => item.id === action.invoiceStageId) || null
+  if (invoiceRequired && invoiceApproved && !stage) return deny(state, 'Say which stage approved the invoice or request.')
+  if (invoiceRequired && !invoiceApproved && !uploadInvoice) return deny(state, 'Choose an approved invoice stage or upload the invoice for approval.')
+  if (uploadInvoice) {
+    if (!workingProject) return deny(state, 'Project not found.')
+    if (!canFileOnRequest(user, workingRequest, workingProject)) return deny(state, 'Only the OIC, the HOD, procurement, the MD and the site admin can upload documents.')
+    const stageName = String(action.invoiceStageName || '').trim()
+    const stageDescription = String(action.invoiceStageDescription || '').trim()
+    const fileName = String(action.invoiceFileName || '').trim()
+    const fileId = String(action.invoiceFileId || '').trim()
+    if (stageName.length < 3) return deny(state, 'Name the new stage.')
+    if (stageDescription.length < 3) return deny(state, 'Describe the new stage.')
+    if (!fileName || !fileId) return deny(state, 'Choose the invoice file.')
+    const flow = documentStepsFor(workingRequest)
+    if (flow.some((step) => step.label.toLowerCase() === stageName.toLowerCase())) return deny(state, 'That stage is already on this flow.')
+    let stageId = flowStepSlug(stageName)
+    let n = 2
+    while (flow.some((step) => step.id === stageId)) {
+      stageId = `${flowStepSlug(stageName)}_${n}`
+      n += 1
+    }
+    const approverId = String(action.invoiceApproverId || '').trim()
+    const approver = approverId ? state.users.find((item) => item.id === approverId && item.active !== false) : null
+    if (!approver) return deny(state, 'Select the approver.')
+    if (approver.id === workingRequest.requesterId) return deny(state, 'The person who created this request cannot be assigned to review it.')
+    if (hasReviewerPrivileges(user) && approver.id === user.id) return deny(state, 'You cannot assign this approval to yourself.')
+    const createdStage = {
+      id: stageId,
+      label: stageName,
+      description: stageDescription,
+      before: stageDescription,
+      locked: true,
+      paymentInvoice: true,
+      approverId: approver.id,
+    }
+    workingRequest = addHistory(
+      { ...workingRequest, documentFlow: [...flow, createdStage] },
+      user.id,
+      'Document stage added',
+      stageName,
+    )
+    const document = {
+      id: uid('doc'),
+      category: stageId,
+      requestId: workingRequest.id,
+      name: fileName,
+      size: Number(action.invoiceFileSize) || 0,
+      type: String(action.invoiceFileType || '').trim(),
+      fileId,
+      uploadedBy: user.id,
+      uploadedAt: nowIso(),
+      status: 'pending',
+      description: stageDescription,
+      paymentStatus: '',
+      receiptName: '',
+      receiptDescription: '',
+      amount: '',
+    }
+    workingProject = { ...workingProject, documents: [...(workingProject.documents || []), document] }
+    workingRequest = addHistory(workingRequest, user.id, 'Document filed', `${stageName}: ${fileName}`)
+    workingRequest = addHistory(workingRequest, user.id, 'Document approval assigned', `${stageName}: ${approver.name}`)
+    stage = { id: stageId, label: stageName, approved: false }
+  }
   let suppliers = state.suppliers || []
   let supplierId = String(action.supplierId || '').trim()
   let supplier = supplierId ? withVendorDefaults(suppliers.find((item) => item.id === supplierId)) : null
@@ -2985,9 +3064,10 @@ function createPaymentRequest(state, action) {
     amount,
     kind,
     reason,
+    invoiceRequired,
     invoiceApproved,
-    invoiceStageId: invoiceApproved ? stage.id : '',
-    invoiceStageLabel: invoiceApproved ? stage.label : '',
+    invoiceStageId: stage && (invoiceApproved || uploadInvoice) ? stage.id : '',
+    invoiceStageLabel: stage && (invoiceApproved || uploadInvoice) ? stage.label : '',
     supplierId: supplier?.id || '',
     vendorName,
     bankName: resolvedBankName,
@@ -3023,22 +3103,40 @@ function createPaymentRequest(state, action) {
     fromPaymentRequestId: addingSchedule ? source.id : '',
   }
   const nextRequest = addHistory({
-    ...request,
-    paymentRequests: [created, ...paymentRequestsOf(request)],
+    ...workingRequest,
+    paymentRequests: [created, ...paymentRequestsOf(workingRequest)],
   }, user.id, addingSchedule ? 'Another schedule added' : 'Payment request made', `${created.number} · ${paymentRequestKindLabel(kind)} · ${reason}`)
   let nextState = {
     ...state,
     counters: numbered.counters,
     suppliers,
     requests: mapById(state.requests, request.id, () => nextRequest),
+    projects: workingProject ? mapById(state.projects, workingProject.id, () => workingProject) : state.projects,
   }
-  nextState = notify(nextState, financeIds(state), {
-    title: `${created.number} Waiting on Accounts`,
-    body: `${request.number}: ${reason}`,
-    href: `#/requests/${request.id}`,
-  })
+  if (paymentRequestReadyForAccounts(nextRequest, created)) {
+    nextState = notify(nextState, financeIds(state), {
+      title: `${created.number} Waiting on Accounts`,
+      body: `${request.number}: ${reason}`,
+      href: `#/requests/${request.id}`,
+    })
+  }
+  if (uploadInvoice && created.invoiceStageId) {
+    const approverId = documentStepsFor(nextRequest).find((step) => step.id === created.invoiceStageId)?.approverId
+    if (approverId) {
+      nextState = notify(nextState, [approverId], {
+        title: `${request.number} Documents Assigned to You`,
+        body: `Accept or reject each document on ${created.invoiceStageLabel}, then approve or disapprove the stage.`,
+        href: `#/requests/${request.id}`,
+      })
+    }
+  }
   if (createVendor && supplier) nextState = audit(nextState, 'Vendor added', 'supplier', supplier.id, supplier.name)
-  return flash(audit(nextState, 'Payment request made', 'request', request.id, created.number), 'good', `${created.number} is pending.`)
+  const ready = paymentRequestReadyForAccounts(nextRequest, created)
+  return flash(
+    audit(nextState, 'Payment request made', 'request', request.id, created.number),
+    'good',
+    ready ? `${created.number} is pending.` : `${created.number} is waiting for invoice approval.`,
+  )
 }
 
 function deletePaymentRequest(state, { requestId, paymentRequestId }) {

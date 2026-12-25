@@ -25,13 +25,16 @@ import {
   paymentRequestKindLabel,
   paymentRequestsFromParam,
   paymentRequestsOf,
+  paymentRequestReadyForAccounts,
   paymentScheduleLabel,
   paymentSchedulePayload,
   scheduleFormFromItem,
 } from '../domain/paymentRequests.js'
+import { documentApprovalCandidates } from '../domain/documents.js'
 import { personName, supplierAccount, supplierById } from '../domain/selectors.js'
 import { activeVendors, canReviewVendorOnRequest, vendorReviewFor, vendorsOnRequestPayments, withVendorDefaults } from '../domain/vendors.js'
 import { formatDate, formatWhen, money } from '../lib/format.js'
+import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { FileActions } from './FileActions.jsx'
 import { Icon } from './Icons.jsx'
 import { ConfirmDialog, Empty, Field, InfoTip, Modal, Notice, StatusBadge } from './ui.jsx'
@@ -42,8 +45,14 @@ const EMPTY_FORM = {
   amount: '',
   kind: 'part',
   reason: '',
+  invoiceRequired: 'no',
   invoiceApproved: 'no',
   invoiceStageId: '',
+  uploadInvoice: 'no',
+  invoiceStageName: '',
+  invoiceStageDescription: '',
+  invoiceApproverId: '',
+  invoiceFile: null,
   vendorChoice: '',
   supplierId: '',
   vendorName: '',
@@ -84,6 +93,8 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
   const [fromPaymentRequestId, setFromPaymentRequestId] = useState('')
   const [form, setForm] = useState(EMPTY_FORM)
   const [formError, setFormError] = useState('')
+  const [formSaving, setFormSaving] = useState(false)
+  const invoiceFileInput = useRef(null)
   const [pendingDelete, setPendingDelete] = useState(null)
   const [returning, setReturning] = useState(null)
   const [returnNote, setReturnNote] = useState('')
@@ -105,6 +116,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
   }, [addScheduleId, locked, request.id])
   const stages = invoiceStagesFor(request)
   const suppliers = activeVendors(state)
+  const invoiceApprovers = documentApprovalCandidates(state, request, user)
 
   function setField(key, value) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -156,7 +168,16 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     if (!(Number(form.amount) > 0)) return 'Enter the payment amount.'
     if (!isPaymentRequestKind(form.kind)) return 'Choose part payment, full payment or extra payment.'
     if (form.reason.trim().length < 3) return 'Give a reason for payment.'
-    if (form.invoiceApproved === 'yes' && !form.invoiceStageId) return 'Say which stage approved the invoice or request.'
+    if (form.invoiceRequired === 'yes' && form.invoiceApproved === 'yes' && !form.invoiceStageId) return 'Say which stage approved the invoice or request.'
+    if (form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes' && form.uploadInvoice !== 'yes') {
+      return 'Choose an approved invoice stage or upload the invoice for approval.'
+    }
+    if (form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes' && form.uploadInvoice === 'yes') {
+      if (form.invoiceStageName.trim().length < 3) return 'Name the new stage.'
+      if (form.invoiceStageDescription.trim().length < 3) return 'Describe the new stage.'
+      if (!form.invoiceFile) return 'Choose the invoice file.'
+      if (!form.invoiceApproverId) return 'Select the approver.'
+    }
     if (form.vendorChoice === CREATE_VENDOR && form.vendorName.trim().length < 2) return 'Enter the vendor name.'
     if (![form.bankName, form.accountName, form.accountNumber].some((value) => String(value || '').trim())) {
       return 'Enter the bank details.'
@@ -166,20 +187,41 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     return ''
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
     const error = paymentRequestFormError()
     if (error) {
       setFormError(error)
       return
     }
+    const uploadingInvoice = form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes' && form.uploadInvoice === 'yes'
+    let storedInvoice = null
+    if (uploadingInvoice) {
+      setFormSaving(true)
+      try {
+        storedInvoice = await storeUploadedFile(form.invoiceFile)
+      } catch (err) {
+        setFormSaving(false)
+        setFormError(err.message || 'The invoice file could not be uploaded.')
+        return
+      }
+    }
     store.createPaymentRequest({
       requestId: request.id,
       amount: form.amount,
       kind: form.kind,
       reason: form.reason,
-      invoiceApproved: form.invoiceApproved === 'yes',
-      invoiceStageId: form.invoiceApproved === 'yes' ? form.invoiceStageId : '',
+      invoiceRequired: form.invoiceRequired === 'yes',
+      invoiceApproved: form.invoiceRequired === 'yes' && form.invoiceApproved === 'yes',
+      invoiceStageId: form.invoiceRequired === 'yes' && form.invoiceApproved === 'yes' ? form.invoiceStageId : '',
+      uploadInvoice: uploadingInvoice,
+      invoiceStageName: uploadingInvoice ? form.invoiceStageName.trim() : '',
+      invoiceStageDescription: uploadingInvoice ? form.invoiceStageDescription.trim() : '',
+      invoiceApproverId: uploadingInvoice ? form.invoiceApproverId : '',
+      invoiceFileName: storedInvoice?.name || '',
+      invoiceFileId: storedInvoice?.id || storedInvoice?.fileId || '',
+      invoiceFileSize: storedInvoice?.size || 0,
+      invoiceFileType: storedInvoice?.type || '',
       supplierId: form.vendorChoice === CREATE_VENDOR ? '' : form.supplierId,
       createVendor: form.vendorChoice === CREATE_VENDOR,
       vendorName: form.vendorName,
@@ -202,6 +244,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     setFromPaymentRequestId('')
     setForm(EMPTY_FORM)
     setFormError('')
+    setFormSaving(false)
   }
 
   function openAnotherSchedule(item) {
@@ -212,8 +255,14 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       amount: item.amount ? String(item.amount) : '',
       kind: paymentRequestKind(item.kind),
       reason: item.reason || '',
-      invoiceApproved: item.invoiceApproved ? 'yes' : 'no',
-      invoiceStageId: item.invoiceApproved ? item.invoiceStageId || '' : '',
+      invoiceRequired: item.invoiceRequired || item.invoiceApproved || item.invoiceStageId ? 'yes' : 'no',
+      invoiceApproved: item.invoiceApproved || item.invoiceStageId ? 'yes' : 'no',
+      invoiceStageId: item.invoiceStageId || '',
+      uploadInvoice: 'no',
+      invoiceStageName: '',
+      invoiceStageDescription: '',
+      invoiceApproverId: '',
+      invoiceFile: null,
       vendorChoice: keepVendor ? item.supplierId : '',
       supplierId: keepVendor ? item.supplierId : '',
       vendorName: keepVendor ? item.vendorName || '' : '',
@@ -294,15 +343,21 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
           <Field label="Reason for payment">
             <textarea rows={2} value={form.reason} onChange={(event) => setField('reason', event.target.value)} required minLength={3} />
           </Field>
-          <Field label="Is there an approved invoice for this payment?">
+          <Field label="Is invoice required for this request">
             <select
-              value={form.invoiceApproved}
+              value={form.invoiceRequired}
               onChange={(event) => {
-                const invoiceApproved = event.target.value
+                const invoiceRequired = event.target.value
                 setForm((current) => ({
                   ...current,
-                  invoiceApproved,
-                  invoiceStageId: invoiceApproved === 'yes' ? current.invoiceStageId : '',
+                  invoiceRequired,
+                  invoiceApproved: invoiceRequired === 'yes' ? current.invoiceApproved : 'no',
+                  invoiceStageId: invoiceRequired === 'yes' ? current.invoiceStageId : '',
+                  uploadInvoice: invoiceRequired === 'yes' ? current.uploadInvoice : 'no',
+                  invoiceStageName: invoiceRequired === 'yes' ? current.invoiceStageName : '',
+                  invoiceStageDescription: invoiceRequired === 'yes' ? current.invoiceStageDescription : '',
+                  invoiceApproverId: invoiceRequired === 'yes' ? current.invoiceApproverId : '',
+                  invoiceFile: invoiceRequired === 'yes' ? current.invoiceFile : null,
                 }))
               }}
             >
@@ -310,13 +365,85 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
               <option value="yes">Yes</option>
             </select>
           </Field>
-          {form.invoiceApproved === 'yes' ? (
+          {form.invoiceRequired === 'yes' ? (
+            <Field label="Is there an approved invoice for this payment?">
+              <select
+                value={form.invoiceApproved}
+                onChange={(event) => {
+                  const invoiceApproved = event.target.value
+                  setForm((current) => ({
+                    ...current,
+                    invoiceApproved,
+                    invoiceStageId: invoiceApproved === 'yes' ? current.invoiceStageId : '',
+                    uploadInvoice: invoiceApproved === 'yes' ? 'no' : current.uploadInvoice,
+                    invoiceFile: invoiceApproved === 'yes' ? null : current.invoiceFile,
+                  }))
+                }}
+              >
+                <option value="no">No</option>
+                <option value="yes">Yes</option>
+              </select>
+            </Field>
+          ) : null}
+          {form.invoiceRequired === 'yes' && form.invoiceApproved === 'yes' ? (
             <Field label="What stage was invoice or request approved?">
               <select value={form.invoiceStageId} onChange={(event) => setField('invoiceStageId', event.target.value)}>
                 <option value="">Choose a stage</option>
                 {stages.map((step) => <option key={step.id} value={step.id}>{step.label}{step.approved ? ' · Approved' : ''}</option>)}
               </select>
             </Field>
+          ) : null}
+          {form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes' ? (
+            <Field label="Want to Upload Invoice for approval">
+              <select
+                value={form.uploadInvoice}
+                onChange={(event) => {
+                  const uploadInvoice = event.target.value
+                  setForm((current) => ({
+                    ...current,
+                    uploadInvoice,
+                    invoiceFile: uploadInvoice === 'yes' ? current.invoiceFile : null,
+                  }))
+                }}
+              >
+                <option value="no">No</option>
+                <option value="yes">Yes</option>
+              </select>
+            </Field>
+          ) : null}
+          {form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes' && form.uploadInvoice === 'yes' ? (
+            <>
+              <Field label="Stage name">
+                <input value={form.invoiceStageName} onChange={(event) => setField('invoiceStageName', event.target.value)} placeholder="Name this stage" />
+              </Field>
+              <Field label="Description">
+                <textarea rows={3} value={form.invoiceStageDescription} onChange={(event) => setField('invoiceStageDescription', event.target.value)} placeholder="What this stage is for" />
+              </Field>
+              <Field label="File">
+                <div className="file-pick-control">
+                  <input
+                    ref={invoiceFileInput}
+                    className="sr"
+                    type="file"
+                    accept={fileAccept()}
+                    aria-label="Invoice file"
+                    onChange={(event) => setField('invoiceFile', event.target.files?.[0] || null)}
+                  />
+                  {form.invoiceFile ? (
+                    <button className="file-pick-btn" type="button" onClick={() => { setField('invoiceFile', null); if (invoiceFileInput.current) invoiceFileInput.current.value = '' }}>Remove</button>
+                  ) : (
+                    <button className="file-pick-btn" type="button" onClick={() => invoiceFileInput.current?.click()}>Choose file</button>
+                  )}
+                  {form.invoiceFile ? <span className="file-pick-name">{form.invoiceFile.name}</span> : null}
+                </div>
+              </Field>
+              <Field label="Select approver">
+                <select value={form.invoiceApproverId} onChange={(event) => setField('invoiceApproverId', event.target.value)}>
+                  <option value="">Choose an officer</option>
+                  {invoiceApprovers.map((person) => <option key={person.id} value={person.id}>{person.name}{person.department ? ` · ${person.department}` : ''}</option>)}
+                </select>
+              </Field>
+            </>
           ) : null}
           <Field label="Vendor">
             <select value={form.vendorChoice} onChange={(event) => chooseVendor(event.target.value)}>
@@ -356,7 +483,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
           {formError ? <p className="file-error">{formError}</p> : null}
           <div className="btn-row">
             <button className="btn btn-ghost" type="button" onClick={() => { setOpen(false); setFromPaymentRequestId('') }}>Cancel</button>
-            <button className="btn btn-primary" type="submit">{fromPaymentRequestId ? 'Add another schedule' : 'Make payment request'}</button>
+            <button className="btn btn-primary" type="submit" disabled={formSaving}>{formSaving ? 'Saving…' : fromPaymentRequestId ? 'Add another schedule' : 'PROCEED'}</button>
           </div>
           </form>
         </Modal>,
@@ -654,7 +781,9 @@ function PaymentRequestItem({
       ) : null}
       <div id={detailsId} className="rq-payreq-details" hidden={!open}>
           <dl className="rq-payreq-facts">
-            <div><dt>Approved invoice</dt><dd>{item.invoiceApproved ? `Yes · ${item.invoiceStageLabel || 'Stage recorded'}` : 'No'}</dd></div>
+            <div><dt>Invoice required</dt><dd>{item.invoiceRequired || item.invoiceStageId ? 'Yes' : 'No'}</dd></div>
+            <div><dt>Approved invoice</dt><dd>{item.invoiceApproved ? `Yes · ${item.invoiceStageLabel || 'Stage recorded'}` : item.invoiceStageId ? `Waiting for ${item.invoiceStageLabel || 'stage approval'}` : 'No'}</dd></div>
+            {item.status === 'pending' && !paymentRequestReadyForAccounts(request, item) ? <div><dt>Accounts</dt><dd>Shows after {item.invoiceStageLabel || 'the invoice stage'} is approved.</dd></div> : null}
             <div><dt>Vendor</dt><dd>{item.vendorName || '—'}</dd></div>
             <div><dt>Bank details</dt><dd>{[item.bankName, item.accountName, item.accountNumber, item.bankCode].filter(Boolean).join(' · ') || '—'}</dd></div>
             {item.paymentDetails ? <div><dt>Extra payment details/notes</dt><dd>{item.paymentDetails}</dd></div> : null}

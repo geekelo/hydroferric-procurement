@@ -56,6 +56,7 @@ export function normalizeDocumentStep(step) {
     flaggedBy: step?.flaggedBy || null,
     flaggedAt: step?.flaggedAt || null,
     flagNote: String(step?.flagNote || '').trim(),
+    paymentInvoice: Boolean(step?.paymentInvoice),
   }
 }
 
@@ -450,6 +451,7 @@ export function stepLock(state, request, stepId) {
   const steps = documentStepsFor(request)
   const index = steps.findIndex((step) => step.id === stepId)
   if (index <= 0 || !request) return ''
+  if (steps[index]?.paymentInvoice) return ''
   const previous = steps[index - 1]
   const files = documentsForRequest(state, request).filter((file) => file.category === previous.id)
   if (stageSettled(request, previous.id, files)) return ''

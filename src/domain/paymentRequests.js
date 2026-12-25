@@ -48,7 +48,7 @@ export const RECURRENCE_FREQUENCIES = [
   { id: 'monthly', label: 'Every month' },
   { id: 'mid-month', label: 'Every Mid-month' },
   { id: 'end-of-month', label: 'Every end of month payment' },
-  { id: 'month-day', label: 'Every day of the month' },
+  { id: 'month-day', label: 'Every particular day of the month' },
 ]
 
 const STORED_RECURRENCE_FREQUENCIES = [
@@ -88,8 +88,19 @@ export function allPaymentRequests(state) {
   ))
 }
 
+export function paymentRequestReadyForAccounts(request, item) {
+  const stageId = String(item?.invoiceStageId || '').trim()
+  if (!stageId) return true
+  const step = documentStepsFor(request).find((entry) => entry.id === stageId)
+  return step?.decision === 'approved'
+}
+
 export function pendingPaymentRequestRecords(state) {
-  return allPaymentRequests(state).filter((item) => item.status === 'pending' && !item.archived)
+  return allPaymentRequests(state).filter((item) => {
+    if (item.status !== 'pending' || item.archived) return false
+    const request = (state?.requests || []).find((row) => row.id === item.requestId)
+    return paymentRequestReadyForAccounts(request, item)
+  })
 }
 
 export function pendingPaymentRequestCount(state) {
@@ -190,11 +201,11 @@ export function canSetPaymentRequestStatus(user, request) {
 }
 
 export function canSchedulePaymentRequest(user, request, paymentRequest) {
-  return canSetPaymentRequestStatus(user, request) && paymentRequest?.status === 'pending' && !paymentRequest.archived
+  return canSetPaymentRequestStatus(user, request) && paymentRequest?.status === 'pending' && !paymentRequest.archived && paymentRequestReadyForAccounts(request, paymentRequest)
 }
 
 export function canReturnPaymentRequestRecord(user, request, paymentRequest) {
-  return canSetPaymentRequestStatus(user, request) && paymentRequest?.status === 'pending' && !paymentRequest.archived
+  return canSetPaymentRequestStatus(user, request) && paymentRequest?.status === 'pending' && !paymentRequest.archived && paymentRequestReadyForAccounts(request, paymentRequest)
 }
 
 export function canManageReturnedPaymentRequest(user, request, paymentRequest) {
@@ -548,7 +559,7 @@ export function paymentScheduleLabel(item) {
   if (frequency === 'end-of-month') return 'Recurrent · Every end of month payment'
   if (frequency === 'month-day') {
     const day = (item.recurrence?.monthDays || [])[0]
-    return day ? `Recurrent · Every ${ordinalDay(day)} of the month` : 'Recurrent · Every day of the month'
+    return day ? `Recurrent · Every ${ordinalDay(day)} of the month` : 'Recurrent · Every particular day of the month'
   }
   if (frequency === 'other') {
     const terms = String(item.recurrence?.otherTerms || '').trim()
@@ -605,6 +616,7 @@ export function normalizePaymentRequest(item) {
     amount: Number(item?.amount) || 0,
     kind,
     reason: String(item?.reason || '').trim(),
+    invoiceRequired: Boolean(item?.invoiceRequired) || Boolean(item?.invoiceApproved) || Boolean(String(item?.invoiceStageId || '').trim()),
     invoiceApproved: Boolean(item?.invoiceApproved),
     invoiceStageId: String(item?.invoiceStageId || '').trim(),
     invoiceStageLabel: String(item?.invoiceStageLabel || '').trim(),
@@ -681,7 +693,7 @@ export function paymentRequestDetailHash(id, tab = 'open') {
 }
 
 export function paymentRequestStageLabel(item) {
-  if (!item?.invoiceApproved) return ''
+  if (!item?.invoiceStageId && !item?.invoiceApproved) return ''
   return String(item.invoiceStageLabel || '').trim()
 }
 

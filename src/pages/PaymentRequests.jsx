@@ -9,6 +9,7 @@ import {
   paymentRequestDetailHash,
   paymentRequestDisplayStatus,
   paymentRequestKindLabel,
+  paymentRequestReadyForAccounts,
   paymentRequestStageLabel,
   paymentRequestsListHash,
   paymentScheduleLabel,
@@ -34,7 +35,9 @@ export function PaymentRequests({ tab = 'open' }) {
       if (item.archived) return false
       if (returnedTab) return item.status === 'returned'
       if (acceptedTab) return SCHEDULED_PAYMENT_REQUEST_STATUSES.includes(item.status)
-      return OPEN_PAYMENT_REQUEST_RECORD_STATUSES.includes(item.status)
+      if (!OPEN_PAYMENT_REQUEST_RECORD_STATUSES.includes(item.status)) return false
+      const request = (state.requests || []).find((row) => row.id === item.requestId)
+      return paymentRequestReadyForAccounts(request, item)
     })
     .filter((item) => !status || item.status === status)
     .filter((item) => {
@@ -43,7 +46,11 @@ export function PaymentRequests({ tab = 'open' }) {
       return [item.number, item.requestNumber, item.requestTitle, item.vendorName, item.reason, paymentRequestStageLabel(item)].join(' ').toLowerCase().includes(needle)
     })
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))), [state, returnedTab, acceptedTab, status, query])
-  const openCount = allPaymentRequests(state).filter((item) => OPEN_PAYMENT_REQUEST_RECORD_STATUSES.includes(item.status) && !item.archived).length
+  const openCount = allPaymentRequests(state).filter((item) => {
+    if (!OPEN_PAYMENT_REQUEST_RECORD_STATUSES.includes(item.status) || item.archived) return false
+    const request = (state.requests || []).find((row) => row.id === item.requestId)
+    return paymentRequestReadyForAccounts(request, item)
+  }).length
   const returnedCount = allPaymentRequests(state).filter((item) => item.status === 'returned' && !item.archived).length
   const acceptedCount = allPaymentRequests(state).filter((item) => SCHEDULED_PAYMENT_REQUEST_STATUSES.includes(item.status) && !item.archived).length
   const statusOptions = returnedTab ? ['returned'] : acceptedTab ? SCHEDULED_PAYMENT_REQUEST_STATUSES : OPEN_PAYMENT_REQUEST_RECORD_STATUSES
@@ -132,6 +139,9 @@ export function PaymentRequestDetail({ id, tab = 'open' }) {
   if (!item || !request) {
     return <Empty title="Payment Request Not Found" action={<a className="btn btn-primary" href={listHash}>Back to payment requests</a>} />
   }
+  if (item.status === 'pending' && !paymentRequestReadyForAccounts(request, item)) {
+    return <Empty title="Payment Request Waiting for Invoice Approval" text="This payment request shows on Account after the invoice stage is approved." action={<a className="btn btn-primary" href={listHash}>Back to payment requests</a>} />
+  }
 
   const locked = requestPaymentsLocked(state, request)
   const stage = paymentRequestStageLabel(item)
@@ -163,7 +173,8 @@ export function PaymentRequestDetail({ id, tab = 'open' }) {
           <div><dt>Request</dt><dd>{item.requestNumber} · {item.requestTitle}</dd></div>
           <div><dt>Project</dt><dd>{projectById(state, item.projectId)?.name || '—'}</dd></div>
           <div><dt>Reason for payment</dt><dd>{item.reason || '—'}</dd></div>
-          <div><dt>Approved invoice</dt><dd>{item.invoiceApproved ? 'Yes' : 'No'}</dd></div>
+          <div><dt>Invoice required</dt><dd>{item.invoiceRequired || item.invoiceStageId ? 'Yes' : 'No'}</dd></div>
+          <div><dt>Approved invoice</dt><dd>{item.invoiceApproved ? 'Yes' : item.invoiceStageId ? 'Waiting for approval' : 'No'}</dd></div>
           {stage ? <div><dt>Stage</dt><dd>{stage}</dd></div> : null}
           <div><dt>Vendor</dt><dd>{item.vendorName || '—'}</dd></div>
           <div><dt>Bank details</dt><dd>{bank || '—'}</dd></div>
