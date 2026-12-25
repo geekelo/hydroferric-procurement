@@ -429,10 +429,13 @@ p { margin: 0; }
 .file-missing { margin: 0; }
 .file-pick-list { display: flex; flex-direction: column; gap: 8px; }
 .file-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: #f7fafc; }
-.file-chosen { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: white; }
-.file-chosen span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.file-chosen-remove { width: 28px; height: 28px; flex: none; border: 0; border-radius: 999px; background: #e8eef4; color: var(--ink); display: grid; place-items: center; cursor: pointer; }
-.file-chosen-remove:hover { background: #dce6ef; }
+.file-pick-control { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.file-pick-btn {
+  flex: none; border: 1px solid var(--line); border-radius: 8px; background: #f4f7fa; color: var(--ink);
+  font: inherit; font-size: 0.86rem; font-weight: 600; padding: 5px 10px; cursor: pointer;
+}
+.file-pick-btn:hover { background: #e8eef4; border-color: #8aabc4; }
+.file-pick-name { min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
 .file-viewer { width: min(920px, 100%); }
 .file-preview-image { display: block; max-width: 100%; max-height: min(70vh, 640px); margin: 0 auto 12px; border-radius: 12px; }
 .file-preview-frame { width: 100%; height: min(70vh, 640px); border: 1px solid var(--line); border-radius: 12px; background: #f4f8fb; margin-bottom: 12px; }

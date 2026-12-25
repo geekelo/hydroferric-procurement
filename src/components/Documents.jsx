@@ -994,15 +994,22 @@ function UploadBox({ label, button = 'Upload', onUpload, quotation = false }) {
           <input required type="number" min="1" value={amount} onChange={(event) => setAmount(event.target.value)} />
         </Field>
       ) : null}
-      <input ref={fileInput} required type="file" accept={fileAccept()} aria-label={label} onChange={(event) => setFile(event.target.files?.[0] || null)} />
-      {file ? (
-        <div className="file-chosen">
-          <span>{file.name}</span>
-          <button className="file-chosen-remove" type="button" aria-label={`Remove ${file.name}`} title="Remove file" onClick={clearFile}>
-            <Icon name="close" size={14} />
-          </button>
-        </div>
-      ) : null}
+      <div className="file-pick-control">
+        <input
+          ref={fileInput}
+          className="sr"
+          type="file"
+          accept={fileAccept()}
+          aria-label={label}
+          onChange={(event) => setFile(event.target.files?.[0] || null)}
+        />
+        {file ? (
+          <button className="file-pick-btn" type="button" onClick={clearFile}>Remove</button>
+        ) : (
+          <button className="file-pick-btn" type="button" onClick={() => fileInput.current?.click()}>Choose file</button>
+        )}
+        {file ? <span className="file-pick-name">{file.name}</span> : null}
+      </div>
       {error ? <p className="hint file-error">{error}</p> : null}
       <button className="btn btn-small btn-primary" type="submit" disabled={busy}>{busy ? 'Uploading…' : button}</button>
     </form>
