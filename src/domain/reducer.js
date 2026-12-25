@@ -2991,7 +2991,7 @@ function createPaymentRequest(state, action) {
     archivedAt: null,
     archivedBy: null,
     scheduleType: parsedSchedule.schedule.scheduleType,
-    scheduleDate: parsedSchedule.schedule.scheduleType === 'one-off' ? parsedSchedule.schedule.scheduleDate : '',
+    scheduleDate: parsedSchedule.schedule.scheduleType === 'recurrent' ? '' : parsedSchedule.schedule.scheduleDate,
     scheduleId: '',
     paymentId: '',
     seriesId: '',

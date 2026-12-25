@@ -171,7 +171,7 @@ export function PaymentRequestDetail({ id, tab = 'open' }) {
           <div><dt>Expected payment</dt><dd>{formatDate(item.expectedDate)}</dd></div>
           {item.note ? <div><dt>Note</dt><dd>{item.note}</dd></div> : null}
           {item.status === 'returned' && item.returnNote ? <div><dt>Returned</dt><dd>{item.returnNote}</dd></div> : null}
-          {item.scheduleType ? <div><dt>Schedule</dt><dd>{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate || item.expectedDate)}` : `${paymentScheduleLabel(item)}${item.scheduleDate ? ` · ${formatDate(item.scheduleDate)}` : ''}${item.recurrenceStopped ? ' · Stopped' : ''}`}</dd></div> : item.status === 'pending' ? <div><dt>Schedule</dt><dd>{paymentScheduleMissingMessage(item)}</dd></div> : null}
+          {item.scheduleType ? <div><dt>Schedule</dt><dd>{item.scheduleType === 'one-off' ? `One time · ${formatDate(item.scheduleDate || item.expectedDate)}` : item.scheduleType === 'immediate' ? `Immediate · ${formatDate(item.scheduleDate || item.expectedDate)}` : `${paymentScheduleLabel(item)}${item.scheduleDate ? ` · ${formatDate(item.scheduleDate)}` : ''}${item.recurrenceStopped ? ' · Stopped' : ''}`}</dd></div> : item.status === 'pending' ? <div><dt>Schedule</dt><dd>{paymentScheduleMissingMessage(item)}</dd></div> : null}
           {item.paymentId && !paymentIsDeleted(item) ? <div><dt>Payment</dt><dd><a href={`#/payments/${item.paymentId}`}>Open payment</a></dd></div> : null}
           {item.status === 'disbursed' && item.receiptName ? (
             <div>

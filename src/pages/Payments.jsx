@@ -243,7 +243,7 @@ export function Payments({ view = 'all' }) {
                     <a href={item.paymentId ? `#/payments/${item.paymentId}` : `#/requests/${item.requestId}`}>{item.number}</a>
                     {' · '}{item.vendorName || 'No vendor'}
                     {' · '}{money(item.amount)}
-                    {' · '}{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate)}` : `${paymentScheduleLabel(item)} · ${formatDate(item.scheduleDate)}`}
+                    {' · '}{item.scheduleType === 'one-off' ? `One time · ${formatDate(item.scheduleDate)}` : item.scheduleType === 'immediate' ? `Immediate · ${formatDate(item.scheduleDate)}` : `${paymentScheduleLabel(item)} · ${formatDate(item.scheduleDate)}`}
                     {' · '}<StatusBadge map={{ scheduled: { label: 'Scheduled', tone: 'info' }, processing: { label: 'Processing', tone: 'teal' }, disbursed: { label: 'Disbursed', tone: 'good' } }} status={item.status} />
                   </span>
                 </label>

@@ -36,16 +36,34 @@ export const OPEN_PAYMENT_REQUEST_RECORD_STATUSES = ['pending']
 export const SCHEDULED_PAYMENT_REQUEST_STATUSES = ['scheduled', 'processing', 'disbursed']
 
 export const SCHEDULE_TYPES = [
-  { id: 'one-off', label: 'One-off' },
+  { id: 'one-off', label: 'One time' },
   { id: 'recurrent', label: 'Recurrent' },
+  { id: 'immediate', label: 'Immediate' },
 ]
 
 export const RECURRENCE_FREQUENCIES = [
+  { id: 'friday', label: 'Friday Payment' },
+  { id: 'mid-month', label: 'Mid-month payment' },
+  { id: 'end-of-month', label: 'End of month payment' },
+  { id: 'other', label: 'Other payment terms' },
+]
+
+const LEGACY_RECURRENCE_FREQUENCIES = [
   { id: 'daily', label: 'Everyday' },
   { id: 'weekly', label: 'Every week' },
   { id: 'biweekly', label: 'Every 2 weeks' },
   { id: 'monthly', label: 'Every month' },
 ]
+
+const WEEKDAY_NAMES = {
+  sunday: 0,
+  monday: 1,
+  tuesday: 2,
+  wednesday: 3,
+  thursday: 4,
+  friday: 5,
+  saturday: 6,
+}
 
 export const WEEKDAYS = [
   { id: 1, label: 'Monday' },
@@ -199,25 +217,122 @@ function uniqueNumbers(values, min, max) {
     .sort((a, b) => a - b)
 }
 
+export function isDatedScheduleType(scheduleType) {
+  return scheduleType === 'one-off' || scheduleType === 'immediate'
+}
+
+function resolveScheduleType(value) {
+  return SCHEDULE_TYPES.some((item) => item.id === value) ? value : ''
+}
+
+function isKnownFrequency(value) {
+  return RECURRENCE_FREQUENCIES.some((item) => item.id === value)
+    || LEGACY_RECURRENCE_FREQUENCIES.some((item) => item.id === value)
+}
+
+function emptyRecurrence() {
+  return { frequency: '', weekdays: [], monthDays: [], otherTerms: '', endOfMonth: false }
+}
+
+function lastDayOfMonth(date) {
+  return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+}
+
+export function parseOtherPaymentTerms(text) {
+  const terms = String(text || '').trim()
+  if (terms.length < 3) return { error: 'Write the other payment terms, for example every 12th.' }
+  const lower = terms.toLowerCase()
+  const monthDays = []
+  const weekdays = []
+  const endOfMonth = /\b(end of (the )?month|month[- ]end|last day)\b/.test(lower)
+  if (/\bmid[- ]?month\b/.test(lower)) monthDays.push(15)
+  for (const match of lower.matchAll(/\b(\d{1,2})(st|nd|rd|th)\b/g)) {
+    monthDays.push(Number(match[1]))
+  }
+  for (const match of lower.matchAll(/\b(?:every|on the|on)\s+(\d{1,2})(?!\s*(?:weeks?|days?|months?))\b/g)) {
+    monthDays.push(Number(match[1]))
+  }
+  for (const [name, id] of Object.entries(WEEKDAY_NAMES)) {
+    if (new RegExp(`\\b${name}s?\\b`).test(lower)) weekdays.push(id)
+  }
+  const nextMonthDays = uniqueNumbers(monthDays, 1, 31)
+  const nextWeekdays = uniqueNumbers(weekdays, 0, 6)
+  if (!nextMonthDays.length && !nextWeekdays.length && !endOfMonth) {
+    return { error: 'Write other payment terms such as every 12th.' }
+  }
+  return {
+    terms,
+    weekdays: nextWeekdays,
+    monthDays: nextMonthDays,
+    endOfMonth,
+  }
+}
+
+function recurrenceFromFrequency(payload) {
+  const frequency = isKnownFrequency(payload?.frequency) ? payload.frequency : ''
+  if (!frequency) return { error: 'Choose the frequency.' }
+  const weekdays = uniqueNumbers(payload?.weekdays, 0, 6)
+  const monthDays = uniqueNumbers(payload?.monthDays, 1, 31)
+  if (frequency === 'friday') {
+    return { recurrence: { frequency, weekdays: [5], monthDays: [], otherTerms: '', endOfMonth: false } }
+  }
+  if (frequency === 'mid-month') {
+    return { recurrence: { frequency, weekdays: [], monthDays: [15], otherTerms: '', endOfMonth: false } }
+  }
+  if (frequency === 'end-of-month') {
+    return { recurrence: { frequency, weekdays: [], monthDays: [], otherTerms: '', endOfMonth: true } }
+  }
+  if (frequency === 'other') {
+    const parsed = parseOtherPaymentTerms(payload?.otherTerms || payload?.recurrence?.otherTerms)
+    if (parsed.error) return parsed
+    return {
+      recurrence: {
+        frequency,
+        weekdays: parsed.weekdays,
+        monthDays: parsed.monthDays,
+        otherTerms: parsed.terms,
+        endOfMonth: parsed.endOfMonth,
+      },
+    }
+  }
+  if ((frequency === 'weekly' || frequency === 'biweekly') && !weekdays.length) {
+    return { error: 'Choose the day or days of the week.' }
+  }
+  if (frequency === 'monthly' && !monthDays.length) return { error: 'Choose the date or dates of the month.' }
+  return {
+    recurrence: {
+      frequency,
+      weekdays: frequency === 'weekly' || frequency === 'biweekly' ? weekdays : [],
+      monthDays: frequency === 'monthly' ? monthDays : [],
+      otherTerms: '',
+      endOfMonth: false,
+    },
+  }
+}
+
 export function paymentSchedulePayload(source = {}) {
-  const scheduleType = source.scheduleType === 'recurrent' ? 'recurrent' : source.scheduleType === 'one-off' ? 'one-off' : ''
+  const scheduleType = resolveScheduleType(source.scheduleType)
   return {
     scheduleType,
-    scheduleDate: String(source.scheduleDate || (scheduleType === 'one-off' ? source.expectedDate : '') || '').trim(),
+    scheduleDate: String(source.scheduleDate || (isDatedScheduleType(scheduleType) ? source.expectedDate : '') || '').trim(),
     frequency: source.frequency || source.recurrence?.frequency || '',
     weekdays: source.weekdays || source.recurrence?.weekdays || [],
     monthDays: source.monthDays || source.recurrence?.monthDays || [],
+    otherTerms: source.otherTerms || source.recurrence?.otherTerms || '',
+    expectedDate: String(source.expectedDate || '').trim(),
   }
 }
 
 export function storedPaymentSchedulePayload(item = {}) {
-  const scheduleType = item.scheduleType === 'recurrent' ? 'recurrent' : item.scheduleType === 'one-off' ? 'one-off' : ''
+  const scheduleType = resolveScheduleType(item.scheduleType)
   return {
     scheduleType,
-    scheduleDate: String(item.scheduleDate || '').trim(),
+    scheduleDate: String(item.scheduleDate || (scheduleType === 'immediate' ? item.expectedDate : '') || '').trim(),
     frequency: item.recurrence?.frequency || item.frequency || '',
     weekdays: item.recurrence?.weekdays || item.weekdays || [],
     monthDays: item.recurrence?.monthDays || item.monthDays || [],
+    otherTerms: item.recurrence?.otherTerms || item.otherTerms || '',
+    expectedDate: String(item.expectedDate || '').trim(),
   }
 }
 
@@ -235,8 +350,8 @@ export function hasPaymentSchedule(item) {
 }
 
 export function parsePaymentSchedule(payload) {
-  const scheduleType = payload?.scheduleType === 'recurrent' ? 'recurrent' : payload?.scheduleType === 'one-off' ? 'one-off' : ''
-  if (!scheduleType) return { error: 'Choose one-off or recurrent.' }
+  const scheduleType = resolveScheduleType(payload?.scheduleType)
+  if (!scheduleType) return { error: 'Choose one time, recurrent or immediate.' }
   if (scheduleType === 'one-off') {
     const scheduleDate = String(payload?.scheduleDate || '').trim()
     if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduleDate)) return { error: 'Choose the payment date.' }
@@ -244,27 +359,28 @@ export function parsePaymentSchedule(payload) {
       schedule: {
         scheduleType,
         scheduleDate,
-        recurrence: { frequency: '', weekdays: [], monthDays: [] },
+        recurrence: emptyRecurrence(),
       },
     }
   }
-  const frequency = RECURRENCE_FREQUENCIES.some((item) => item.id === payload?.frequency) ? payload.frequency : ''
-  if (!frequency) return { error: 'Choose how often this payment repeats.' }
-  const weekdays = uniqueNumbers(payload?.weekdays, 0, 6)
-  const monthDays = uniqueNumbers(payload?.monthDays, 1, 31)
-  if ((frequency === 'weekly' || frequency === 'biweekly') && !weekdays.length) {
-    return { error: 'Choose the day or days of the week.' }
+  if (scheduleType === 'immediate') {
+    const scheduleDate = String(payload?.scheduleDate || payload?.expectedDate || todayISO()).trim()
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduleDate)) return { error: 'Enter the expected date of payment.' }
+    return {
+      schedule: {
+        scheduleType,
+        scheduleDate,
+        recurrence: emptyRecurrence(),
+      },
+    }
   }
-  if (frequency === 'monthly' && !monthDays.length) return { error: 'Choose the date or dates of the month.' }
+  const parsed = recurrenceFromFrequency(payload)
+  if (parsed.error) return parsed
   return {
     schedule: {
       scheduleType,
       scheduleDate: '',
-      recurrence: {
-        frequency,
-        weekdays: frequency === 'weekly' || frequency === 'biweekly' ? weekdays : [],
-        monthDays: frequency === 'monthly' ? monthDays : [],
-      },
+      recurrence: parsed.recurrence,
     },
   }
 }
@@ -282,7 +398,8 @@ export function paymentReceiverDetails(item) {
 
 export function paymentScheduleTypeLabel(item) {
   if (item?.scheduleType === 'recurrent') return 'Recurrent'
-  if (item?.scheduleType === 'one-off') return 'One-time'
+  if (item?.scheduleType === 'one-off') return 'One time'
+  if (item?.scheduleType === 'immediate') return 'Immediate'
   return '—'
 }
 
@@ -310,22 +427,35 @@ function eachDay(from, to, visit) {
 export function paymentRequestOccursInRange(item, from, to) {
   if (!from || !to) return true
   if (!item || item.archived) return false
-  if (item.scheduleDate && (item.seriesId || item.scheduleType === 'one-off' || !item.scheduleType)) {
+  if (item.scheduleDate && (item.seriesId || isDatedScheduleType(item.scheduleType) || !item.scheduleType)) {
     return item.scheduleDate >= from && item.scheduleDate <= to
   }
-  if (item.scheduleType === 'one-off' || !item.scheduleType) {
+  if (isDatedScheduleType(item.scheduleType) || !item.scheduleType) {
     const date = item.scheduleDate || item.expectedDate || ''
     return Boolean(date && date >= from && date <= to)
   }
   const frequency = item.recurrence?.frequency
   if (frequency === 'daily') return true
+  if (frequency === 'friday') return eachDay(from, to, (date) => date.getDay() === 5)
   if (frequency === 'weekly' || frequency === 'biweekly') {
     const days = item.recurrence?.weekdays || []
     return eachDay(from, to, (date) => days.includes(date.getDay()))
   }
+  if (frequency === 'mid-month') return eachDay(from, to, (date) => date.getDate() === 15)
+  if (frequency === 'end-of-month') return eachDay(from, to, (date) => date.getDate() === lastDayOfMonth(date))
   if (frequency === 'monthly') {
     const dates = item.recurrence?.monthDays || []
     return eachDay(from, to, (date) => dates.includes(date.getDate()))
+  }
+  if (frequency === 'other') {
+    const weekdays = item.recurrence?.weekdays || []
+    const monthDays = item.recurrence?.monthDays || []
+    const endOfMonth = Boolean(item.recurrence?.endOfMonth)
+    return eachDay(from, to, (date) => (
+      weekdays.includes(date.getDay())
+      || monthDays.includes(date.getDate())
+      || (endOfMonth && date.getDate() === lastDayOfMonth(date))
+    ))
   }
   return false
 }
@@ -333,14 +463,14 @@ export function paymentRequestOccursInRange(item, from, to) {
 export function paymentRequestScheduleDate(item, today = todayISO()) {
   if (!item) return ''
   if (item.scheduleDate) return item.scheduleDate
-  if (item.scheduleType === 'one-off') return item.expectedDate || ''
+  if (isDatedScheduleType(item.scheduleType)) return item.expectedDate || ''
   if (item.scheduleType !== 'recurrent') return item.expectedDate || ''
   return firstPaymentOccurrenceOnOrAfter(item, today)
 }
 
 export function firstPaymentOccurrenceOnOrAfter(item, fromDate = todayISO()) {
   if (!item) return ''
-  if (item.scheduleType === 'one-off') return item.scheduleDate || item.expectedDate || ''
+  if (isDatedScheduleType(item.scheduleType)) return item.scheduleDate || item.expectedDate || ''
   const start = parseDay(fromDate)
   if (!start) return item.expectedDate || ''
   for (let offset = 0; offset < 400; offset += 1) {
@@ -367,7 +497,7 @@ export function nextPaymentOccurrenceAfter(item, afterDate) {
 export function paymentRequestOccurrenceDate(item, from, to) {
   if (!item) return ''
   if (item.scheduleDate) return item.scheduleDate
-  if (item.scheduleType === 'one-off' || !item.scheduleType) return item.scheduleDate || item.expectedDate || ''
+  if (isDatedScheduleType(item.scheduleType) || !item.scheduleType) return item.scheduleDate || item.expectedDate || ''
   const next = paymentRequestScheduleDate(item)
   if (next && (!from || next >= from) && (!to || next <= to)) return next
   const start = parseDay(from)
@@ -382,10 +512,18 @@ export function paymentRequestOccurrenceDate(item, from, to) {
 
 export function paymentScheduleLabel(item) {
   if (!item || item.scheduleType === 'one-off') {
-    return item?.scheduleDate ? `One-time · ${item.scheduleDate}` : 'One-time'
+    return item?.scheduleDate ? `One time · ${item.scheduleDate}` : 'One time'
   }
+  if (item.scheduleType === 'immediate') return 'Immediate'
   if (item.scheduleType !== 'recurrent') return ''
   const frequency = item.recurrence?.frequency
+  if (frequency === 'friday') return 'Recurrent · Friday Payment'
+  if (frequency === 'mid-month') return 'Recurrent · Mid-month payment'
+  if (frequency === 'end-of-month') return 'Recurrent · End of month payment'
+  if (frequency === 'other') {
+    const terms = String(item.recurrence?.otherTerms || '').trim()
+    return terms ? `Recurrent · Other payment terms · ${terms}` : 'Recurrent · Other payment terms'
+  }
   if (frequency === 'daily') return 'Recurrent · Everyday'
   if (frequency === 'weekly' || frequency === 'biweekly') {
     const days = weekdayLabels(item.recurrence?.weekdays || [])
@@ -399,11 +537,36 @@ export function paymentScheduleLabel(item) {
   return 'Recurrent'
 }
 
+export function scheduleFormFromItem(item) {
+  const scheduleType = resolveScheduleType(item?.scheduleType) || 'one-off'
+  const recurrence = item?.recurrence || {}
+  let frequency = recurrence.frequency || 'friday'
+  let otherTerms = String(recurrence.otherTerms || '').trim()
+  const weekdays = uniqueNumbers(recurrence.weekdays, 0, 6)
+  const monthDays = uniqueNumbers(recurrence.monthDays, 1, 31)
+  if (frequency === 'weekly' && weekdays.length === 1 && weekdays[0] === 5) frequency = 'friday'
+  else if (frequency === 'monthly' && monthDays.length === 1 && monthDays[0] === 15) frequency = 'mid-month'
+  else if (frequency === 'monthly' && monthDays.length === 1 && monthDays[0] >= 28) frequency = 'end-of-month'
+  else if (LEGACY_RECURRENCE_FREQUENCIES.some((entry) => entry.id === frequency)) {
+    otherTerms = otherTerms || paymentScheduleLabel({ ...item, scheduleType: 'recurrent' }).replace(/^Recurrent · /, '')
+    frequency = 'other'
+  }
+  if (!RECURRENCE_FREQUENCIES.some((entry) => entry.id === frequency)) frequency = 'friday'
+  return {
+    scheduleType,
+    scheduleDate: item?.scheduleDate || item?.expectedDate || '',
+    frequency,
+    weekdays,
+    monthDays,
+    otherTerms,
+  }
+}
+
 export function normalizePaymentRequest(item) {
   const status = PAYMENT_REQUEST_RECORD_STATUSES.includes(item?.status) ? item.status : 'pending'
   const kind = paymentRequestKind(item?.kind)
-  const scheduleType = item?.scheduleType === 'recurrent' ? 'recurrent' : item?.scheduleType === 'one-off' ? 'one-off' : ''
-  const frequency = RECURRENCE_FREQUENCIES.some((entry) => entry.id === item?.recurrence?.frequency) ? item.recurrence.frequency : ''
+  const scheduleType = resolveScheduleType(item?.scheduleType)
+  const frequency = isKnownFrequency(item?.recurrence?.frequency) ? item.recurrence.frequency : ''
   return {
     id: String(item?.id || ''),
     number: String(item?.number || ''),
@@ -445,6 +608,8 @@ export function normalizePaymentRequest(item) {
       frequency,
       weekdays: uniqueNumbers(item?.recurrence?.weekdays, 0, 6),
       monthDays: uniqueNumbers(item?.recurrence?.monthDays, 1, 31),
+      otherTerms: String(item?.recurrence?.otherTerms || '').trim(),
+      endOfMonth: Boolean(item?.recurrence?.endOfMonth) || frequency === 'end-of-month',
     },
     createdBy: item?.createdBy || null,
     createdAt: item?.createdAt || null,

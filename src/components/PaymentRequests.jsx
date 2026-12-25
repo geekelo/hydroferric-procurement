@@ -1,12 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  MONTH_DATES,
   PAYMENT_REQUEST_KINDS,
   PAYMENT_REQUEST_STATUS,
   RECURRENCE_FREQUENCIES,
   SCHEDULE_TYPES,
-  WEEKDAYS,
   canAddAnotherSchedule,
   canChangeRecurrentPayment,
   canCreatePaymentRequest,
@@ -27,6 +25,7 @@ import {
   paymentRequestsOf,
   paymentScheduleLabel,
   paymentSchedulePayload,
+  scheduleFormFromItem,
 } from '../domain/paymentRequests.js'
 import { personName, supplierAccount, supplierById } from '../domain/selectors.js'
 import { activeVendors, canReviewVendorOnRequest, vendorReviewFor, vendorsOnRequestPayments, withVendorDefaults } from '../domain/vendors.js'
@@ -54,31 +53,23 @@ const EMPTY_FORM = {
   expectedDate: '',
   scheduleType: 'one-off',
   scheduleDate: '',
-  frequency: 'weekly',
+  frequency: 'friday',
   weekdays: [],
   monthDays: [],
+  otherTerms: '',
 }
 
 const EMPTY_SCHEDULE = {
   scheduleType: 'one-off',
   scheduleDate: '',
-  frequency: 'weekly',
+  frequency: 'friday',
   weekdays: [],
   monthDays: [],
+  otherTerms: '',
 }
 
 function scheduleFromItem(item) {
-  return {
-    scheduleType: item?.scheduleType || 'one-off',
-    scheduleDate: item?.scheduleDate || item?.expectedDate || '',
-    frequency: item?.recurrence?.frequency || 'weekly',
-    weekdays: item?.recurrence?.weekdays || [],
-    monthDays: item?.recurrence?.monthDays || [],
-  }
-}
-
-function toggleNumber(list, value) {
-  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
+  return scheduleFormFromItem(item)
 }
 
 export function PaymentRequestsCard({ request, user, store, state, locked, addScheduleId = '' }) {
@@ -193,10 +184,11 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       paymentDetails: form.paymentDetails,
       expectedDate: form.expectedDate,
       scheduleType: form.scheduleType,
-      scheduleDate: form.scheduleType === 'one-off' ? (form.scheduleDate || form.expectedDate) : '',
+      scheduleDate: form.scheduleType === 'one-off' ? (form.scheduleDate || form.expectedDate) : form.scheduleType === 'immediate' ? form.expectedDate : '',
       frequency: form.frequency,
       weekdays: form.weekdays,
       monthDays: form.monthDays,
+      otherTerms: form.otherTerms,
       fromPaymentRequestId,
     })
     setOpen(false)
@@ -469,13 +461,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
         onAddSchedule={openAnotherSchedule}
         onChangeSchedule={(row) => {
           setChanging(row)
-          setSchedule({
-            scheduleType: row.scheduleType || 'recurrent',
-            scheduleDate: row.scheduleDate || '',
-            frequency: row.recurrence?.frequency || 'weekly',
-            weekdays: row.recurrence?.weekdays || [],
-            monthDays: row.recurrence?.monthDays || [],
-          })
+          setSchedule(scheduleFromItem(row))
           setScheduleError('')
         }}
         onDelete={setPendingDelete}
@@ -488,7 +474,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
 function ScheduleFields({ schedule, onChange }) {
   return (
     <>
-      <Field label="Schedule">
+      <Field label="Schedule type">
         <select value={schedule.scheduleType} onChange={(event) => onChange({ ...schedule, scheduleType: event.target.value })}>
           {SCHEDULE_TYPES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
@@ -497,49 +483,26 @@ function ScheduleFields({ schedule, onChange }) {
         <Field label="Payment date">
           <input type="date" value={schedule.scheduleDate} onChange={(event) => onChange({ ...schedule, scheduleDate: event.target.value })} required />
         </Field>
-      ) : (
+      ) : null}
+      {schedule.scheduleType === 'recurrent' ? (
         <>
-          <Field label="Repeats">
+          <Field label="Frequency">
             <select value={schedule.frequency} onChange={(event) => onChange({ ...schedule, frequency: event.target.value })}>
               {RECURRENCE_FREQUENCIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
           </Field>
-          {schedule.frequency === 'weekly' || schedule.frequency === 'biweekly' ? (
-            <fieldset className="pay-choice">
-              <legend>Day or days of the week</legend>
-              <div className="pay-choice-grid">
-                {WEEKDAYS.map((day) => (
-                  <label key={day.id} className={`pay-choice-item ${schedule.weekdays.includes(day.id) ? 'on' : ''}`}>
-                    <input
-                      type="checkbox"
-                      checked={schedule.weekdays.includes(day.id)}
-                      onChange={() => onChange({ ...schedule, weekdays: toggleNumber(schedule.weekdays, day.id) })}
-                    />
-                    {day.label}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          ) : null}
-          {schedule.frequency === 'monthly' ? (
-            <fieldset className="pay-choice">
-              <legend>Date or dates of the month</legend>
-              <div className="pay-choice-grid dates">
-                {MONTH_DATES.map((day) => (
-                  <label key={day} className={`pay-choice-item ${schedule.monthDays.includes(day) ? 'on' : ''}`}>
-                    <input
-                      type="checkbox"
-                      checked={schedule.monthDays.includes(day)}
-                      onChange={() => onChange({ ...schedule, monthDays: toggleNumber(schedule.monthDays, day) })}
-                    />
-                    {day}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+          {schedule.frequency === 'other' ? (
+            <Field label="Other payment terms">
+              <input
+                value={schedule.otherTerms || ''}
+                onChange={(event) => onChange({ ...schedule, otherTerms: event.target.value })}
+                placeholder="e.g. every 12th"
+                required
+              />
+            </Field>
           ) : null}
         </>
-      )}
+      ) : null}
     </>
   )
 }
@@ -662,7 +625,7 @@ function PaymentRequestItem({
             <div><dt>Expected payment</dt><dd>{formatDate(item.expectedDate)}</dd></div>
             {item.note ? <div><dt>Note</dt><dd>{item.note}</dd></div> : null}
             {item.status === 'returned' && item.returnNote ? <div><dt>Returned</dt><dd>{item.returnNote}</dd></div> : null}
-            {item.scheduleType ? <div><dt>Schedule</dt><dd>{item.scheduleType === 'one-off' ? `One-time · ${formatDate(item.scheduleDate || item.expectedDate)}` : `${paymentScheduleLabel(item)}${item.scheduleDate ? ` · ${formatDate(item.scheduleDate)}` : ''}${item.recurrenceStopped ? ' · Stopped' : ''}`}</dd></div> : item.status === 'pending' ? <div><dt>Schedule</dt><dd>{paymentScheduleMissingMessage(item)}</dd></div> : null}
+            {item.scheduleType ? <div><dt>Schedule</dt><dd>{item.scheduleType === 'one-off' ? `One time · ${formatDate(item.scheduleDate || item.expectedDate)}` : item.scheduleType === 'immediate' ? `Immediate · ${formatDate(item.scheduleDate || item.expectedDate)}` : `${paymentScheduleLabel(item)}${item.scheduleDate ? ` · ${formatDate(item.scheduleDate)}` : ''}${item.recurrenceStopped ? ' · Stopped' : ''}`}</dd></div> : item.status === 'pending' ? <div><dt>Schedule</dt><dd>{paymentScheduleMissingMessage(item)}</dd></div> : null}
             {item.paymentId && !paymentIsDeleted(item) ? <div><dt>Payment</dt><dd><a href={`#/payments/${item.paymentId}`}>Open payment</a></dd></div> : null}
             {item.status === 'disbursed' && item.receiptName ? (
               <div>
