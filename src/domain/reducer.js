@@ -2928,12 +2928,11 @@ function createPaymentRequest(state, action) {
   if (reason.length < 3) return deny(state, 'Give a reason for payment.')
   const invoiceRequired = Boolean(action.invoiceRequired) || Boolean(action.invoiceApproved) || Boolean(action.uploadInvoice)
   const invoiceApproved = invoiceRequired && Boolean(action.invoiceApproved)
-  const uploadInvoice = invoiceRequired && !invoiceApproved && Boolean(action.uploadInvoice)
+  const uploadInvoice = invoiceRequired && !invoiceApproved
   let workingRequest = request
   let workingProject = state.projects.find((item) => item.id === request.projectId) || null
   let stage = invoiceStagesFor(workingRequest).find((item) => item.id === action.invoiceStageId) || null
   if (invoiceRequired && invoiceApproved && !stage) return deny(state, 'Say which stage approved the invoice or request.')
-  if (invoiceRequired && !invoiceApproved && !uploadInvoice) return deny(state, 'Choose an approved invoice stage or upload the invoice for approval.')
   if (uploadInvoice) {
     if (!workingProject) return deny(state, 'Project not found.')
     if (!canFileOnRequest(user, workingRequest, workingProject)) return deny(state, 'Only the OIC, the HOD, procurement, the MD and the site admin can upload documents.')

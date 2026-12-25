@@ -48,7 +48,6 @@ const EMPTY_FORM = {
   invoiceRequired: 'no',
   invoiceApproved: 'no',
   invoiceStageId: '',
-  uploadInvoice: 'no',
   invoiceStageName: '',
   invoiceStageDescription: '',
   invoiceApproverId: '',
@@ -169,13 +168,10 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     if (!isPaymentRequestKind(form.kind)) return 'Choose part payment, full payment or extra payment.'
     if (form.reason.trim().length < 3) return 'Give a reason for payment.'
     if (form.invoiceRequired === 'yes' && form.invoiceApproved === 'yes' && !form.invoiceStageId) return 'Say which stage approved the invoice or request.'
-    if (form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes' && form.uploadInvoice !== 'yes') {
-      return 'Choose an approved invoice stage or upload the invoice for approval.'
-    }
-    if (form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes' && form.uploadInvoice === 'yes') {
+    if (form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes') {
       if (form.invoiceStageName.trim().length < 3) return 'Name the new stage.'
       if (form.invoiceStageDescription.trim().length < 3) return 'Describe the new stage.'
-      if (!form.invoiceFile) return 'Choose the invoice file.'
+      if (!form.invoiceFile) return 'Please upload an invoice for approval.'
       if (!form.invoiceApproverId) return 'Select the approver.'
     }
     if (form.vendorChoice === CREATE_VENDOR && form.vendorName.trim().length < 2) return 'Enter the vendor name.'
@@ -194,7 +190,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       setFormError(error)
       return
     }
-    const uploadingInvoice = form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes' && form.uploadInvoice === 'yes'
+    const uploadingInvoice = form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes'
     let storedInvoice = null
     if (uploadingInvoice) {
       setFormSaving(true)
@@ -258,7 +254,6 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       invoiceRequired: item.invoiceRequired || item.invoiceApproved || item.invoiceStageId ? 'yes' : 'no',
       invoiceApproved: item.invoiceApproved || item.invoiceStageId ? 'yes' : 'no',
       invoiceStageId: item.invoiceStageId || '',
-      uploadInvoice: 'no',
       invoiceStageName: '',
       invoiceStageDescription: '',
       invoiceApproverId: '',
@@ -353,7 +348,6 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
                   invoiceRequired,
                   invoiceApproved: invoiceRequired === 'yes' ? current.invoiceApproved : 'no',
                   invoiceStageId: invoiceRequired === 'yes' ? current.invoiceStageId : '',
-                  uploadInvoice: invoiceRequired === 'yes' ? current.uploadInvoice : 'no',
                   invoiceStageName: invoiceRequired === 'yes' ? current.invoiceStageName : '',
                   invoiceStageDescription: invoiceRequired === 'yes' ? current.invoiceStageDescription : '',
                   invoiceApproverId: invoiceRequired === 'yes' ? current.invoiceApproverId : '',
@@ -375,7 +369,6 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
                     ...current,
                     invoiceApproved,
                     invoiceStageId: invoiceApproved === 'yes' ? current.invoiceStageId : '',
-                    uploadInvoice: invoiceApproved === 'yes' ? 'no' : current.uploadInvoice,
                     invoiceFile: invoiceApproved === 'yes' ? null : current.invoiceFile,
                   }))
                 }}
@@ -394,25 +387,8 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
             </Field>
           ) : null}
           {form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes' ? (
-            <Field label="Want to Upload Invoice for approval?">
-              <select
-                value={form.uploadInvoice}
-                onChange={(event) => {
-                  const uploadInvoice = event.target.value
-                  setForm((current) => ({
-                    ...current,
-                    uploadInvoice,
-                    invoiceFile: uploadInvoice === 'yes' ? current.invoiceFile : null,
-                  }))
-                }}
-              >
-                <option value="no">No</option>
-                <option value="yes">Yes</option>
-              </select>
-            </Field>
-          ) : null}
-          {form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes' && form.uploadInvoice === 'yes' ? (
             <>
+              <p className="hint">Please upload an invoice for approval</p>
               <Field label="Stage name">
                 <input value={form.invoiceStageName} onChange={(event) => setField('invoiceStageName', event.target.value)} placeholder="Name this stage" />
               </Field>
