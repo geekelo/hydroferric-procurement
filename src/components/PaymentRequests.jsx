@@ -343,7 +343,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
           <Field label="Reason for payment">
             <textarea rows={2} value={form.reason} onChange={(event) => setField('reason', event.target.value)} required minLength={3} />
           </Field>
-          <Field label="Is invoice required for this request">
+          <Field label="Is invoice required for this request?">
             <select
               value={form.invoiceRequired}
               onChange={(event) => {
@@ -394,7 +394,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
             </Field>
           ) : null}
           {form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes' ? (
-            <Field label="Want to Upload Invoice for approval">
+            <Field label="Want to Upload Invoice for approval?">
               <select
                 value={form.uploadInvoice}
                 onChange={(event) => {
