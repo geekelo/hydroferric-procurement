@@ -319,7 +319,7 @@ p { margin: 0; }
 .rq-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .rq-pair > .rq-card, .rq-pair > .cm-card { min-width: 0; height: 100%; }
 .rq-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.rq-close-action { display: flex; }
+.rq-close-action { display: flex; justify-content: center; }
 .rq-close-btn {
   width: 50%;
   display: inline-flex;
@@ -629,6 +629,9 @@ p { margin: 0; }
 .upload-form { display: flex; flex-direction: column; gap: 8px; }
 .upload-form textarea { width: 100%; }
 .upload-zone { background: #f4f8fb; border: 1px dashed #8aabc4; border-radius: 16px; padding: 12px; }
+.upload-form-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.upload-form-actions .file-pick-control { flex: 1; min-width: 0; }
+.upload-form-actions .btn { flex: none; min-width: 112px; }
 .doc-file.focus { outline: 2px solid #2a5c8c; box-shadow: 0 0 0 4px #2a5c8c22; }
 .comment.focus { outline: 2px solid #2a5c8c; box-shadow: 0 0 0 4px #2a5c8c22; }
 .doc-file-comments { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -1244,6 +1247,9 @@ p { margin: 0; }
   .doc-stage-actions { width: 100%; justify-content: flex-start; padding-left: 40px; }
   .doc-stage-status { align-items: flex-start; }
   .doc-stage-card { padding: 12px; }
+  .rq-close-btn { width: min(100%, 360px); }
+  .upload-form-actions { flex-wrap: wrap; }
+  .upload-form-actions .btn { margin-left: auto; }
   .doc-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .budget-row .bar { width: 100%; min-width: 0; }
   h1 { font-size: 1.6rem; }
