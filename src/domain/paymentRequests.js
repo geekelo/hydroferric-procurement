@@ -21,7 +21,7 @@ export function paymentRequestKind(kind) {
   return isPaymentRequestKind(kind) ? kind : 'part'
 }
 
-export const PAYMENT_REQUEST_RECORD_STATUSES = ['pending', 'scheduled', 'returned', 'processing', 'disbursed']
+export const PAYMENT_REQUEST_RECORD_STATUSES = ['pending', 'scheduled', 'returned', 'processing', 'disbursed', 'declined', 'confirmed']
 
 export const PAYMENT_REQUEST_STATUS = {
   pending: { label: 'Pending', tone: 'warn' },
@@ -29,12 +29,31 @@ export const PAYMENT_REQUEST_STATUS = {
   returned: { label: 'Returned', tone: 'bad' },
   processing: { label: 'Processing', tone: 'teal' },
   disbursed: { label: 'Paid', tone: 'good' },
+  declined: { label: 'Declined', tone: 'bad' },
+  confirmed: { label: 'Confirmed', tone: 'good' },
   archived: { label: 'Archived', tone: 'neutral' },
+}
+
+export const PAYMENT_INSTANCE_STATUS = {
+  scheduled: { label: 'Scheduled', tone: 'info' },
+  processing: { label: 'Processing', tone: 'teal' },
+  paid: { label: 'Paid', tone: 'good' },
+  declined: { label: 'Declined', tone: 'bad' },
+}
+
+export const PAYMENT_ACCOUNT_STATUS = {
+  resumed: { label: 'Resumed', tone: 'good' },
+  stopped: { label: 'Stopped', tone: 'warn' },
+  processing: { label: 'Processing', tone: 'teal' },
 }
 
 export const OPEN_PAYMENT_REQUEST_RECORD_STATUSES = ['pending']
 
+export const CONFIRMED_PAYMENT_REQUEST_STATUSES = ['scheduled', 'processing', 'disbursed', 'declined', 'confirmed']
+
 export const SCHEDULED_PAYMENT_REQUEST_STATUSES = ['scheduled', 'processing', 'disbursed']
+
+export const CONFIRMED_ACCOUNT_FILTERS = ['resumed', 'stopped', 'processing']
 
 export const SCHEDULE_TYPES = [
   { id: 'one-off', label: 'One time' },
@@ -112,16 +131,77 @@ export function paymentIsDeleted(item) {
   return Boolean(item?.paymentDeleted)
 }
 
+export function paymentIsStopped(item) {
+  return Boolean(item?.paymentStopped || item?.recurrenceStopped)
+}
+
+export function isPaymentRequestInstance(item) {
+  const id = String(item?.id || '')
+  const seriesId = String(item?.seriesId || '')
+  return Boolean(id && seriesId && seriesId !== id)
+}
+
+export function isPaymentRequestParent(item) {
+  return Boolean(item) && !isPaymentRequestInstance(item)
+}
+
+export function paymentRequestIsConfirmed(item) {
+  return CONFIRMED_PAYMENT_REQUEST_STATUSES.includes(item?.status)
+}
+
+export function paymentRequestParentStatus(item) {
+  if (!item) return 'pending'
+  if (item.archived) return 'archived'
+  if (item.status === 'pending') return 'pending'
+  if (item.status === 'returned') return 'returned'
+  if (paymentRequestIsConfirmed(item)) return 'confirmed'
+  return item.status || 'pending'
+}
+
+export function paymentInstanceDisplayStatus(item) {
+  if (item?.status === 'disbursed') return 'paid'
+  if (item?.status === 'declined' || item?.status === 'returned') return 'declined'
+  if (item?.status === 'processing') return 'processing'
+  if (item?.status === 'scheduled' || item?.status === 'confirmed') return 'scheduled'
+  return item?.status || 'scheduled'
+}
+
+export function paymentRequestParentsOf(request) {
+  return paymentRequestsOf(request).filter(isPaymentRequestParent)
+}
+
+export function parentPaymentRequests(state) {
+  return allPaymentRequests(state).filter(isPaymentRequestParent)
+}
+
+export function paymentRequestParentOf(request, item) {
+  if (!item) return null
+  const seriesId = paymentSeriesId(item)
+  return paymentRequestsOf(request).find((row) => row.id === seriesId) || item
+}
+
+export function paymentRequestInstances(request, item) {
+  return seriesPaymentRequests(request, item).filter((row) => !row.archived && (paymentRequestIsConfirmed(row) || row.status === 'declined'))
+}
+
+export function paymentRequestAccountStatus(request, item) {
+  const parent = paymentRequestParentOf(request, item) || item
+  const instances = paymentRequestInstances(request, parent)
+  if (paymentIsStopped(parent) || instances.some(paymentIsStopped)) return 'stopped'
+  if (instances.some((row) => row.status === 'processing')) return 'processing'
+  return 'resumed'
+}
+
 export function scheduledPaymentRequests(state) {
   return allPaymentRequests(state).filter((item) => SCHEDULED_PAYMENT_REQUEST_STATUSES.includes(item.status) && !item.archived && !paymentIsDeleted(item))
 }
 
 export function scheduledOnlyPaymentRequests(state) {
-  return allPaymentRequests(state).filter((item) => item.status === 'scheduled' && !item.archived && !paymentIsDeleted(item))
+  return allPaymentRequests(state).filter((item) => item.status === 'scheduled' && !item.archived && !paymentIsDeleted(item) && !paymentIsStopped(item))
 }
 
 export function payingPaymentRequests(state) {
-  return allPaymentRequests(state).filter((item) => item.status === 'processing' && !item.archived && !paymentIsDeleted(item))
+  return allPaymentRequests(state).filter((item) => item.status === 'processing' && !item.archived && !paymentIsDeleted(item) && !paymentIsStopped(item))
 }
 
 export function disbursedPaymentRequests(state) {
@@ -154,7 +234,7 @@ export function canCreatePaymentRequest(user, request) {
 export function canAddAnotherSchedule(user, request, paymentRequest) {
   if (!user || user.active === false || !request || request.archived || request.listedOnly || !paymentRequest) return false
   if (paymentRequest.archived || paymentIsDeleted(paymentRequest)) return false
-  if (!['scheduled', 'processing', 'disbursed'].includes(paymentRequest.status)) return false
+  if (!paymentRequestIsConfirmed(paymentRequest)) return false
   return user.role === 'admin' || user.role === 'finance' || user.department === 'Finance' || user.department === 'Accounts'
 }
 
@@ -188,26 +268,35 @@ export function canManagePaymentSchedule(user, request) {
 }
 
 export function canChangePaymentSchedule(user, request, paymentRequest) {
-  if (!canManagePaymentSchedule(user, request) || !paymentRequest || paymentRequest.archived || paymentIsDeleted(paymentRequest)) return false
+  if (!canManagePaymentSchedule(user, request) || !paymentRequest || paymentRequest.archived || paymentIsDeleted(paymentRequest) || paymentIsStopped(paymentRequest)) return false
   return paymentRequest.status === 'scheduled'
 }
 
-export function canChangeRecurrentPayment(user, request, paymentRequest, today = todayISO()) {
+export function canChangeRecurrentPayment(user, request, paymentRequest) {
+  return canStopConfirmedPayment(user, request, paymentRequest)
+}
+
+export function canStopConfirmedPayment(user, request, paymentRequest) {
   if (!canManagePaymentSchedule(user, request) || !paymentRequest || paymentRequest.archived || paymentIsDeleted(paymentRequest)) return false
-  if (paymentRequest.scheduleType !== 'recurrent' || paymentRequest.recurrenceStopped) return false
-  if (!['scheduled', 'processing', 'disbursed'].includes(paymentRequest.status)) return false
-  const current = currentSeriesInstance(request, paymentRequest)
-  const date = current?.scheduleDate || paymentRequestScheduleDate(current)
-  return Boolean(date && today < date)
+  const parent = paymentRequestParentOf(request, paymentRequest) || paymentRequest
+  if (!paymentRequestIsConfirmed(parent) && !paymentRequestIsConfirmed(paymentRequest)) return false
+  return !paymentIsStopped(parent) && !paymentIsStopped(paymentRequest)
+}
+
+export function canResumeConfirmedPayment(user, request, paymentRequest) {
+  if (!canManagePaymentSchedule(user, request) || !paymentRequest || paymentRequest.archived || paymentIsDeleted(paymentRequest)) return false
+  const parent = paymentRequestParentOf(request, paymentRequest) || paymentRequest
+  if (!paymentRequestIsConfirmed(parent) && !paymentRequestIsConfirmed(paymentRequest)) return false
+  return paymentIsStopped(parent) || paymentIsStopped(paymentRequest)
 }
 
 export function canPayPaymentRequest(user, request, paymentRequest) {
-  if (!canSetPaymentRequestStatus(user, request) || !paymentRequest || paymentRequest.archived || paymentIsDeleted(paymentRequest)) return false
+  if (!canSetPaymentRequestStatus(user, request) || !paymentRequest || paymentRequest.archived || paymentIsDeleted(paymentRequest) || paymentIsStopped(paymentRequest)) return false
   return paymentRequest.status === 'scheduled' || paymentRequest.status === 'processing'
 }
 
 export function canDeclineScheduledPayment(user, request, paymentRequest) {
-  if (!canSetPaymentRequestStatus(user, request) || !paymentRequest || paymentRequest.archived || paymentIsDeleted(paymentRequest)) return false
+  if (!canSetPaymentRequestStatus(user, request) || !paymentRequest || paymentRequest.archived || paymentIsDeleted(paymentRequest) || paymentIsStopped(paymentRequest)) return false
   return paymentRequest.status === 'scheduled'
 }
 
@@ -659,7 +748,8 @@ export function normalizePaymentRequest(item) {
     scheduleId: String(item?.scheduleId || '').trim(),
     paymentId: String(item?.paymentId || '').trim(),
     seriesId: String(item?.seriesId || item?.id || '').trim(),
-    recurrenceStopped: Boolean(item?.recurrenceStopped),
+    recurrenceStopped: Boolean(item?.recurrenceStopped) || Boolean(item?.paymentStopped),
+    paymentStopped: Boolean(item?.paymentStopped) || Boolean(item?.recurrenceStopped),
     paymentDeleted: Boolean(item?.paymentDeleted),
     paymentDeletedBy: item?.paymentDeletedBy || null,
     paymentDeletedAt: item?.paymentDeletedAt || null,
@@ -687,29 +777,31 @@ export function paymentRequestKindLabel(kind) {
 }
 
 export function paymentRequestsTab(tab) {
-  return tab === 'accepted' || tab === 'returned' ? tab : 'open'
+  if (tab === 'returned') return 'returned'
+  if (tab === 'confirmed' || tab === 'accepted') return 'confirmed'
+  return 'pending'
 }
 
-export function paymentRequestsListHash(tab = 'open') {
+export function paymentRequestsListHash(tab = 'pending') {
   const next = paymentRequestsTab(tab)
-  return next === 'open' ? '#/payment-requests' : `#/payment-requests/${next}`
+  return next === 'pending' ? '#/payment-requests' : `#/payment-requests/${next}`
 }
 
-export function paymentRequestsFromParam(tab = 'open') {
+export function paymentRequestsFromParam(tab = 'pending') {
   const next = paymentRequestsTab(tab)
-  return next === 'open' ? 'payment-requests' : `payment-requests/${next}`
+  return next === 'pending' ? 'payment-requests' : `payment-requests/${next}`
 }
 
 export function paymentRequestsHashFromParam(from) {
-  if (from === 'payment-requests') return '#/payment-requests'
-  if (from === 'payment-requests/accepted') return '#/payment-requests/accepted'
+  if (from === 'payment-requests' || from === 'payment-requests/pending') return '#/payment-requests'
+  if (from === 'payment-requests/confirmed' || from === 'payment-requests/accepted') return '#/payment-requests/confirmed'
   if (from === 'payment-requests/returned') return '#/payment-requests/returned'
   return ''
 }
 
-export function paymentRequestDetailHash(id, tab = 'open') {
+export function paymentRequestDetailHash(id, tab = 'pending') {
   const next = paymentRequestsTab(tab)
-  return next === 'open' ? `#/payment-requests/${id}` : `#/payment-requests/${id}?tab=${next}`
+  return next === 'pending' ? `#/payment-requests/${id}` : `#/payment-requests/${id}?tab=${next}`
 }
 
 export function paymentRequestStageLabel(item) {
@@ -718,5 +810,5 @@ export function paymentRequestStageLabel(item) {
 }
 
 export function paymentRequestDisplayStatus(item) {
-  return item?.archived ? 'archived' : item?.status
+  return paymentRequestParentStatus(item)
 }

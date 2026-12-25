@@ -28,7 +28,7 @@ import { Icon } from '../components/Icons.jsx'
 import { FileActions } from '../components/FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { canDeleteRequest, projectPageHash } from '../domain/projects.js'
-import { paymentRequestsHashFromParam, paymentRequestsOf } from '../domain/paymentRequests.js'
+import { paymentRequestParentsOf, paymentRequestsHashFromParam } from '../domain/paymentRequests.js'
 import { PaymentRequestsCard, VendorReviewsCard } from '../components/PaymentRequests.jsx'
 import { Chain, ConfirmDialog, DecisionForm, Empty, Field, InfoTip, Modal, Notice, StatusBadge, Timeline } from '../components/ui.jsx'
 
@@ -74,7 +74,7 @@ export function RequestDetail({ id }) {
   const canRemove = canDeleteRequest(user)
   const paymentRequestsReturn = paymentRequestsHashFromParam(new URLSearchParams((window.location.hash.split('?')[1] || '')).get('from') || '')
   const approvalCount = documentStepsFor(request).length
-  const cashCount = paymentRequestsOf(request).length
+  const cashCount = paymentRequestParentsOf(request).length
   const approvalTab = requestTab !== 'cash'
 
   return (

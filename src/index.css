@@ -397,6 +397,11 @@ p { margin: 0; }
 .rq-exec-date header { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
 .rq-exec-date p { margin: 0; }
 .rq-payreq-after-close { margin: 8px 0 0; font-size: 0.95rem; }
+.rq-payreq-status { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.payreq-instance-list { display: flex; flex-direction: column; gap: 8px; }
+.payreq-instance { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; }
+.payreq-instance .muted, .payreq-instance a { display: block; margin-top: 2px; }
+.payreq-instance-chip { display: block; }
 .payreq-account-nav { margin: 0 0 16px; }
 .pay-choice { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0; }
 .pay-choice legend { padding: 0 6px; color: var(--muted); font-size: 0.86rem; font-weight: 700; }

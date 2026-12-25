@@ -10,7 +10,8 @@ import { formatDate, formatWhen, money, todayISO } from '../lib/format.js'
 import { PAYMENT_WINDOWS, dateInRange, paymentTermLabel, paymentWindowRange } from '../domain/filters.js'
 import {
   canChangePaymentSchedule,
-  canChangeRecurrentPayment,
+  canResumeConfirmedPayment,
+  canStopConfirmedPayment,
   canDeletePayment,
   disbursedPaymentRequests,
   payingPaymentRequests,
@@ -326,9 +327,14 @@ export function Payments({ view = 'all' }) {
                       {' · '}<StatusBadge map={{ scheduled: { label: 'Scheduled', tone: 'info' }, processing: { label: 'Processing', tone: 'teal' }, disbursed: { label: 'Paid', tone: 'good' } }} status={item.status} />
                     </span>
                   </label>
-                  {request && canChangePaymentSchedule(user, request, item) ? (
-                    <button className="btn btn-small btn-ghost" type="button" onClick={() => { setChanging(item); setSchedule(scheduleFormFromItem(item)); setScheduleError('') }}>Change schedule</button>
-                  ) : null}
+                  <span className="btn-row">
+                    {request && canChangePaymentSchedule(user, request, item) ? (
+                      <button className="btn btn-small btn-ghost" type="button" onClick={() => { setChanging(item); setSchedule(scheduleFormFromItem(item)); setScheduleError('') }}>Change schedule</button>
+                    ) : null}
+                    {request && canStopConfirmedPayment(user, request, item) ? (
+                      <button className="btn btn-small btn-ghost" type="button" onClick={() => store.stopConfirmedPayment(request.id, item.id)}>Stop</button>
+                    ) : null}
+                  </span>
                 </div>
               )
             }) : <p className="hint">No scheduled payment requests in this filter.</p>}
@@ -388,8 +394,11 @@ export function Payments({ view = 'all' }) {
                     </span>
                   </label>
                   <span className="btn-row">
-                    {request && canChangeRecurrentPayment(user, request, item) ? (
-                      <button className="btn btn-small btn-ghost" type="button" onClick={() => store.stopRecurrentPayment(request.id, item.id)}>Stop recurrent</button>
+                    {request && canStopConfirmedPayment(user, request, item) ? (
+                      <button className="btn btn-small btn-ghost" type="button" onClick={() => store.stopConfirmedPayment(request.id, item.id)}>Stop</button>
+                    ) : null}
+                    {request && canResumeConfirmedPayment(user, request, item) ? (
+                      <button className="btn btn-small btn-primary" type="button" onClick={() => store.resumeConfirmedPayment(request.id, item.id)}>Resume</button>
                     ) : null}
                     {canDeletePayment(user) && payment ? <button className="btn btn-small btn-danger" type="button" onClick={() => store.deletePayment({ paymentId: payment.id, requestId: item.requestId, paymentRequestId: item.id })}>Delete payment</button> : null}
                   </span>

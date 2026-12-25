@@ -5,7 +5,7 @@ import { canDelegateStage, canManageRequest, ensureRequestOfficers, requestCanRe
 import { canRequestEdit, canSeeEditRequests, openEditRequests } from './edits.js'
 import { approvalBlock, canApproveAssignedDocument, canAssignDocumentApprover, canCommentOnRequest, canEditDocumentFlow, canFileDocuments, canFileOnRequest, canMarkMobilizationPaid, canReorderFlowStep, canResolveRequestComments, canUploadMobilizationReceipt, documentStepsFor, documentsDecided, documentsForRequest, ensureApprovedCosts, ensureDocumentFlows, ensureRequestComments, firstStageApprovalBlock, flowStepReviewed, flowStepSlug, looksLikeQuotation, priorApproverIdsAfterChange, quotationAmountOnStage, stageContainsQuotation, stageSettled, stepLock, sweepClosedCommentArchive, visibleDocumentCategory } from './documents.js'
 import { CLOSE_OUTCOMES, CLOSE_OUTCOME_LABELS, EXECUTION_DATE_KINDS, JOB_STATUSES, canArchiveFlagged, canCloseRequest, canFlag, canMarkPaidCompleted, canReopenPaymentRequest, canRequestFlag, canReturnPaymentRequest, canSetExecutionDates, canSetJobStatus, isOpenPaymentRequest, requestActionsLocked, requestHasFlag, requestIsClosed, requestPaymentsLocked, stageAllowsFlaggedUpload, sweepFlaggedArchive } from './flags.js'
-import { canAddAnotherSchedule, canChangePaymentSchedule, canChangeRecurrentPayment, canCreatePaymentRequest, canDeclineScheduledPayment, canDeletePayment, canDeletePaymentRequest, canManageReturnedPaymentRequest, canPayPaymentRequest, canReturnPaymentRequestRecord, canSchedulePaymentRequest, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, isPaymentRequestKind, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentReceiverDetails, paymentRequestKindLabel, paymentRequestReadyForAccounts, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleMissingMessage, paymentSchedulePayload, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests, storedPaymentSchedulePayload } from './paymentRequests.js'
+import { canAddAnotherSchedule, canChangePaymentSchedule, canCreatePaymentRequest, canDeclineScheduledPayment, canDeletePayment, canDeletePaymentRequest, canManageReturnedPaymentRequest, canPayPaymentRequest, canResumeConfirmedPayment, canReturnPaymentRequestRecord, canSchedulePaymentRequest, canStopConfirmedPayment, currentSeriesInstance, firstPaymentOccurrenceOnOrAfter, invoiceStagesFor, isPaymentRequestKind, nextPaymentOccurrenceAfter, parsePaymentSchedule, paymentIsDeleted, paymentIsStopped, paymentReceiverDetails, paymentRequestKindLabel, paymentRequestReadyForAccounts, paymentRequestScheduleDate, paymentRequestsOf, paymentScheduleMissingMessage, paymentSchedulePayload, paymentScheduleTypeLabel, paymentSeriesId, seriesPaymentRequests, storedPaymentSchedulePayload } from './paymentRequests.js'
 import { createSeed } from './seed.js'
 import { canCreateProject, canDeleteProject, canDeleteRequest, canEditProject, ensureUncategorizedProject, isUncategorizedProject, uncategorizedProject } from './projects.js'
 import { PAYMENT_TERMS } from './filters.js'
@@ -3091,6 +3091,7 @@ function createPaymentRequest(state, action) {
     paymentId: '',
     seriesId: '',
     recurrenceStopped: false,
+    paymentStopped: false,
     paymentDeleted: false,
     paymentDeletedBy: null,
     paymentDeletedAt: null,
@@ -3230,7 +3231,7 @@ function requestPaymentRecords(state, request, paymentRequest, userId) {
 }
 
 function replicateRecurrentPayment(state, paymentRequest, userId) {
-  if (!paymentRequest || paymentRequest.scheduleType !== 'recurrent' || paymentRequest.recurrenceStopped || paymentRequest.archived || paymentIsDeleted(paymentRequest)) {
+  if (!paymentRequest || paymentRequest.scheduleType !== 'recurrent' || paymentIsStopped(paymentRequest) || paymentRequest.archived || paymentIsDeleted(paymentRequest)) {
     return state
   }
   const request = (state.requests || []).find((item) => item.id === paymentRequest.requestId)
@@ -3239,7 +3240,7 @@ function replicateRecurrentPayment(state, paymentRequest, userId) {
   const seriesId = paymentSeriesId(paymentRequest)
   const series = seriesPaymentRequests(request, paymentRequest)
     .filter((item) => !item.archived && !paymentIsDeleted(item) && ['scheduled', 'processing', 'disbursed'].includes(item.status))
-  if (!series.length || series.some((item) => item.recurrenceStopped)) return state
+  if (!series.length || series.some((item) => paymentIsStopped(item))) return state
   const latestDate = paymentRequest.scheduleDate || paymentRequestScheduleDate(paymentRequest)
   const nextDate = nextPaymentOccurrenceAfter(paymentRequest, latestDate)
   if (!latestDate || !nextDate) return state
@@ -3312,7 +3313,7 @@ export function ensureRecurrentPaymentInstances(state) {
           .filter((item) => !item.archived && !paymentIsDeleted(item) && ['scheduled', 'processing', 'disbursed'].includes(item.status))
         if (!series.length) break
         const latest = series[series.length - 1]
-        if (latest.recurrenceStopped || series.some((item) => item.recurrenceStopped)) break
+        if (paymentIsStopped(latest) || series.some((item) => paymentIsStopped(item))) break
         let latestDate = latest.scheduleDate || firstPaymentOccurrenceOnOrAfter(latest, todayIso)
         if (!latest.scheduleDate && latestDate) {
           nextRequest = replacePaymentRequest(nextRequest, latest.id, { ...latest, scheduleDate: latestDate, seriesId: latest.seriesId || seriesId })
@@ -3428,6 +3429,7 @@ function schedulePaymentRequest(state, action) {
       : parsed.schedule.scheduleDate,
     seriesId: paymentRequest.id,
     recurrenceStopped: false,
+    paymentStopped: false,
     recurrence: parsed.schedule.recurrence,
     statusBy: user.id,
     statusAt: nowIso(),
@@ -3436,7 +3438,7 @@ function schedulePaymentRequest(state, action) {
   const nextRequest = addHistory(
     replacePaymentRequest(request, paymentRequest.id, created.paymentRequest),
     user.id,
-    'Payment request scheduled',
+    'Payment request confirmed',
     `${paymentRequest.number} · ${created.payment.number}`,
   )
   let nextState = {
@@ -3447,11 +3449,11 @@ function schedulePaymentRequest(state, action) {
     payments: [created.payment, ...(state.payments || [])],
   }
   nextState = notify(nextState, [request.requesterId, paymentRequest.createdBy].filter(Boolean), {
-    title: `${paymentRequest.number} Is Scheduled`,
-    body: `${request.number} payment request is on Scheduled payments.`,
-    href: `#/payments/${created.payment.id}`,
+    title: `${paymentRequest.number} Is Confirmed`,
+    body: `${request.number} payment request is confirmed. The scheduled instance is on Scheduled payments.`,
+    href: `#/payment-requests/${paymentRequest.id}?tab=confirmed`,
   })
-  return flash(audit(nextState, 'Payment request scheduled', 'request', request.id, paymentRequest.number), 'good', `${paymentRequest.number} is scheduled.`, `#/payments/${created.payment.id}`)
+  return flash(audit(nextState, 'Payment request confirmed', 'request', request.id, paymentRequest.number), 'good', `${paymentRequest.number} is confirmed.`, `#/payment-requests/confirmed`)
 }
 
 function setPaymentRequestStatus(state, { requestId, paymentRequestId, status, note }) {
@@ -3536,6 +3538,7 @@ function resendPaymentRequest(state, { requestId, paymentRequestId }) {
     paymentId: '',
     seriesId: '',
     recurrenceStopped: false,
+    paymentStopped: false,
     recurrence: paymentRequest.recurrence || { frequency: '', weekdays: [], monthDays: [] },
     statusBy: user.id,
     statusAt: nowIso(),
@@ -3578,6 +3581,7 @@ function markPaymentsPaying(state, { paymentIds }) {
     if (payment.paymentRequestId) {
       const found = findPaymentRequest(state, payment.paymentRequestId)
       if (found.request && requestPaymentsLocked(state, found.request)) return deny(state, 'This request is flagged. Unflag it before paying.')
+      if (found.paymentRequest && paymentIsStopped(found.paymentRequest)) return deny(state, `${found.paymentRequest.number} is stopped. Resume it before processing.`)
     }
   }
   let nextState = state
@@ -3640,7 +3644,8 @@ function markPaymentsPaid(state, { paymentIds, from }) {
       if (found.paymentRequest.status !== expectedRequestStatus) {
         return deny(state, from === 'processing' ? `${found.paymentRequest.number} is not in Processing.` : `${found.paymentRequest.number} is not scheduled.`)
       }
-      if (!canPayPaymentRequest(user, found.request, found.paymentRequest) && found.paymentRequest.status !== expectedRequestStatus) {
+      if (paymentIsStopped(found.paymentRequest)) return deny(state, `${found.paymentRequest.number} is stopped. Resume it before paying.`)
+      if (!canPayPaymentRequest(user, found.request, found.paymentRequest)) {
         return deny(state, 'Accounts pays a scheduled or processing payment request.')
       }
     }
@@ -3734,10 +3739,8 @@ function declineScheduledPayments(state, { paymentIds, note }) {
     }
     const nextItem = {
       ...found.paymentRequest,
-      status: 'returned',
+      status: 'declined',
       returnNote: reason,
-      scheduleId: '',
-      paymentId: '',
       statusBy: user.id,
       statusAt: nowIso(),
     }
@@ -3762,26 +3765,51 @@ function declineScheduledPayments(state, { paymentIds, note }) {
   )
 }
 
-function stopRecurrentPayment(state, { requestId, paymentRequestId }) {
+function stopConfirmedPayment(state, { requestId, paymentRequestId }) {
   const user = actor(state)
   const request = state.requests.find((item) => item.id === requestId)
   if (!request) return deny(state, 'Request not found.')
+  if (requestPaymentsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before stopping a payment.')
   const paymentRequest = paymentRequestsOf(request).find((item) => item.id === paymentRequestId)
   if (!paymentRequest) return deny(state, 'Payment request not found.')
-  if (!canChangeRecurrentPayment(user, request, paymentRequest)) {
-    return deny(state, 'Stop the recurrent payment before the date of the current instance.')
+  if (!canStopConfirmedPayment(user, request, paymentRequest)) {
+    return deny(state, 'Accounts stops a confirmed payment.')
   }
   const seriesId = paymentSeriesId(paymentRequest)
   const nextRequest = addHistory({
     ...request,
     paymentRequests: paymentRequestsOf(request).map((item) => (
-      paymentSeriesId(item) === seriesId ? { ...item, recurrenceStopped: true } : item
+      paymentSeriesId(item) === seriesId ? { ...item, recurrenceStopped: true, paymentStopped: true } : item
     )),
-  }, user.id, 'Recurrent payment stopped', paymentRequest.number)
+  }, user.id, 'Payment stopped', paymentRequest.number)
   return flash(
-    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Recurrent payment stopped', 'request', request.id, paymentRequest.number),
+    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Payment stopped', 'request', request.id, paymentRequest.number),
     'good',
-    `${paymentRequest.number} will not create another instance.`,
+    `${paymentRequest.number} is stopped.`,
+  )
+}
+
+function resumeConfirmedPayment(state, { requestId, paymentRequestId }) {
+  const user = actor(state)
+  const request = state.requests.find((item) => item.id === requestId)
+  if (!request) return deny(state, 'Request not found.')
+  if (requestPaymentsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before resuming a payment.')
+  const paymentRequest = paymentRequestsOf(request).find((item) => item.id === paymentRequestId)
+  if (!paymentRequest) return deny(state, 'Payment request not found.')
+  if (!canResumeConfirmedPayment(user, request, paymentRequest)) {
+    return deny(state, 'Accounts resumes a stopped payment.')
+  }
+  const seriesId = paymentSeriesId(paymentRequest)
+  const nextRequest = addHistory({
+    ...request,
+    paymentRequests: paymentRequestsOf(request).map((item) => (
+      paymentSeriesId(item) === seriesId ? { ...item, recurrenceStopped: false, paymentStopped: false } : item
+    )),
+  }, user.id, 'Payment resumed', paymentRequest.number)
+  return flash(
+    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Payment resumed', 'request', request.id, paymentRequest.number),
+    'good',
+    `${paymentRequest.number} is resumed.`,
   )
 }
 
@@ -3806,14 +3834,15 @@ function changePaymentSchedule(state, action) {
   const nextItems = paymentRequestsOf(request).map((item) => {
     if (paymentSeriesId(item) !== seriesId) return item
     if (parsed.schedule.scheduleType !== 'recurrent' && item.id !== current.id && item.status === 'scheduled') {
-      return { ...item, archived: true, recurrenceStopped: true, archivedAt: nowIso(), archivedBy: user.id }
+      return { ...item, archived: true, recurrenceStopped: true, paymentStopped: true, archivedAt: nowIso(), archivedBy: user.id }
     }
     const appliesToCurrent = item.id === current.id && item.status === 'scheduled'
     const nextItem = {
       ...item,
       scheduleType: parsed.schedule.scheduleType,
       recurrence: parsed.schedule.recurrence,
-      recurrenceStopped: parsed.schedule.scheduleType !== 'recurrent',
+      recurrenceStopped: paymentIsStopped(item),
+      paymentStopped: paymentIsStopped(item),
       scheduleDate: appliesToCurrent ? nextDate : item.scheduleDate,
     }
     if (appliesToCurrent) {
@@ -3952,6 +3981,8 @@ function flagBlock(state, action) {
       'confirm-payment',
       'notify-supplier',
       'stop-recurrent-payment',
+      'stop-confirmed-payment',
+      'resume-confirmed-payment',
       'change-payment-schedule',
       'delete-payment',
       'review-vendor',
@@ -4149,7 +4180,10 @@ export function reducer(state, action) {
     case 'decline-scheduled-payments':
       return declineScheduledPayments(state, action)
     case 'stop-recurrent-payment':
-      return stopRecurrentPayment(state, action)
+    case 'stop-confirmed-payment':
+      return stopConfirmedPayment(state, action)
+    case 'resume-confirmed-payment':
+      return resumeConfirmedPayment(state, action)
     case 'change-payment-schedule':
       return changePaymentSchedule(state, action)
     case 'delete-payment':
