@@ -2962,10 +2962,22 @@ function createPaymentRequest(state, action) {
   const resolvedBankCode = bankCode || String(supplier?.bankCode || '').trim()
   const paymentDetails = String(action.paymentDetails || '').trim()
   if (![resolvedBankName, resolvedAccountName, resolvedAccountNumber].some(Boolean)) return deny(state, 'Enter the bank details.')
-  const expectedDate = String(action.expectedDate || '').trim()
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(expectedDate)) return deny(state, 'Enter the expected date of payment.')
-  const parsedSchedule = parsePaymentSchedule(paymentSchedulePayload({ ...action, expectedDate }))
+  const parsedSchedule = parsePaymentSchedule(paymentSchedulePayload(action))
   if (parsedSchedule.error) return deny(state, parsedSchedule.error)
+  const datedSchedule = parsedSchedule.schedule.scheduleType !== 'recurrent'
+  const expectedDate = String(
+    (datedSchedule ? parsedSchedule.schedule.scheduleDate : '')
+    || action.expectedDate
+    || firstPaymentOccurrenceOnOrAfter({
+      scheduleType: parsedSchedule.schedule.scheduleType,
+      scheduleDate: datedSchedule ? parsedSchedule.schedule.scheduleDate : '',
+      recurrence: parsedSchedule.schedule.recurrence,
+      expectedDate: '',
+      archived: false,
+    })
+    || todayISO(),
+  ).trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(expectedDate)) return deny(state, 'Enter the expected date of payment.')
   const numbered = nextNumber(state.counters, 'paymentRequests', 'PRQ')
   const created = {
     id: uid('prq'),

@@ -352,7 +352,7 @@ export function storedPaymentSchedulePayload(item = {}) {
   const scheduleType = resolveScheduleType(item.scheduleType)
   return {
     scheduleType,
-    scheduleDate: String(item.scheduleDate || (scheduleType === 'immediate' ? item.expectedDate : '') || '').trim(),
+    scheduleDate: String(item.scheduleDate || (isDatedScheduleType(scheduleType) ? item.expectedDate : '') || '').trim(),
     frequency: item.recurrence?.frequency || item.frequency || '',
     weekdays: item.recurrence?.weekdays || item.weekdays || [],
     monthDays: item.recurrence?.monthDays || item.monthDays || [],
@@ -365,7 +365,7 @@ export function storedPaymentSchedulePayload(item = {}) {
 export function paymentScheduleMissingMessage(item) {
   const payload = storedPaymentSchedulePayload(item)
   if (!payload.scheduleType) return 'Schedule details missing.'
-  if (payload.scheduleType === 'one-off') {
+  if (payload.scheduleType === 'one-off' || payload.scheduleType === 'immediate') {
     return /^\d{4}-\d{2}-\d{2}$/.test(payload.scheduleDate) ? '' : 'Date is missing.'
   }
   return parsePaymentSchedule(payload).error ? 'Schedule details missing.' : ''
@@ -379,8 +379,8 @@ export function parsePaymentSchedule(payload) {
   const scheduleType = resolveScheduleType(payload?.scheduleType)
   if (!scheduleType) return { error: 'Choose one time, recurrent or immediate.' }
   if (scheduleType === 'one-off') {
-    const scheduleDate = String(payload?.scheduleDate || '').trim()
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduleDate)) return { error: 'Choose the payment date.' }
+    const scheduleDate = String(payload?.scheduleDate || payload?.expectedDate || '').trim()
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduleDate)) return { error: 'Enter the expected date of payment.' }
     return {
       schedule: {
         scheduleType,
@@ -390,7 +390,7 @@ export function parsePaymentSchedule(payload) {
     }
   }
   if (scheduleType === 'immediate') {
-    const scheduleDate = String(payload?.scheduleDate || payload?.expectedDate || todayISO()).trim()
+    const scheduleDate = String(payload?.scheduleDate || payload?.expectedDate || '').trim()
     if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduleDate)) return { error: 'Enter the expected date of payment.' }
     return {
       schedule: {

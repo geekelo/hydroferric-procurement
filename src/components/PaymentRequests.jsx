@@ -52,7 +52,6 @@ const EMPTY_FORM = {
   accountNumber: '',
   bankCode: '',
   paymentDetails: '',
-  expectedDate: '',
   scheduleType: 'one-off',
   scheduleDate: '',
   frequency: 'weekly',
@@ -162,7 +161,6 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     if (![form.bankName, form.accountName, form.accountNumber].some((value) => String(value || '').trim())) {
       return 'Enter the bank details.'
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.expectedDate)) return 'Enter the expected date of payment.'
     const parsed = parsePaymentSchedule(paymentSchedulePayload(form))
     if (parsed.error) return parsed.error
     return ''
@@ -190,9 +188,9 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       accountNumber: form.accountNumber,
       bankCode: form.bankCode,
       paymentDetails: form.paymentDetails,
-      expectedDate: form.expectedDate,
+      expectedDate: form.scheduleType === 'one-off' || form.scheduleType === 'immediate' ? form.scheduleDate : '',
       scheduleType: form.scheduleType,
-      scheduleDate: form.scheduleType === 'one-off' ? (form.scheduleDate || form.expectedDate) : form.scheduleType === 'immediate' ? form.expectedDate : '',
+      scheduleDate: form.scheduleType === 'one-off' || form.scheduleType === 'immediate' ? form.scheduleDate : '',
       frequency: form.frequency,
       weekdays: form.weekdays,
       monthDays: form.frequency === 'month-day' ? [Number(form.monthDay)] : form.monthDays,
@@ -224,7 +222,6 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       accountNumber: item.accountNumber || '',
       bankCode: item.bankCode || '',
       paymentDetails: item.paymentDetails || '',
-      expectedDate: '',
       ...scheduleFromItem(item),
       scheduleDate: '',
     })
@@ -352,23 +349,6 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
           <Field label="Extra payment details/notes">
             <textarea rows={2} value={form.paymentDetails} onChange={(event) => setField('paymentDetails', event.target.value)} placeholder="Any extra payment details or notes" />
           </Field>
-          <Field label="Expected date of payment">
-            <input
-              type="date"
-              value={form.expectedDate}
-              onChange={(event) => {
-                const expectedDate = event.target.value
-                setForm((current) => ({
-                  ...current,
-                  expectedDate,
-                  scheduleDate: current.scheduleType === 'one-off' && (!current.scheduleDate || current.scheduleDate === current.expectedDate)
-                    ? expectedDate
-                    : current.scheduleDate,
-                }))
-              }}
-              required
-            />
-          </Field>
           <ScheduleFields
             schedule={form}
             onChange={(next) => setForm((current) => ({ ...current, ...next }))}
@@ -488,8 +468,8 @@ function ScheduleFields({ schedule, onChange }) {
           {SCHEDULE_TYPES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
       </Field>
-      {schedule.scheduleType === 'one-off' ? (
-        <Field label="Payment date">
+      {schedule.scheduleType === 'one-off' || schedule.scheduleType === 'immediate' ? (
+        <Field label="Expected date of payment">
           <input type="date" value={schedule.scheduleDate} onChange={(event) => onChange({ ...schedule, scheduleDate: event.target.value })} required />
         </Field>
       ) : null}
