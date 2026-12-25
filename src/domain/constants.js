@@ -111,8 +111,8 @@ export const SCHEDULE_STATUS = {
 
 export const PAYMENT_STATUS = {
   authorised: { label: 'Scheduled', tone: 'info' },
-  paying: { label: 'Paying', tone: 'teal' },
-  confirmed: { label: 'Disbursed', tone: 'good' },
+  paying: { label: 'Processing', tone: 'teal' },
+  confirmed: { label: 'Paid', tone: 'good' },
   deleted: { label: 'Deleted', tone: 'bad' },
 }
 

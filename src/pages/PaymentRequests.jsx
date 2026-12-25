@@ -207,7 +207,7 @@ export function PaymentRequestDetail({ id, tab = 'open' }) {
           </div>
         ) : null}
         {!locked && item.status !== 'pending' && !canAdd ? (
-          <p className="hint">{item.status === 'returned' ? 'This payment request was returned. The creator can archive or resend it.' : item.status === 'scheduled' ? 'This payment request is accepted and on Scheduled payments.' : item.status === 'processing' ? 'This payment request is Paying.' : item.status === 'disbursed' ? 'This payment request is disbursed.' : 'No account action is waiting on this payment request.'}</p>
+          <p className="hint">{item.status === 'returned' ? 'This payment request was returned. The creator can archive or resend it.' : item.status === 'scheduled' ? 'This payment request is accepted and on Scheduled payments.' : item.status === 'processing' ? 'This payment request is Processing.' : item.status === 'disbursed' ? 'This payment request is paid.' : 'No account action is waiting on this payment request.'}</p>
         ) : null}
       </article>
     </>

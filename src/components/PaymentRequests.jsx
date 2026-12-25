@@ -8,6 +8,7 @@ import {
   SCHEDULE_TYPES,
   WEEKDAYS,
   canAddAnotherSchedule,
+  canChangePaymentSchedule,
   canChangeRecurrentPayment,
   canCreatePaymentRequest,
   canDeletePayment,
@@ -563,7 +564,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
   }
 }
 
-function ScheduleFields({ schedule, onChange }) {
+export function ScheduleFields({ schedule, onChange }) {
   return (
     <>
       <Field label="Schedule type">
@@ -698,12 +699,13 @@ function PaymentRequestItem({
   const canSchedule = !locked && canSchedulePaymentRequest(user, request, item)
   const canReturn = !locked && canReturnPaymentRequestRecord(user, request, item)
   const canManageReturned = !locked && canManageReturnedPaymentRequest(user, request, item)
-  const canChange = !locked && canChangeRecurrentPayment(user, request, item)
+  const canChange = !locked && canChangePaymentSchedule(user, request, item)
+  const canStop = !locked && canChangeRecurrentPayment(user, request, item)
   const canAddSchedule = !locked && canAddAnotherSchedule(user, request, item)
   const canRemovePayment = canDeletePayment(user) && item.paymentId && !paymentIsDeleted(item)
   const displayStatus = paymentRequestDisplayStatus(item)
   const missingSchedule = canSchedule ? paymentScheduleMissingMessage(item) : ''
-  const hasActions = canSchedule || canReturn || canManageReturned || canChange || canAddSchedule || canRemovePayment || canDelete
+  const hasActions = canSchedule || canReturn || canManageReturned || canChange || canStop || canAddSchedule || canRemovePayment || canDelete
 
   return (
     <article className={`rq-payreq ${open ? 'open' : ''}`}>
@@ -740,10 +742,10 @@ function PaymentRequestItem({
               <button className="btn btn-small btn-ghost" type="button" onClick={() => store.archivePaymentRequest(request.id, item.id)}>Archive</button>
             </div>
           ) : null}
-          {canChange || canAddSchedule ? (
+          {canChange || canStop || canAddSchedule ? (
             <div className="btn-row">
               {canAddSchedule ? <button className="btn btn-small btn-primary" type="button" onClick={() => onAddSchedule(item)}>Add another schedule</button> : null}
-              {canChange ? <button className="btn btn-small btn-ghost" type="button" onClick={() => store.stopRecurrentPayment(request.id, item.id)}>Stop recurrent</button> : null}
+              {canStop ? <button className="btn btn-small btn-ghost" type="button" onClick={() => store.stopRecurrentPayment(request.id, item.id)}>Stop recurrent</button> : null}
               {canChange ? <button className="btn btn-small btn-ghost" type="button" onClick={() => onChangeSchedule(item)}>Change schedule</button> : null}
             </div>
           ) : null}
@@ -781,7 +783,7 @@ function PaymentRequestItem({
           <p className="muted">Made by {personName(state, item.createdBy)} · {formatWhen(item.createdAt)}</p>
           {paymentIsDeleted(item) ? <p className="hint">Payment deleted by {personName(state, item.paymentDeletedBy)}.</p> : null}
           {!canDelete && !(item.status === 'pending' && !item.archived) && !paymentIsDeleted(item) ? (
-            <p className="hint">{item.archived ? 'This payment request is archived.' : item.status === 'scheduled' ? 'This payment request is accepted and on Scheduled payments.' : item.status === 'processing' ? 'This payment request is Paying.' : item.status === 'disbursed' ? 'This payment request is disbursed.' : 'This payment request can no longer be deleted.'}</p>
+            <p className="hint">{item.archived ? 'This payment request is archived.' : item.status === 'scheduled' ? 'This payment request is accepted and on Scheduled payments.' : item.status === 'processing' ? 'This payment request is Processing.' : item.status === 'disbursed' ? 'This payment request is paid.' : 'This payment request can no longer be deleted.'}</p>
           ) : null}
       </div>
     </article>

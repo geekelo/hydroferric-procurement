@@ -9,6 +9,7 @@ import { disbursed, invoiceOutstanding, lockedAmount, pendingLevel, userMayDecid
 import { formatDate, formatWhen, money, todayISO } from '../lib/format.js'
 import { PAYMENT_WINDOWS, dateInRange, paymentTermLabel, paymentWindowRange } from '../domain/filters.js'
 import {
+  canChangePaymentSchedule,
   canChangeRecurrentPayment,
   canDeletePayment,
   disbursedPaymentRequests,
@@ -19,12 +20,15 @@ import {
   paymentRequestScheduleDate,
   paymentScheduleLabel,
   paymentScheduleTypeLabel,
+  parsePaymentSchedule,
+  scheduleFormFromItem,
   scheduledOnlyPaymentRequests,
   scheduledPaymentRequests,
 } from '../domain/paymentRequests.js'
 import { FileActions } from '../components/FileActions.jsx'
+import { ScheduleFields } from '../components/PaymentRequests.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
-import { downloadXlsx } from '../lib/export.js'
+import { downloadPdf, downloadXlsx } from '../lib/export.js'
 import { DecisionForm, Empty, Field, InfoTip, Modal, PageHead, ReceiverAccount, StatusBadge, Timeline } from '../components/ui.jsx'
 
 function shift(days) {
@@ -59,20 +63,26 @@ function paymentForRequestItem(state, item) {
 
 export function Payments({ view = 'all' }) {
   const store = useStore()
-  const { state, createSchedule, markPaymentsPaying } = store
+  const { state, createSchedule, markPaymentsPaying, markPaymentsPaid, declineScheduledPayments } = store
   const user = currentUser(state)
   const canSchedules = (hasPrivilege(user, 'see_schedules') || isAccountsDepartment(user)) && view !== 'disbursements'
   const canPaying = canSchedules || (hasPrivilege(user, 'see_disbursements') && view !== 'disbursements')
-  const canDisbursements = hasPrivilege(user, 'see_disbursements') && view !== 'schedules'
+  const canDisbursements = hasPrivilege(user, 'see_disbursements')
   const canCreate = hasPrivilege(user, 'act_create_schedule') && view !== 'disbursements'
   const canPay = hasPrivilege(user, 'act_confirm_payment') || user.role === 'admin' || user.role === 'finance'
   const [from, setFrom] = useState(shift(-45))
   const [to, setTo] = useState(shift(30))
   const [picked, setPicked] = useState({})
   const [selected, setSelected] = useState({})
+  const [processingSelected, setProcessingSelected] = useState({})
   const [windowId, setWindowId] = useState('month')
   const [panel, setPanel] = useState(() => (canSchedules ? 'schedules' : view === 'disbursements' ? 'disbursements' : 'paying'))
-  const [disbursing, setDisbursing] = useState(null)
+  const [declining, setDeclining] = useState(false)
+  const [declineNote, setDeclineNote] = useState('')
+  const [declineError, setDeclineError] = useState('')
+  const [changing, setChanging] = useState(null)
+  const [schedule, setSchedule] = useState(null)
+  const [scheduleError, setScheduleError] = useState('')
   const availablePanels = [
     canSchedules ? 'schedules' : null,
     canPaying && view !== 'disbursements' ? 'paying' : null,
@@ -130,18 +140,78 @@ export function Payments({ view = 'all' }) {
   const selectedPayments = visibleScheduledRequests
     .map((item) => paymentForRequestItem(state, item))
     .filter((payment) => payment && selected[payment.id])
+  const selectedProcessingPayments = payingRequests
+    .map((item) => paymentForRequestItem(state, item))
+    .filter((payment) => payment && processingSelected[payment.id])
 
-  async function markPaying() {
+  async function payNow() {
+    if (!selectedPayments.length) return
+    try {
+      await Promise.resolve(markPaymentsPaid(selectedPayments.map((payment) => payment.id), 'scheduled'))
+      setSelected({})
+      setPanel('disbursements')
+    } catch {
+      /* The store already shows the API error. */
+    }
+  }
+
+  async function exportSelected(format) {
     if (!selectedPayments.length) return
     const rows = payingExportRows(state, selectedPayments)
     try {
       await Promise.resolve(markPaymentsPaying(selectedPayments.map((payment) => payment.id)))
-      downloadXlsx(`hydroferric-paying-${todayISO()}.xlsx`, rows)
+      if (format === 'pdf') downloadPdf(`hydroferric-processing-${todayISO()}.pdf`, rows, null, 'Processing payments')
+      else downloadXlsx(`hydroferric-processing-${todayISO()}.xlsx`, rows, 'Processing')
       setSelected({})
       setPanel('paying')
     } catch {
       /* The store already shows the API error. */
     }
+  }
+
+  async function markPaid() {
+    if (!selectedProcessingPayments.length) return
+    try {
+      await Promise.resolve(markPaymentsPaid(selectedProcessingPayments.map((payment) => payment.id), 'processing'))
+      setProcessingSelected({})
+      setPanel('disbursements')
+    } catch {
+      /* The store already shows the API error. */
+    }
+  }
+
+  async function submitDecline(event) {
+    event.preventDefault()
+    if (declineNote.trim().length < 3) {
+      setDeclineError('Say why the payment is declined.')
+      return
+    }
+    try {
+      await Promise.resolve(declineScheduledPayments(selectedPayments.map((payment) => payment.id), declineNote.trim()))
+      setSelected({})
+      setDeclining(false)
+      setDeclineNote('')
+      setDeclineError('')
+    } catch {
+      /* The store already shows the API error. */
+    }
+  }
+
+  function submitSchedule(event) {
+    event.preventDefault()
+    const parsed = parsePaymentSchedule(schedule)
+    if (parsed.error) {
+      setScheduleError(parsed.error)
+      return
+    }
+    store.changePaymentSchedule({
+      requestId: changing.requestId,
+      paymentRequestId: changing.id,
+      ...schedule,
+    })
+    setChanging(null)
+    setSchedule(null)
+    setScheduleError('')
   }
 
   if (!canSchedules && !canDisbursements) {
@@ -152,14 +222,14 @@ export function Payments({ view = 'all' }) {
     <>
       <PageHead
         kicker={view === 'all' ? '03 / Payments' : 'Account'}
-        title={view === 'disbursements' ? 'Disbursements' : view === 'schedules' ? 'Scheduled Payments' : 'Payments'}
+        title={view === 'disbursements' ? 'Paid' : view === 'schedules' ? 'Scheduled Payments' : 'Payments'}
         info={(
           <>
             <p>{view === 'disbursements'
-              ? 'Recorded bank confirmations and the amounts already paid.'
+              ? 'Payments marked Paid, including PAY NOW and PAID.'
               : view === 'schedules'
-                ? 'Collate invoices that fall due in a window, then obtain authorisation for the scheduled payment.'
-                : 'Collate invoices that fall due in a window, obtain authorisation, then record the bank confirmation and receipt.'}</p>
+                ? 'Scheduled payments wait here. Pay now, decline, or export to Processing.'
+                : 'Pay scheduled payments now, or export them to Processing and mark them Paid.'}</p>
             <p>{PAYMENT_CONTROL}</p>
           </>
         )}
@@ -211,8 +281,8 @@ export function Payments({ view = 'all' }) {
       {(canSchedules || canPaying || canDisbursements) && [canSchedules, canPaying && view !== 'disbursements', canDisbursements].filter(Boolean).length > 1 ? (
         <div className="tabs pay-tabs" role="tablist" aria-label="Payment lists">
           {canSchedules ? <button type="button" role="tab" className={`tab ${activePanel === 'schedules' ? 'on' : ''}`} aria-selected={activePanel === 'schedules'} onClick={() => setPanel('schedules')}>Schedules</button> : null}
-          {canPaying && view !== 'disbursements' ? <button type="button" role="tab" className={`tab ${activePanel === 'paying' ? 'on' : ''}`} aria-selected={activePanel === 'paying'} onClick={() => setPanel('paying')}>Paying</button> : null}
-          {canDisbursements ? <button type="button" role="tab" className={`tab ${activePanel === 'disbursements' ? 'on' : ''}`} aria-selected={activePanel === 'disbursements'} onClick={() => setPanel('disbursements')}>Disbursements</button> : null}
+          {canPaying && view !== 'disbursements' ? <button type="button" role="tab" className={`tab ${activePanel === 'paying' ? 'on' : ''}`} aria-selected={activePanel === 'paying'} onClick={() => setPanel('paying')}>Processing</button> : null}
+          {canDisbursements ? <button type="button" role="tab" className={`tab ${activePanel === 'disbursements' ? 'on' : ''}`} aria-selected={activePanel === 'disbursements'} onClick={() => setPanel('disbursements')}>Paid</button> : null}
         </div>
       ) : null}
       <section className={`split pay-split show-${activePanel}`}>
@@ -220,33 +290,46 @@ export function Payments({ view = 'all' }) {
           <article className="card card-pad" data-panel="schedules">
             <div className="card-head">
               <h2>Scheduled Payment Requests</h2>
-              {canPay ? <button className="btn btn-primary" type="button" disabled={!selectedPayments.length} onClick={() => { void markPaying() }}>Paying</button> : null}
+              {canPay ? (
+                <div className="btn-row">
+                  <button className="btn btn-primary" type="button" disabled={!selectedPayments.length} onClick={() => { void payNow() }}>PAY NOW</button>
+                  <button className="btn btn-ghost" type="button" disabled={!selectedPayments.length} onClick={() => { setDeclining(true); setDeclineNote(''); setDeclineError('') }}>Decline</button>
+                  <button className="btn btn-ghost" type="button" disabled={!selectedPayments.length} onClick={() => { void exportSelected('xlsx') }}>Export XLSX</button>
+                  <button className="btn btn-ghost" type="button" disabled={!selectedPayments.length} onClick={() => { void exportSelected('pdf') }}>Export PDF</button>
+                </div>
+              ) : null}
             </div>
             {visibleScheduledRequests.length ? visibleScheduledRequests.map((item) => {
               const payment = paymentForRequestItem(state, item)
+              const request = state.requests.find((row) => row.id === item.requestId)
               return (
-                <label key={item.id} className="pay-select-row">
-                  {canPay && payment ? (
-                    <input
-                      type="checkbox"
-                      checked={Boolean(selected[payment.id])}
-                      onChange={() => setSelected((current) => {
-                        const next = { ...current }
-                        if (next[payment.id]) delete next[payment.id]
-                        else next[payment.id] = true
-                        return next
-                      })}
-                      aria-label={`Select ${item.number}`}
-                    />
-                  ) : <span />}
-                  <span>
-                    <a href={item.paymentId ? `#/payments/${item.paymentId}` : `#/requests/${item.requestId}`}>{item.number}</a>
-                    {' · '}{item.vendorName || 'No vendor'}
-                    {' · '}{money(item.amount)}
-                    {' · '}{item.scheduleType === 'one-off' ? `One time · ${formatDate(item.scheduleDate)}` : item.scheduleType === 'immediate' ? `Immediate · ${formatDate(item.scheduleDate)}` : `${paymentScheduleLabel(item)} · ${formatDate(item.scheduleDate)}`}
-                    {' · '}<StatusBadge map={{ scheduled: { label: 'Scheduled', tone: 'info' }, processing: { label: 'Processing', tone: 'teal' }, disbursed: { label: 'Disbursed', tone: 'good' } }} status={item.status} />
-                  </span>
-                </label>
+                <div key={item.id} className="pay-select-row">
+                  <label className="pay-select-row">
+                    {canPay && payment ? (
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selected[payment.id])}
+                        onChange={() => setSelected((current) => {
+                          const next = { ...current }
+                          if (next[payment.id]) delete next[payment.id]
+                          else next[payment.id] = true
+                          return next
+                        })}
+                        aria-label={`Select ${item.number}`}
+                      />
+                    ) : <span />}
+                    <span>
+                      <a href={item.paymentId ? `#/payments/${item.paymentId}` : `#/requests/${item.requestId}`}>{item.number}</a>
+                      {' · '}{item.vendorName || 'No vendor'}
+                      {' · '}{money(item.amount)}
+                      {' · '}{item.scheduleType === 'one-off' ? `One time · ${formatDate(item.scheduleDate)}` : item.scheduleType === 'immediate' ? `Immediate · ${formatDate(item.scheduleDate)}` : `${paymentScheduleLabel(item)} · ${formatDate(item.scheduleDate)}`}
+                      {' · '}<StatusBadge map={{ scheduled: { label: 'Scheduled', tone: 'info' }, processing: { label: 'Processing', tone: 'teal' }, disbursed: { label: 'Paid', tone: 'good' } }} status={item.status} />
+                    </span>
+                  </label>
+                  {request && canChangePaymentSchedule(user, request, item) ? (
+                    <button className="btn btn-small btn-ghost" type="button" onClick={() => { setChanging(item); setSchedule(scheduleFormFromItem(item)); setScheduleError('') }}>Change schedule</button>
+                  ) : null}
+                </div>
               )
             }) : <p className="hint">No scheduled payment requests in this filter.</p>}
             <h2>Schedules</h2>
@@ -273,21 +356,38 @@ export function Payments({ view = 'all' }) {
         ) : null}
         {canPaying && view !== 'disbursements' ? (
           <article className="card card-pad" data-panel="paying">
-            <h2>Paying</h2>
+            <div className="card-head">
+              <h2>Processing</h2>
+              {canPay ? <button className="btn btn-primary" type="button" disabled={!selectedProcessingPayments.length} onClick={() => { void markPaid() }}>PAID</button> : null}
+            </div>
             {payingRequests.length ? payingRequests.map((item) => {
               const payment = paymentForRequestItem(state, item)
               const request = state.requests.find((row) => row.id === item.requestId)
               return (
                 <div key={item.id} className="pay-select-row">
-                  <span>
-                    <a href={payment ? `#/payments/${payment.id}` : `#/requests/${item.requestId}`}>{item.number}</a>
-                    {' · '}{item.vendorName || 'No vendor'}
-                    {' · '}{money(item.amount)}
-                    {' · '}{formatDate(item.scheduleDate)}
-                    {' · '}<StatusBadge map={{ processing: { label: 'Paying', tone: 'teal' } }} status="processing" />
-                  </span>
+                  <label className="pay-select-row">
+                    {canPay && payment ? (
+                      <input
+                        type="checkbox"
+                        checked={Boolean(processingSelected[payment.id])}
+                        onChange={() => setProcessingSelected((current) => {
+                          const next = { ...current }
+                          if (next[payment.id]) delete next[payment.id]
+                          else next[payment.id] = true
+                          return next
+                        })}
+                        aria-label={`Select ${item.number}`}
+                      />
+                    ) : <span />}
+                    <span>
+                      <a href={payment ? `#/payments/${payment.id}` : `#/requests/${item.requestId}`}>{item.number}</a>
+                      {' · '}{item.vendorName || 'No vendor'}
+                      {' · '}{money(item.amount)}
+                      {' · '}{formatDate(item.scheduleDate)}
+                      {' · '}<StatusBadge map={{ processing: { label: 'Processing', tone: 'teal' } }} status="processing" />
+                    </span>
+                  </label>
                   <span className="btn-row">
-                    {canPay && payment ? <button className="btn btn-small btn-primary" type="button" onClick={() => setDisbursing({ payment, item })}>Disbursed</button> : null}
                     {request && canChangeRecurrentPayment(user, request, item) ? (
                       <button className="btn btn-small btn-ghost" type="button" onClick={() => store.stopRecurrentPayment(request.id, item.id)}>Stop recurrent</button>
                     ) : null}
@@ -295,12 +395,12 @@ export function Payments({ view = 'all' }) {
                   </span>
                 </div>
               )
-            }) : <p className="hint">No payments are currently Paying.</p>}
+            }) : <p className="hint">No payments are currently Processing.</p>}
           </article>
         ) : null}
         {canDisbursements ? (
           <article className="card card-pad" data-panel="disbursements">
-            <h2>Disbursements</h2>
+            <h2>Paid</h2>
             {visiblePayments.length ? visiblePayments.map((payment) => {
               const request = state.requests.find((item) => item.id === payment.requestId)
               return (
@@ -316,63 +416,39 @@ export function Payments({ view = 'all' }) {
                   </span>
                 </div>
               )
-            }) : <p className="hint">No disbursements in this filter.</p>}
+            }) : <p className="hint">No paid payments in this filter.</p>}
           </article>
         ) : null}
       </section>
-      {disbursing ? <DisburseDialog payment={disbursing.payment} item={disbursing.item} onClose={() => setDisbursing(null)} /> : null}
+      {declining ? createPortal(
+        <Modal title="Decline Payment" onClose={() => setDeclining(false)}>
+          <form className="stack" onSubmit={submitDecline} noValidate>
+            <Field label="Reason">
+              <textarea rows={3} value={declineNote} onChange={(event) => setDeclineNote(event.target.value)} required minLength={3} placeholder="Why this payment is declined" />
+            </Field>
+            {declineError ? <p className="file-error">{declineError}</p> : null}
+            <div className="btn-row">
+              <button className="btn btn-ghost" type="button" onClick={() => setDeclining(false)}>Cancel</button>
+              <button className="btn btn-primary" type="submit">Decline</button>
+            </div>
+          </form>
+        </Modal>,
+        document.body,
+      ) : null}
+      {changing && schedule ? createPortal(
+        <Modal title={`Change Schedule ${changing.number}`} wide onClose={() => { setChanging(null); setSchedule(null) }}>
+          <form className="stack" onSubmit={submitSchedule} noValidate>
+            <ScheduleFields schedule={schedule} onChange={setSchedule} />
+            {scheduleError ? <p className="file-error">{scheduleError}</p> : null}
+            <div className="btn-row">
+              <button className="btn btn-ghost" type="button" onClick={() => { setChanging(null); setSchedule(null) }}>Cancel</button>
+              <button className="btn btn-primary" type="submit">Save schedule</button>
+            </div>
+          </form>
+        </Modal>,
+        document.body,
+      ) : null}
     </>
-  )
-}
-
-function DisburseDialog({ payment, item, onClose }) {
-  const { confirmPayment } = useStore()
-  const remaining = Number(payment.approvedAmount) - disbursed(payment)
-  const [form, setForm] = useState({ date: todayISO(), reference: '', amount: remaining > 0 ? remaining : item?.amount || '', receiptName: '', fileId: '', mimeType: '' })
-  const [fileError, setFileError] = useState('')
-  return createPortal(
-    <Modal title={`Disburse ${payment.number}`} onClose={onClose}>
-      <form className="stack" onSubmit={(event) => {
-        event.preventDefault()
-        if (!form.receiptName) {
-          setFileError('Upload the success receipt.')
-          return
-        }
-        confirmPayment({ id: payment.id, ...form, amount: Number(form.amount) })
-        onClose()
-      }}>
-        <Field label="Payment Date"><input type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} required /></Field>
-        <Field label="Bank Reference"><input value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} /></Field>
-        <Field label="Amount"><input type="number" min="1" max={remaining} value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} required /></Field>
-        <Field label="Success receipt">
-          <input
-            type="file"
-            accept={fileAccept()}
-            onChange={async (event) => {
-              const file = event.target.files?.[0]
-              if (!file) {
-                setForm({ ...form, receiptName: '', fileId: '', mimeType: '' })
-                return
-              }
-              try {
-                const stored = await storeUploadedFile(file)
-                setFileError('')
-                setForm({ ...form, receiptName: stored.name, fileId: stored.id, mimeType: stored.type })
-              } catch (err) {
-                setFileError(err.message || 'The file could not be uploaded.')
-              }
-            }}
-          />
-        </Field>
-        {form.receiptName ? <p className="hint">Receipt on file: {form.receiptName}</p> : <p className="hint">Upload the success receipt before saving.</p>}
-        {fileError ? <p className="hint file-error">{fileError}</p> : null}
-        <div className="btn-row">
-          <button className="btn btn-ghost" type="button" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" type="submit">Save disbursement</button>
-        </div>
-      </form>
-    </Modal>,
-    document.body,
   )
 }
 
@@ -546,14 +622,15 @@ function PaymentDetail({ payment }) {
           </table>
         ) : <p className="hint">No bank confirmation has been recorded yet.</p>}
       </article>
-      {requestPayment && payment.status === 'authorised' ? <p className="hint"><InfoTip label="Payment recording instructions">Select this payment on Scheduled payments and click Paying before recording the disbursement.</InfoTip></p> : null}
+      {requestPayment && payment.status === 'authorised' ? <p className="hint"><InfoTip label="Payment recording instructions">Select this payment on Scheduled payments and click PAY NOW, or export it to Processing and then click PAID.</InfoTip></p> : null}
+      {requestPayment && payment.status === 'paying' ? <p className="hint"><InfoTip label="Payment recording instructions">Select this payment on Processing and click PAID.</InfoTip></p> : null}
       {payment.deleted || payment.status === 'deleted' ? <p className="hint">Payment deleted by {personName(state, payment.deletedBy)}.</p> : null}
       {canRecord ? (
         <form className="card card-pad stack" onSubmit={(event) => {
           event.preventDefault()
           confirmPayment({ id: payment.id, ...form, amount: Number(form.amount) })
         }}>
-          <h2>{requestPayment ? 'Disbursed' : 'Record Payment Confirmation'}</h2>
+          <h2>{requestPayment ? 'Paid' : 'Record Payment Confirmation'}</h2>
           <div className="form-grid">
             <Field label="Payment Date"><input type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} required /></Field>
             <Field label="Bank Reference"><input value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} required={!requestPayment} /></Field>
@@ -586,7 +663,7 @@ function PaymentDetail({ payment }) {
             </>
           ) : <p className="hint">Upload the receipt before saving. A full or partial amount is allowed.</p>}
           {fileError ? <p className="hint file-error">{fileError}</p> : null}
-          <button className="btn btn-primary" type="submit">{requestPayment ? 'Save disbursement' : 'Record Confirmation'}</button>
+          <button className="btn btn-primary" type="submit">{requestPayment ? 'Save paid confirmation' : 'Record Confirmation'}</button>
         </form>
       ) : null}
       <article className="card card-pad stack">

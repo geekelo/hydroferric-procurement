@@ -28,7 +28,7 @@ export const PAYMENT_REQUEST_STATUS = {
   scheduled: { label: 'Scheduled', tone: 'info' },
   returned: { label: 'Returned', tone: 'bad' },
   processing: { label: 'Processing', tone: 'teal' },
-  disbursed: { label: 'Disbursed', tone: 'good' },
+  disbursed: { label: 'Paid', tone: 'good' },
   archived: { label: 'Archived', tone: 'neutral' },
 }
 
@@ -187,6 +187,11 @@ export function canManagePaymentSchedule(user, request) {
   return canSetPaymentRequestStatus(user, request)
 }
 
+export function canChangePaymentSchedule(user, request, paymentRequest) {
+  if (!canManagePaymentSchedule(user, request) || !paymentRequest || paymentRequest.archived || paymentIsDeleted(paymentRequest)) return false
+  return paymentRequest.status === 'scheduled'
+}
+
 export function canChangeRecurrentPayment(user, request, paymentRequest, today = todayISO()) {
   if (!canManagePaymentSchedule(user, request) || !paymentRequest || paymentRequest.archived || paymentIsDeleted(paymentRequest)) return false
   if (paymentRequest.scheduleType !== 'recurrent' || paymentRequest.recurrenceStopped) return false
@@ -194,6 +199,16 @@ export function canChangeRecurrentPayment(user, request, paymentRequest, today =
   const current = currentSeriesInstance(request, paymentRequest)
   const date = current?.scheduleDate || paymentRequestScheduleDate(current)
   return Boolean(date && today < date)
+}
+
+export function canPayPaymentRequest(user, request, paymentRequest) {
+  if (!canSetPaymentRequestStatus(user, request) || !paymentRequest || paymentRequest.archived || paymentIsDeleted(paymentRequest)) return false
+  return paymentRequest.status === 'scheduled' || paymentRequest.status === 'processing'
+}
+
+export function canDeclineScheduledPayment(user, request, paymentRequest) {
+  if (!canSetPaymentRequestStatus(user, request) || !paymentRequest || paymentRequest.archived || paymentIsDeleted(paymentRequest)) return false
+  return paymentRequest.status === 'scheduled'
 }
 
 export function canSetPaymentRequestStatus(user, request) {
@@ -506,6 +521,10 @@ export function paymentRequestScheduleDate(item, today = todayISO()) {
   return firstPaymentOccurrenceOnOrAfter(item, today)
 }
 
+function recurrenceProbe(item) {
+  return { ...item, scheduleType: 'recurrent', archived: false, scheduleDate: '', seriesId: '' }
+}
+
 export function firstPaymentOccurrenceOnOrAfter(item, fromDate = todayISO()) {
   if (!item) return ''
   if (isDatedScheduleType(item.scheduleType)) return item.scheduleDate || item.expectedDate || ''
@@ -515,7 +534,7 @@ export function firstPaymentOccurrenceOnOrAfter(item, fromDate = todayISO()) {
     const cursor = new Date(start)
     cursor.setDate(start.getDate() + offset)
     const iso = dayISO(cursor)
-    if (paymentRequestOccursInRange({ ...item, scheduleType: 'recurrent', archived: false }, iso, iso)) return iso
+    if (paymentRequestOccursInRange(recurrenceProbe(item), iso, iso)) return iso
   }
   return item.expectedDate || ''
 }
@@ -527,7 +546,7 @@ export function nextPaymentOccurrenceAfter(item, afterDate) {
     const cursor = new Date(start)
     cursor.setDate(start.getDate() + offset)
     const iso = dayISO(cursor)
-    if (paymentRequestOccursInRange({ ...item, scheduleType: 'recurrent', archived: false }, iso, iso)) return iso
+    if (paymentRequestOccursInRange(recurrenceProbe(item), iso, iso)) return iso
   }
   return ''
 }
