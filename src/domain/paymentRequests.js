@@ -10,6 +10,7 @@ export const PAYMENT_REQUEST_KINDS = [
   { id: 'part', label: 'Part payment' },
   { id: 'full', label: 'Full payment' },
   { id: 'extra', label: 'Extra payment' },
+  { id: 'miscellaneous', label: 'Miscellaneous' },
 ]
 
 export function isPaymentRequestKind(kind) {

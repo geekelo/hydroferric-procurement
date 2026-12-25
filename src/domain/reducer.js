@@ -2923,7 +2923,7 @@ function createPaymentRequest(state, action) {
   const amount = Number(action.amount)
   if (!Number.isFinite(amount) || amount <= 0) return deny(state, 'Enter the payment amount.')
   const kind = isPaymentRequestKind(action.kind) ? action.kind : ''
-  if (!kind) return deny(state, 'Choose part payment, full payment or extra payment.')
+  if (!kind) return deny(state, 'Choose part payment, full payment, extra payment or miscellaneous.')
   const reason = String(action.reason || '').trim()
   if (reason.length < 3) return deny(state, 'Give a reason for payment.')
   const invoiceRequired = Boolean(action.invoiceRequired) || Boolean(action.invoiceApproved) || Boolean(action.uploadInvoice)

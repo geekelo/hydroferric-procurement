@@ -165,7 +165,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
 
   function paymentRequestFormError() {
     if (!(Number(form.amount) > 0)) return 'Enter the payment amount.'
-    if (!isPaymentRequestKind(form.kind)) return 'Choose part payment, full payment or extra payment.'
+    if (!isPaymentRequestKind(form.kind)) return 'Choose part payment, full payment, extra payment or miscellaneous.'
     if (form.reason.trim().length < 3) return 'Give a reason for payment.'
     if (form.invoiceRequired === 'yes' && form.invoiceApproved === 'yes' && !form.invoiceStageId) return 'Say which stage approved the invoice or request.'
     if (form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes') {
@@ -321,7 +321,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
           {afterClose.length ? <h3 className="rq-payreq-after-close">Added After Request Was Closed:</h3> : null}
           {afterClose.map((item) => renderPaymentRequest(item))}
         </div>
-      ) : <Empty title="No Payment Requests" text="Make a payment request when this requisition needs a part, full or extra payment." />}
+      ) : <Empty title="No Payment Requests" text="Make a payment request when this requisition needs a part, full, extra or miscellaneous payment." />}
       {open ? createPortal(
         <Modal title={fromPaymentRequestId ? 'Add Another Schedule' : 'Make Payment Request'} wide onClose={() => { setOpen(false); setFromPaymentRequestId('') }}>
           <form className="stack" onSubmit={submit} noValidate>
