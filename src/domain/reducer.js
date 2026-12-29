@@ -2958,19 +2958,23 @@ function createPaymentRequest(state, action) {
   const addingSchedule = Boolean(source && canAddAnotherSchedule(user, request, source))
   if (!canCreatePaymentRequest(user, request) && !addingSchedule) return deny(state, 'Only the OIC or the site admin can make a payment request.')
   if (requestPaymentsLocked(state, request)) return deny(state, 'This request is flagged. Unflag it before making a payment request.')
-  const amount = Number(action.amount)
+  const amount = addingSchedule ? Number(source.amount) : Number(action.amount)
   if (!Number.isFinite(amount) || amount <= 0) return deny(state, 'Enter the payment amount.')
-  const kind = isPaymentRequestKind(action.kind) ? action.kind : ''
+  const kind = addingSchedule ? (isPaymentRequestKind(source.kind) ? source.kind : 'part') : (isPaymentRequestKind(action.kind) ? action.kind : '')
   if (!kind) return deny(state, 'Choose part payment, full payment, extra payment or miscellaneous.')
-  const reason = String(action.reason || '').trim()
+  const reason = addingSchedule ? String(source.reason || '').trim() : String(action.reason || '').trim()
   if (reason.length < 3) return deny(state, 'Give a reason for payment.')
-  const invoiceRequired = Boolean(action.invoiceRequired) || Boolean(action.invoiceApproved) || Boolean(action.uploadInvoice)
-  const invoiceApproved = invoiceRequired && Boolean(action.invoiceApproved)
-  const uploadInvoice = invoiceRequired && !invoiceApproved
+  const invoiceRequired = addingSchedule
+    ? Boolean(source.invoiceRequired) || Boolean(source.invoiceApproved) || Boolean(source.invoiceStageId)
+    : Boolean(action.invoiceRequired) || Boolean(action.invoiceApproved) || Boolean(action.uploadInvoice)
+  const invoiceApproved = addingSchedule ? Boolean(source.invoiceApproved) : invoiceRequired && Boolean(action.invoiceApproved)
+  const uploadInvoice = !addingSchedule && invoiceRequired && !invoiceApproved
   let workingRequest = request
   let workingProject = state.projects.find((item) => item.id === request.projectId) || null
-  let stage = invoiceStagesFor(workingRequest).find((item) => item.id === action.invoiceStageId) || null
-  if (invoiceRequired && invoiceApproved && !stage) return deny(state, 'Say which stage approved the invoice or request.')
+  let stage = addingSchedule
+    ? (source.invoiceStageId ? { id: source.invoiceStageId, label: source.invoiceStageLabel || '' } : null)
+    : invoiceStagesFor(workingRequest).find((item) => item.id === action.invoiceStageId) || null
+  if (!addingSchedule && invoiceRequired && invoiceApproved && !stage) return deny(state, 'Say which stage approved the invoice or request.')
   if (uploadInvoice) {
     if (!workingProject) return deny(state, 'Project not found.')
     if (!canFileOnRequest(user, workingRequest, workingProject)) return deny(state, 'Only the OIC, the HOD, procurement, the MD and the site admin can upload documents.')
@@ -3140,10 +3144,48 @@ function createPaymentRequest(state, action) {
     addedAfterClose: requestIsClosed(request),
     fromPaymentRequestId: addingSchedule ? source.id : '',
   }
+  if (addingSchedule) {
+    const seriesId = paymentSeriesId(source)
+    const scheduledItem = {
+      ...created,
+      status: 'scheduled',
+      seriesId,
+      scheduleDate: created.scheduleType === 'recurrent'
+        ? firstPaymentOccurrenceOnOrAfter({ ...created, archived: false, scheduleDate: '' })
+        : created.scheduleDate,
+      recurrenceStopped: paymentIsStopped(source),
+      paymentStopped: paymentIsStopped(source),
+    }
+    const records = requestPaymentRecords({ ...state, counters: numbered.counters }, workingRequest, scheduledItem, user.id)
+    const nextRequest = addHistory({
+      ...workingRequest,
+      paymentRequests: [records.paymentRequest, ...paymentRequestsOf(workingRequest)],
+    }, user.id, 'Another schedule added', `${records.paymentRequest.number} · ${records.payment.number}`)
+    let nextState = {
+      ...state,
+      counters: records.counters,
+      suppliers,
+      requests: mapById(state.requests, request.id, () => nextRequest),
+      projects: workingProject ? mapById(state.projects, workingProject.id, () => workingProject) : state.projects,
+      schedules: [records.schedule, ...(state.schedules || [])],
+      payments: [records.payment, ...(state.payments || [])],
+    }
+    if (createVendor && supplier) nextState = audit(nextState, 'Vendor added', 'supplier', supplier.id, supplier.name)
+    nextState = notify(nextState, [request.requesterId].filter(Boolean), {
+      title: `${records.paymentRequest.number} Is Scheduled`,
+      body: `${request.number} has another scheduled payment.`,
+      href: `#/requests/${request.id}`,
+    })
+    return flash(
+      audit(nextState, 'Another schedule added', 'request', request.id, records.paymentRequest.number),
+      'good',
+      `${records.paymentRequest.number} is scheduled.`,
+    )
+  }
   const nextRequest = addHistory({
     ...workingRequest,
     paymentRequests: [created, ...paymentRequestsOf(workingRequest)],
-  }, user.id, addingSchedule ? 'Another schedule added' : 'Payment request made', `${created.number} · ${paymentRequestKindLabel(kind)} · ${reason}`)
+  }, user.id, 'Payment request made', `${created.number} · ${paymentRequestKindLabel(kind)} · ${reason}`)
   let nextState = {
     ...state,
     counters: numbered.counters,

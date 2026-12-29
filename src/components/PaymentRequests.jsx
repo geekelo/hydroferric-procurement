@@ -173,15 +173,17 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
   }
 
   function paymentRequestFormError() {
-    if (!(Number(form.amount) > 0)) return 'Enter the payment amount.'
-    if (!isPaymentRequestKind(form.kind)) return 'Choose part payment, full payment, extra payment or miscellaneous.'
-    if (form.reason.trim().length < 3) return 'Give a reason for payment.'
-    if (form.invoiceRequired === 'yes' && form.invoiceApproved === 'yes' && !form.invoiceStageId) return 'Say which stage approved the invoice or request.'
-    if (form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes') {
-      if (form.invoiceStageName.trim().length < 3) return 'Name the new stage.'
-      if (form.invoiceStageDescription.trim().length < 3) return 'Describe the new stage.'
-      if (!form.invoiceFile) return 'Please upload an invoice for approval.'
-      if (!form.invoiceApproverId) return 'Select the approver.'
+    if (!fromPaymentRequestId) {
+      if (!(Number(form.amount) > 0)) return 'Enter the payment amount.'
+      if (!isPaymentRequestKind(form.kind)) return 'Choose part payment, full payment, extra payment or miscellaneous.'
+      if (form.reason.trim().length < 3) return 'Give a reason for payment.'
+      if (form.invoiceRequired === 'yes' && form.invoiceApproved === 'yes' && !form.invoiceStageId) return 'Say which stage approved the invoice or request.'
+      if (form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes') {
+        if (form.invoiceStageName.trim().length < 3) return 'Name the new stage.'
+        if (form.invoiceStageDescription.trim().length < 3) return 'Describe the new stage.'
+        if (!form.invoiceFile) return 'Please upload an invoice for approval.'
+        if (!form.invoiceApproverId) return 'Select the approver.'
+      }
     }
     if (form.vendorChoice === CREATE_VENDOR && form.vendorName.trim().length < 2) return 'Enter the vendor name.'
     if (![form.bankName, form.accountName, form.accountNumber].some((value) => String(value || '').trim())) {
@@ -199,7 +201,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       setFormError(error)
       return
     }
-    const uploadingInvoice = form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes'
+    const uploadingInvoice = !fromPaymentRequestId && form.invoiceRequired === 'yes' && form.invoiceApproved !== 'yes'
     let storedInvoice = null
     if (uploadingInvoice) {
       setFormSaving(true)
@@ -335,6 +337,8 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       {open ? createPortal(
         <Modal title={fromPaymentRequestId ? 'Add Another Schedule' : 'REQUEST PAYMENT'} wide onClose={() => { setOpen(false); setFromPaymentRequestId('') }}>
           <form className="stack" onSubmit={submit} noValidate>
+          {fromPaymentRequestId ? null : (
+          <>
           <div className="form-grid">
             <Field label="Amount">
               <input type="number" min="1" value={form.amount} onChange={(event) => setField('amount', event.target.value)} required />
@@ -431,6 +435,8 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
               </Field>
             </>
           ) : null}
+          </>
+          )}
           <Field label="Vendor">
             <select value={form.vendorChoice} onChange={(event) => chooseVendor(event.target.value)}>
               <option value="">No vendor</option>

@@ -935,6 +935,8 @@ p { margin: 0; }
 .table td[data-label="Status"] { white-space: nowrap; min-width: 11.5rem; }
 .table td[data-label="Payment"] { min-width: 12.5rem; }
 .table td[data-label="Payment"] .btn-row { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; }
+.table td[data-label="Payment"] .btn { font-size: 0.72rem; padding: 5px 9px; }
+.rq-payreq-actions .btn { font-size: 0.78rem; }
 .rq-status-pair { justify-content: flex-end; }
 .rq-status-pair .rq-status { padding: 6px 12px; }
 .tone-neutral { background: #e8edf1; color: #4a5560; }
