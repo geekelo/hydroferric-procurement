@@ -86,16 +86,16 @@ export function deskLabel(user) {
 
 const NAV = {
   approving: [
+    { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
     { href: '#/requests', label: 'Requests', icon: 'file' },
     { href: '#/suppliers', label: 'Vendors', icon: 'building' },
-    { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
   ],
   department: [
+    { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
     { href: '#/requests', label: 'Requests', icon: 'file' },
     { href: '#/suppliers', label: 'Vendors', icon: 'building' },
-    { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
     { href: '#/reports', label: 'Reports', icon: 'chart' },
   ],
   accounts: [
@@ -107,9 +107,9 @@ const NAV = {
     { href: '#/reports', label: 'Reports', icon: 'chart' },
   ],
   executive: [
+    { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
     { href: '#/activity', label: 'Activity', icon: 'audit' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
-    { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
     { href: '#/requests', label: 'Requests', icon: 'file' },
     { href: '#/payments', label: 'Payments', icon: 'pay' },
     { href: '#/suppliers', label: 'Vendors', icon: 'building' },
@@ -168,14 +168,14 @@ export function navFor(user) {
   if (user.role === 'management') {
     const insight = ['#/activity', '#/payments', '#/suppliers', '#/reports'].map((href) => takeNav(allowed, href)).filter(Boolean)
     if (insight.length) insight[0] = { ...insight[0], section: 'Insight' }
-    const next = [...myDesk, notifications, ...insight].filter(Boolean)
+    const next = [notifications, ...myDesk, ...insight].filter(Boolean)
     return next.length ? next : [{ href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' }]
   }
-  const rest = NAV_ORDER.map((href) => takeNav(allowed, href)).filter(Boolean)
+  const rest = NAV_ORDER.filter((href) => href !== '#/notifications').map((href) => takeNav(allowed, href)).filter(Boolean)
   const main = isAccountsDepartment(user)
     ? rest.filter((item) => item.href !== '#/payments' && item.href !== '#/reports')
     : rest
-  const next = [...myDesk, ...main, ...accountNavFor(user)]
+  const next = [notifications, ...myDesk, ...main, ...accountNavFor(user)].filter(Boolean)
   return next.length ? next : [{ href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' }]
 }
 
