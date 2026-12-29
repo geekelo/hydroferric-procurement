@@ -481,8 +481,11 @@ export function storedPaymentSchedulePayload(item = {}) {
 export function paymentScheduleMissingMessage(item) {
   const payload = storedPaymentSchedulePayload(item)
   if (!payload.scheduleType) return 'Schedule details missing.'
-  if (payload.scheduleType === 'one-off' || payload.scheduleType === 'immediate') {
+  if (payload.scheduleType === 'one-off') {
     return /^\d{4}-\d{2}-\d{2}$/.test(payload.scheduleDate) ? '' : 'Date is missing.'
+  }
+  if (payload.scheduleType === 'immediate') {
+    return ''
   }
   return parsePaymentSchedule(payload).error ? 'Schedule details missing.' : ''
 }
@@ -506,8 +509,8 @@ export function parsePaymentSchedule(payload) {
     }
   }
   if (scheduleType === 'immediate') {
-    const scheduleDate = String(payload?.scheduleDate || payload?.expectedDate || '').trim()
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduleDate)) return { error: 'Enter the expected date of payment.' }
+    const raw = String(payload?.scheduleDate || payload?.expectedDate || '').trim()
+    const scheduleDate = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : todayISO()
     return {
       schedule: {
         scheduleType,

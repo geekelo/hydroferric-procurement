@@ -42,7 +42,7 @@ import {
 import { documentApprovalCandidates } from '../domain/documents.js'
 import { personName, supplierAccount, supplierById } from '../domain/selectors.js'
 import { activeVendors, canReviewVendorOnRequest, vendorReviewFor, vendorsOnRequestPayments, withVendorDefaults } from '../domain/vendors.js'
-import { formatDate, formatWhen, money } from '../lib/format.js'
+import { formatDate, formatWhen, money, todayISO } from '../lib/format.js'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 import { FileActions } from './FileActions.jsx'
 import { Icon } from './Icons.jsx'
@@ -235,9 +235,9 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
       accountNumber: form.accountNumber,
       bankCode: form.bankCode,
       paymentDetails: form.paymentDetails,
-      expectedDate: form.scheduleType === 'one-off' || form.scheduleType === 'immediate' ? form.scheduleDate : '',
+      expectedDate: form.scheduleType === 'immediate' ? todayISO() : form.scheduleType === 'one-off' ? form.scheduleDate : '',
       scheduleType: form.scheduleType,
-      scheduleDate: form.scheduleType === 'one-off' || form.scheduleType === 'immediate' ? form.scheduleDate : '',
+      scheduleDate: form.scheduleType === 'immediate' ? todayISO() : form.scheduleType === 'one-off' ? form.scheduleDate : '',
       frequency: form.frequency,
       weekdays: form.weekdays,
       monthDays: form.frequency === 'month-day' ? [Number(form.monthDay)] : form.monthDays,
@@ -291,7 +291,8 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
 
   function submitSchedule(event) {
     event.preventDefault()
-    const parsed = parsePaymentSchedule(schedule)
+    const nextSchedule = schedule.scheduleType === 'immediate' ? { ...schedule, scheduleDate: todayISO() } : schedule
+    const parsed = parsePaymentSchedule(nextSchedule)
     if (parsed.error) {
       setScheduleError(parsed.error)
       return
@@ -299,7 +300,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     store.changePaymentSchedule({
       requestId: request.id,
       paymentRequestId: changing.id,
-      ...schedule,
+      ...nextSchedule,
     })
     setChanging(null)
     setSchedule(EMPTY_SCHEDULE)
@@ -576,11 +577,25 @@ export function ScheduleFields({ schedule, onChange }) {
   return (
     <>
       <Field label="Schedule type">
-        <select value={schedule.scheduleType} onChange={(event) => onChange({ ...schedule, scheduleType: event.target.value })}>
+        <select
+          value={schedule.scheduleType}
+          onChange={(event) => {
+            const scheduleType = event.target.value
+            onChange({
+              ...schedule,
+              scheduleType,
+              scheduleDate: scheduleType === 'immediate'
+                ? todayISO()
+                : scheduleType === 'one-off' && schedule.scheduleType === 'immediate'
+                  ? ''
+                  : schedule.scheduleDate,
+            })
+          }}
+        >
           {SCHEDULE_TYPES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
       </Field>
-      {schedule.scheduleType === 'one-off' || schedule.scheduleType === 'immediate' ? (
+      {schedule.scheduleType === 'one-off' ? (
         <Field label="Expected date of payment">
           <input type="date" value={schedule.scheduleDate} onChange={(event) => onChange({ ...schedule, scheduleDate: event.target.value })} required />
         </Field>

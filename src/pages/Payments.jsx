@@ -198,7 +198,8 @@ export function Payments({ view = 'all', tab = '' }) {
 
   function submitSchedule(event) {
     event.preventDefault()
-    const parsed = parsePaymentSchedule(schedule)
+    const nextSchedule = schedule.scheduleType === 'immediate' ? { ...schedule, scheduleDate: todayISO() } : schedule
+    const parsed = parsePaymentSchedule(nextSchedule)
     if (parsed.error) {
       setScheduleError(parsed.error)
       return
@@ -206,7 +207,7 @@ export function Payments({ view = 'all', tab = '' }) {
     store.changePaymentSchedule({
       requestId: changing.requestId,
       paymentRequestId: changing.id,
-      ...schedule,
+      ...nextSchedule,
     })
     setChanging(null)
     setSchedule(null)
