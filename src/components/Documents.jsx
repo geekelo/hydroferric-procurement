@@ -823,8 +823,14 @@ function DocumentCard({ state, request, file, canApprove, canMarkPaid, canUpload
   }
   return (
     <div className={`doc-tile tone-${tone} ${focused ? 'focus' : ''}`} id={`doc-${file.id}`}>
-      <button className="doc-tile-open" type="button" title={`View ${file.name}`} aria-label={file.name} onClick={() => setViewing(true)}>
+      <div className="doc-tile-top">
         <span className={`doc-chip tone-${tone}`} aria-hidden="true">{kind}</span>
+        <button className="doc-tile-view-btn" type="button" title={`View ${file.name}`} aria-label={`View ${file.name}`} onClick={() => setViewing(true)}>
+          <Icon name="eye" size={16} />
+          View
+        </button>
+      </div>
+      <button className="doc-tile-open" type="button" title={`View ${file.name}`} aria-label={file.name} onClick={() => setViewing(true)}>
         <strong>{file.flagged ? <><Icon name="flag" size={13} /> </> : null}{file.name}</strong>
         {file.description ? <span className="doc-tile-desc">{file.description}</span> : null}
         <span className="doc-tile-meta">
@@ -834,18 +840,12 @@ function DocumentCard({ state, request, file, canApprove, canMarkPaid, canUpload
       </button>
       <div className="doc-tile-foot">
         <span className={`pill ${file.flagged ? 'pill-bad' : `pill-${tone}`}`}>{file.flagged ? 'Flagged' : file.status === 'approved' ? 'Accepted' : file.status === 'rejected' ? 'Rejected' : 'Pending review'}</span>
-        <span className="doc-tile-actions">
-          <button className="doc-tile-view-btn" type="button" title={`View ${file.name}`} aria-label={`View ${file.name}`} onClick={() => setViewing(true)}>
-            <Icon name="eye" size={16} />
-            View
-          </button>
-          {reviewable ? (
-            <span className="doc-tile-review">
-              <button className="doc-icon-btn accept" type="button" title="Accept" aria-label={`Accept ${file.name}`} onClick={onApprove}><Icon name="check" size={16} /></button>
-              <button className="doc-icon-btn reject" type="button" title="Reject" aria-label={`Reject ${file.name}`} onClick={() => setRejecting(true)}><Icon name="close" size={16} /></button>
-            </span>
-          ) : null}
-        </span>
+        {reviewable ? (
+          <span className="doc-tile-review">
+            <button className="doc-icon-btn accept" type="button" title="Accept" aria-label={`Accept ${file.name}`} onClick={onApprove}><Icon name="check" size={16} /></button>
+            <button className="doc-icon-btn reject" type="button" title="Reject" aria-label={`Reject ${file.name}`} onClick={() => setRejecting(true)}><Icon name="close" size={16} /></button>
+          </span>
+        ) : null}
       </div>
       {viewing ? createPortal(
         <FileViewer fileId={file.fileId} name={file.name} type={file.type} onClose={() => setViewing(false)}>

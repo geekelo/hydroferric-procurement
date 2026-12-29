@@ -322,7 +322,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     <article className="card rq-card">
       <div className="rq-payreq-head">
         <h2 className="rq-h2"><Icon name="invoice" size={20} /> Payment Requests <InfoTip label="Payment request instructions">A payment request sits on this requisition. It is separate from the document stages.</InfoTip></h2>
-        {canCreate ? <button className="btn btn-primary" type="button" onClick={() => { setFromPaymentRequestId(''); setForm(EMPTY_FORM); setFormError(''); setOpen(true) }}>Make payment request</button> : null}
+        {canCreate ? <button className="btn btn-primary" type="button" onClick={() => { setFromPaymentRequestId(''); setForm(EMPTY_FORM); setFormError(''); setOpen(true) }}>REQUEST PAYMENT</button> : null}
       </div>
       {rows.length ? (
         <div className="rq-payreq-list">
@@ -332,7 +332,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
         </div>
       ) : <Empty title="No Payment Requests" text="Make a payment request when this requisition needs a part, full, extra or miscellaneous payment." />}
       {open ? createPortal(
-        <Modal title={fromPaymentRequestId ? 'Add Another Schedule' : 'Make Payment Request'} wide onClose={() => { setOpen(false); setFromPaymentRequestId('') }}>
+        <Modal title={fromPaymentRequestId ? 'Add Another Schedule' : 'REQUEST PAYMENT'} wide onClose={() => { setOpen(false); setFromPaymentRequestId('') }}>
           <form className="stack" onSubmit={submit} noValidate>
           <div className="form-grid">
             <Field label="Amount">

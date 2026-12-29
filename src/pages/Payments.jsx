@@ -13,7 +13,6 @@ import {
   canResumeConfirmedPayment,
   canStopConfirmedPayment,
   canDeletePayment,
-  disbursedPaymentRequests,
   payingPaymentRequests,
   paymentReceiverDetails,
   paymentRequestOccurrenceDate,
@@ -62,14 +61,22 @@ function paymentForRequestItem(state, item) {
   return (state.payments || []).find((payment) => payment.id === item.paymentId || payment.paymentRequestId === item.id) || null
 }
 
-export function Payments({ view = 'all' }) {
+function paymentPaidDay(payment) {
+  const days = (payment.disbursements || [])
+    .map((item) => String(item.date || item.at || '').slice(0, 10))
+    .filter(Boolean)
+    .sort()
+  return days.at(-1) || String(payment.confirmedAt || payment.updatedAt || '').slice(0, 10)
+}
+
+export function Payments({ view = 'all', tab = '' }) {
   const store = useStore()
   const { state, createSchedule, markPaymentsPaying, markPaymentsPaid, declineScheduledPayments } = store
   const user = currentUser(state)
-  const canSchedules = (hasPrivilege(user, 'see_schedules') || isAccountsDepartment(user)) && view !== 'disbursements'
-  const canPaying = canSchedules || (hasPrivilege(user, 'see_disbursements') && view !== 'disbursements')
+  const canSchedules = hasPrivilege(user, 'see_schedules') || isAccountsDepartment(user)
+  const canPaying = canSchedules || hasPrivilege(user, 'see_disbursements')
   const canDisbursements = hasPrivilege(user, 'see_disbursements')
-  const canCreate = hasPrivilege(user, 'act_create_schedule') && view !== 'disbursements'
+  const canCreate = hasPrivilege(user, 'act_create_schedule')
   const canPay = hasPrivilege(user, 'act_confirm_payment') || user.role === 'admin' || user.role === 'finance'
   const [from, setFrom] = useState(shift(-45))
   const [to, setTo] = useState(shift(30))
@@ -77,7 +84,9 @@ export function Payments({ view = 'all' }) {
   const [selected, setSelected] = useState({})
   const [processingSelected, setProcessingSelected] = useState({})
   const [windowId, setWindowId] = useState('month')
-  const [panel, setPanel] = useState(() => (canSchedules ? 'schedules' : view === 'disbursements' ? 'disbursements' : 'paying'))
+  const [paidFrom, setPaidFrom] = useState('')
+  const [paidTo, setPaidTo] = useState('')
+  const [panel, setPanel] = useState(() => (tab === 'paid' ? 'disbursements' : canSchedules ? 'schedules' : 'paying'))
   const [declining, setDeclining] = useState(false)
   const [declineNote, setDeclineNote] = useState('')
   const [declineError, setDeclineError] = useState('')
@@ -86,7 +95,7 @@ export function Payments({ view = 'all' }) {
   const [scheduleError, setScheduleError] = useState('')
   const availablePanels = [
     canSchedules ? 'schedules' : null,
-    canPaying && view !== 'disbursements' ? 'paying' : null,
+    canPaying ? 'paying' : null,
     canDisbursements ? 'disbursements' : null,
   ].filter(Boolean)
   const activePanel = availablePanels.includes(panel) ? panel : (availablePanels[0] || 'schedules')
@@ -122,22 +131,11 @@ export function Payments({ view = 'all' }) {
     .filter((item) => paymentRequestOccursInRange(item, range.from, range.to))
   const payingRequests = payingPaymentRequests(state)
     .filter((item) => user.role !== 'requester' || item.requesterId === user.id || isRequestOfficer(user, state.requests.find((request) => request.id === item.requestId)) || item.createdBy === user.id)
-  const disbursedRequests = disbursedPaymentRequests(state)
-    .filter((item) => user.role !== 'requester' || item.requesterId === user.id || isRequestOfficer(user, state.requests.find((request) => request.id === item.requestId)) || item.createdBy === user.id)
   const visiblePayments = state.payments
     .filter((payment) => !payment.deleted && payment.status !== 'deleted')
     .filter((payment) => payment.status === 'confirmed' || (!payment.paymentRequestId && disbursed(payment) > 0))
     .filter((payment) => user.role !== 'requester' || own.has(payment.requestId) || own.has(state.invoices.find((invoice) => invoice.id === payment.invoiceId)?.requestId))
-    .filter((payment) => {
-      if (payment.paymentRequestId) {
-        const item = disbursedRequests.find((row) => row.id === payment.paymentRequestId)
-        if (item) return true
-        return dateInRange(payment.scheduleDate, range.from, range.to)
-      }
-      const dates = (payment.disbursements || []).map((item) => item.date)
-      if (dates.length) return dates.some((day) => dateInRange(day, range.from, range.to))
-      return true
-    })
+    .filter((payment) => dateInRange(paymentPaidDay(payment), paidFrom, paidTo))
   const selectedPayments = visibleScheduledRequests
     .map((item) => paymentForRequestItem(state, item))
     .filter((payment) => payment && selected[payment.id])
@@ -223,23 +221,27 @@ export function Payments({ view = 'all' }) {
     <>
       <PageHead
         kicker={view === 'all' ? '03 / Payments' : 'Account'}
-        title={view === 'disbursements' ? 'Paid' : view === 'schedules' ? 'Scheduled Payments' : 'Payments'}
+        title={view === 'schedules' ? 'Scheduled Payments' : 'Payments'}
         info={(
           <>
-            <p>{view === 'disbursements'
-              ? 'Payments marked Paid, including PAY NOW and PAID.'
-              : view === 'schedules'
-                ? 'Scheduled payments wait here. Pay now, decline, or export to Processing.'
-                : 'Pay scheduled payments now, or export them to Processing and mark them Paid.'}</p>
+            <p>{view === 'schedules'
+              ? 'Scheduled payments wait here. Pay now, decline, or export to Processing. Paid payments sit on the Paid tab.'
+              : 'Pay scheduled payments now, or export them to Processing and mark them Paid.'}</p>
             <p>{PAYMENT_CONTROL}</p>
           </>
         )}
       />
-      {activePanel !== 'paying' ? (
+      {activePanel === 'schedules' ? (
         <div className="toolbar filter-grid">
           <select value={windowId} onChange={(event) => setWindowId(event.target.value)} aria-label="Payment filter">
             {PAYMENT_WINDOWS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
+        </div>
+      ) : null}
+      {activePanel === 'disbursements' ? (
+        <div className="toolbar filter-grid">
+          <label className="filter-date">Date paid from<input type="date" value={paidFrom} onChange={(event) => setPaidFrom(event.target.value)} aria-label="Date paid from" /></label>
+          <label className="filter-date">Date paid to<input type="date" value={paidTo} onChange={(event) => setPaidTo(event.target.value)} aria-label="Date paid to" /></label>
         </div>
       ) : null}
       {canCreate && canSchedules ? (
@@ -279,10 +281,10 @@ export function Payments({ view = 'all' }) {
           <button className="btn btn-primary" type="submit">Create Schedule</button>
         </form>
       ) : null}
-      {(canSchedules || canPaying || canDisbursements) && [canSchedules, canPaying && view !== 'disbursements', canDisbursements].filter(Boolean).length > 1 ? (
+      {(canSchedules || canPaying || canDisbursements) && [canSchedules, canPaying, canDisbursements].filter(Boolean).length > 1 ? (
         <div className="tabs pay-tabs" role="tablist" aria-label="Payment lists">
           {canSchedules ? <button type="button" role="tab" className={`tab ${activePanel === 'schedules' ? 'on' : ''}`} aria-selected={activePanel === 'schedules'} onClick={() => setPanel('schedules')}>Schedules</button> : null}
-          {canPaying && view !== 'disbursements' ? <button type="button" role="tab" className={`tab ${activePanel === 'paying' ? 'on' : ''}`} aria-selected={activePanel === 'paying'} onClick={() => setPanel('paying')}>Processing</button> : null}
+          {canPaying ? <button type="button" role="tab" className={`tab ${activePanel === 'paying' ? 'on' : ''}`} aria-selected={activePanel === 'paying'} onClick={() => setPanel('paying')}>Processing</button> : null}
           {canDisbursements ? <button type="button" role="tab" className={`tab ${activePanel === 'disbursements' ? 'on' : ''}`} aria-selected={activePanel === 'disbursements'} onClick={() => setPanel('disbursements')}>Paid</button> : null}
         </div>
       ) : null}
@@ -360,7 +362,7 @@ export function Payments({ view = 'all' }) {
             }) : <p className="hint">No schedules in this filter.</p>}
           </article>
         ) : null}
-        {canPaying && view !== 'disbursements' ? (
+        {canPaying ? (
           <article className="card card-pad" data-panel="paying">
             <div className="card-head">
               <h2>Processing</h2>
@@ -418,6 +420,7 @@ export function Payments({ view = 'all' }) {
                     <a href={`#/payments/${payment.id}`}>{payment.number}</a>
                     {' · '}{payment.vendorName || supplierById(state, payment.supplierId)?.name || 'Payment'}
                     {' · '}{money(disbursed(payment))} of {money(payment.approvedAmount)}
+                    {paymentPaidDay(payment) ? ` · Paid ${formatDate(paymentPaidDay(payment))}` : ''}
                   </span>
                   <span className="btn-row">
                     {request ? <a className="btn btn-small btn-ghost" href={`#/requests/${request.id}`}>Open Request</a> : null}
@@ -425,7 +428,7 @@ export function Payments({ view = 'all' }) {
                   </span>
                 </div>
               )
-            }) : <p className="hint">No paid payments in this filter.</p>}
+            }) : <p className="hint">No paid payments in this date range.</p>}
           </article>
         ) : null}
       </section>
@@ -471,7 +474,7 @@ export function PaymentRecord({ id }) {
   }
   const payment = state.payments.find((item) => item.id === id)
   if (payment) {
-    if (!hasPrivilege(user, 'see_disbursements')) return <Empty title="Disbursements Are Not on Your Desk" />
+    if (!hasPrivilege(user, 'see_disbursements')) return <Empty title="Paid Payments Are Not on Your Desk" />
     return <PaymentDetail payment={payment} />
   }
   return <Empty title="Payment Record Not Found" />

@@ -143,9 +143,6 @@ export function accountNavFor(user) {
     items.push({ section: 'Account', href: '#/payment-requests', label: 'Payment Requests', icon: 'invoice', badge: 'paymentRequests' })
   }
   items.push({ href: '#/payments', label: 'Scheduled Payments', icon: 'pay' })
-  if (hasPrivilege(user, 'see_disbursements')) {
-    items.push({ href: '#/disbursements', label: 'Disbursements', icon: 'pay' })
-  }
   if (hasPrivilege(user, 'see_reports')) {
     items.push({ href: '#/reports', label: 'Reports', icon: 'chart' })
   }

@@ -85,7 +85,7 @@ function Workspace() {
     invoices: 'Invoices',
     projects: 'Projects',
     payments: 'Payments',
-    disbursements: 'Disbursements',
+    disbursements: 'Scheduled Payments',
     'payment-requests': 'Payment Requests',
     'account-requests': 'Requests',
     reports: 'Reports',
@@ -153,8 +153,8 @@ function Workspace() {
     if (part === 'projects' && key) return <ProjectDetail key={key} id={key} verificationId={query.get('verification') || ''} requestId={query.get('request') || ''} />
     if (part === 'projects') return <Projects />
     if (part === 'payments' && key) return <PaymentRecord key={key} id={key} />
-    if (part === 'payments') return <Payments view={desk === 'accounts' || isAccountsDepartment(user) ? 'schedules' : 'all'} />
-    if (part === 'disbursements') return <Payments view="disbursements" />
+    if (part === 'payments') return <Payments key={`payments-${query.get('tab') || 'schedules'}`} view={desk === 'accounts' || isAccountsDepartment(user) ? 'schedules' : 'all'} tab={query.get('tab') || ''} />
+    if (part === 'disbursements') return <Payments key="payments-paid" view={desk === 'accounts' || isAccountsDepartment(user) ? 'schedules' : 'all'} tab="paid" />
     if (part === 'reports') return <Reports />
     if (part === 'admin') return <Admin />
     return <Empty title="That Page Is Not on Your Desk" action={homeLink} />

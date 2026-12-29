@@ -177,38 +177,42 @@ export function RequestDetail({ id }) {
       {request.status === 'returned' ? <Notice tone="warn">Returned. Edit the request and resubmit so the approval chain can start again.</Notice> : null}
       {request.status === 'approved' && canSource ? <Notice>Approved. Collect at least two supplier quotations, then recommend one.</Notice> : null}
       <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={locked ? null : quoteLevel} />
-      <div className="cm-tabs rq-request-tabs" role="tablist" aria-label="Request sections">
-        <button
-          className={`cm-tab ${approvalTab ? 'on' : ''}`}
-          type="button"
-          role="tab"
-          id="rq-tab-approval"
-          aria-selected={approvalTab}
-          aria-controls="rq-panel-approval"
-          onClick={() => setRequestTab('approval')}
-        >
-          Approval Requests ({approvalCount})
-        </button>
-        <button
-          className={`cm-tab ${approvalTab ? '' : 'on'}`}
-          type="button"
-          role="tab"
-          id="rq-tab-cash"
-          aria-selected={!approvalTab}
-          aria-controls="rq-panel-cash"
-          onClick={() => setRequestTab('cash')}
-        >
-          Cash Requests ({cashCount})
-        </button>
-      </div>
-      <div id="rq-panel-approval" role="tabpanel" aria-labelledby="rq-tab-approval" hidden={!approvalTab}>
-        <article className="card rq-card">
-          <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip></h2>
-          <DocumentWorkflow request={request} allowed={canFileOnRequest(user, request, project)} focusStage={focus.stage} focusDocument={focus.document} hideFlowInfo />
-        </article>
-      </div>
-      <div id="rq-panel-cash" role="tabpanel" aria-labelledby="rq-tab-cash" hidden={approvalTab}>
-        <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
+      <div className="rq-request-sections">
+        <div className="cm-tabs rq-request-tabs" role="tablist" aria-label="Request sections">
+          <button
+            className={`cm-tab ${approvalTab ? 'on' : ''}`}
+            type="button"
+            role="tab"
+            id="rq-tab-approval"
+            aria-selected={approvalTab}
+            aria-controls="rq-panel-approval"
+            onClick={() => setRequestTab('approval')}
+          >
+            Approval Requests
+            <span className="rq-request-tab-count">{approvalCount}</span>
+          </button>
+          <button
+            className={`cm-tab ${approvalTab ? '' : 'on'}`}
+            type="button"
+            role="tab"
+            id="rq-tab-cash"
+            aria-selected={!approvalTab}
+            aria-controls="rq-panel-cash"
+            onClick={() => setRequestTab('cash')}
+          >
+            Cash Requests
+            <span className="rq-request-tab-count">{cashCount}</span>
+          </button>
+        </div>
+        <div id="rq-panel-approval" role="tabpanel" aria-labelledby="rq-tab-approval" hidden={!approvalTab}>
+          <article className="card rq-card">
+            <h2 className="rq-h2"><Icon name="file" size={20} /> Document Workflow <InfoTip label="Document workflow instructions">{DOCUMENT_WORKFLOW_INFO}</InfoTip></h2>
+            <DocumentWorkflow request={request} allowed={canFileOnRequest(user, request, project)} focusStage={focus.stage} focusDocument={focus.document} hideFlowInfo />
+          </article>
+        </div>
+        <div id="rq-panel-cash" role="tabpanel" aria-labelledby="rq-tab-cash" hidden={approvalTab}>
+          <PaymentRequestsCard request={request} user={user} store={store} state={state} locked={paymentsLocked} addScheduleId={focus.addSchedule} />
+        </div>
       </div>
       {canClose ? (
         <div className="rq-close-action">
