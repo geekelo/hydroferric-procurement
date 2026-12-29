@@ -653,6 +653,40 @@ function notify(state, userIds, note) {
   return { ...state, notifications: [...items, ...state.notifications].slice(0, 250) }
 }
 
+const DISMISS_KINDS = new Set(['notification', 'assigned', 'comment', 'flagged'])
+
+function dismissItem(state, action) {
+  const user = actor(state)
+  if (!user) return deny(state, 'Sign in to dismiss this item.')
+  const kind = String(action.kind || '')
+  const targetId = String(action.targetId || '')
+  if (!DISMISS_KINDS.has(kind) || !targetId) return deny(state, 'That item cannot be dismissed.')
+  const existing = (state.dismissals || []).some((item) => item.userId === user.id && item.kind === kind && item.targetId === targetId)
+  if (existing) return state
+  const row = {
+    id: uid('dsm'),
+    userId: user.id,
+    kind,
+    targetId,
+    title: String(action.title || 'Dismissed item'),
+    detail: String(action.detail || ''),
+    href: String(action.href || '#/notifications'),
+    sourceAt: action.sourceAt || nowIso(),
+    at: nowIso(),
+  }
+  let notifications = state.notifications || []
+  if (kind === 'notification') {
+    notifications = notifications.map((item) => (
+      item.id === targetId && item.userId === user.id ? { ...item, read: true, dismissed: true } : item
+    ))
+  }
+  return {
+    ...state,
+    notifications,
+    dismissals: [row, ...(state.dismissals || [])].slice(0, 400),
+  }
+}
+
 function addHistory(request, actorId, action, comment = '') {
   return {
     ...request,
@@ -3958,7 +3992,7 @@ function requestIdForAction(state, action) {
 }
 
 function flagBlock(state, action) {
-  const skip = new Set(['login', 'logout', 'clear-flash', 'read-notifications', 'read-notification', 'flag-record', 'unflag-record', 'request-flag', 'ignore-flag-request', 'archive-flagged-request', 'request-edit', 'ignore-edit-request', 'save-user', 'save-policy', 'restore', 'reset-demo', 'delete-project', 'delete-request'])
+  const skip = new Set(['login', 'logout', 'clear-flash', 'read-notifications', 'read-notification', 'dismiss-item', 'flag-record', 'unflag-record', 'request-flag', 'ignore-flag-request', 'archive-flagged-request', 'request-edit', 'ignore-edit-request', 'save-user', 'save-policy', 'restore', 'reset-demo', 'delete-project', 'delete-request'])
   if (skip.has(action.type)) return null
   const requestId = requestIdForAction(state, action)
   if (!requestId) return null
@@ -4037,6 +4071,8 @@ export function reducer(state, action) {
         ...state,
         notifications: state.notifications.map((item) => (item.id === action.id ? { ...item, read: true } : item)),
       }
+    case 'dismiss-item':
+      return dismissItem(state, action)
     case 'save-request':
       return saveRequest(state, action.request)
     case 'submit-request':

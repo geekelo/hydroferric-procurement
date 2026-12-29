@@ -5,7 +5,7 @@ import { currentUser } from './domain/selectors.js'
 import { deskOf, homeHash, isAccountsDepartment } from './domain/desk.js'
 import { canSeeSection, hasPrivilege } from './domain/privileges.js'
 import { Admin } from './pages/Admin.jsx'
-import { Activity, Desk, Notifications } from './pages/Dashboard.jsx'
+import { Activity, Notifications } from './pages/Dashboard.jsx'
 import { InvoiceDetail, InvoiceForm } from './pages/Invoices.jsx'
 import { Login } from './pages/Login.jsx'
 import { OrderDetail } from './pages/Orders.jsx'
@@ -72,9 +72,9 @@ function Workspace() {
   const [section, id] = parseRoute(hash).parts
   const title = {
     requests: 'Requests',
-    desk: 'Tasks',
-    pending: 'Tasks',
-    done: 'Tasks',
+    desk: 'Notifications',
+    pending: 'Notifications',
+    done: 'Notifications',
     notifications: 'Notifications',
     comments: 'Notifications',
     flagged: 'Notifications',
@@ -102,11 +102,12 @@ function Workspace() {
     if (!section || section === 'overview' || section === 'dashboard' || section === 'approvals' && desk !== 'approving') {
       if (window.location.hash !== home) window.location.hash = home
     }
-    if (section === 'approvals' && desk === 'approving' && window.location.hash !== '#/desk') {
-      window.location.hash = '#/desk'
+    if (section === 'approvals' && desk === 'approving' && window.location.hash !== '#/notifications?tab=assigned') {
+      window.location.hash = '#/notifications?tab=assigned'
     }
-    if (section === 'pending' && window.location.hash !== '#/desk') window.location.hash = '#/desk'
-    if (section === 'done' && window.location.hash !== '#/desk/done') window.location.hash = '#/desk/done'
+    if ((section === 'desk' || section === 'pending' || section === 'done') && window.location.hash !== '#/notifications?tab=assigned') {
+      window.location.hash = '#/notifications?tab=assigned'
+    }
   }, [user, section, desk, home])
 
   if (ready === false) {
@@ -127,8 +128,7 @@ function Workspace() {
     const query = route.search
     if (!part || part === 'overview' || part === 'dashboard' || part === 'approvals') return build(home)
     if (!pageAllowed(desk, part, key, user, verb)) return <Empty title="That Page Is Not on Your Desk" action={homeLink} />
-    if (part === 'desk' || part === 'pending') return <Desk tab={key === 'done' || part === 'done' ? 'done' : 'pending'} />
-    if (part === 'done') return <Desk tab="done" />
+    if (part === 'desk' || part === 'pending' || part === 'done') return <Notifications tab="assigned" />
     if (part === 'notifications') return <Notifications tab={query.get('tab') || ''} />
     if (part === 'comments') return <Notifications tab="comments" />
     if (part === 'flagged') return <Notifications tab="flagged" />

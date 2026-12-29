@@ -1214,6 +1214,11 @@ p { margin: 0; }
 .login-group { margin-top: 18px; }
 .login-group h3 { color: var(--muted); font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase; }
 .unread-row { box-shadow: inset 3px 0 0 var(--magenta); padding-left: 10px; }
+.inbox-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.inbox-row .task { flex: 1; min-width: 0; }
+.inbox-actions { display: flex; justify-content: flex-end; margin-top: -8px; }
+.assigned-card { display: flex; flex-direction: column; gap: 8px; }
+.dismissed-filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; }
 .person {
   display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center;
   text-align: left; background: white; border: 1px solid var(--line); border-radius: 14px; padding: 12px; cursor: pointer;

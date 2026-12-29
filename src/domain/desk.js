@@ -68,7 +68,7 @@ export function isAccountsDepartment(user) {
 
 export function homeHash(user) {
   const desk = deskOf(user)
-  if (desk === 'approving') return '#/desk'
+  if (desk === 'approving') return '#/notifications?tab=assigned'
   if (desk === 'accounts') return canSeePayments(user) ? '#/payments' : '#/reports'
   if (desk === 'executive' || desk === 'admin') return '#/reports'
   return '#/projects'
@@ -86,14 +86,12 @@ export function deskLabel(user) {
 
 const NAV = {
   approving: [
-    { href: '#/desk', label: 'Tasks', icon: 'check', badge: 'pending' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
     { href: '#/requests', label: 'Requests', icon: 'file' },
     { href: '#/suppliers', label: 'Vendors', icon: 'building' },
     { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
   ],
   department: [
-    { href: '#/desk', label: 'Tasks', icon: 'check', badge: 'pending' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
     { href: '#/requests', label: 'Requests', icon: 'file' },
     { href: '#/suppliers', label: 'Vendors', icon: 'building' },
@@ -101,7 +99,6 @@ const NAV = {
     { href: '#/reports', label: 'Reports', icon: 'chart' },
   ],
   accounts: [
-    { href: '#/desk', label: 'Tasks', icon: 'check', badge: 'pending' },
     { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
     { href: '#/payments', label: 'Payments', icon: 'pay' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
@@ -110,7 +107,6 @@ const NAV = {
     { href: '#/reports', label: 'Reports', icon: 'chart' },
   ],
   executive: [
-    { href: '#/desk', label: 'Tasks', icon: 'check', badge: 'pending' },
     { href: '#/activity', label: 'Activity', icon: 'audit' },
     { href: '#/projects', label: 'Projects', icon: 'project' },
     { href: '#/notifications', label: 'Notifications', icon: 'bell', badge: 'notes' },
@@ -162,12 +158,11 @@ export function navFor(user) {
   const items = desk === 'admin' ? [...NAV.executive, { href: '#/admin', label: 'Users and Roles', icon: 'admin' }] : NAV[desk] || NAV.department
   const allowed = items.filter((item) => {
     if (item.href === '#/payments') return canSeePayments(user)
-    if (item.href === '#/desk') return hasPrivilege(user, 'see_pending') || hasPrivilege(user, 'see_done')
     if (item.href === '#/suppliers') return canSeeVendorsMenu(user)
     const key = NAV_PRIVILEGE[item.href]
     return !key || hasPrivilege(user, key)
   })
-  const myDesk = ['#/desk', '#/requests', '#/projects'].map((href) => takeNav(allowed, href)).filter(Boolean)
+  const myDesk = ['#/requests', '#/projects'].map((href) => takeNav(allowed, href)).filter(Boolean)
   if (myDesk.length) myDesk[0] = { ...myDesk[0], section: 'My Desk' }
   const notifications = takeNav(allowed, '#/notifications')
   if (user.role === 'management') {

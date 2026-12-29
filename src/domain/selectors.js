@@ -336,6 +336,61 @@ export function pendingItems(state, user) {
   return [...reviews, ...decisions]
 }
 
+export function assignedItems(state, user) {
+  if (!user) return []
+  const rows = []
+  const seen = new Set()
+  const push = (row) => {
+    if (!row?.id || seen.has(row.id)) return
+    seen.add(row.id)
+    rows.push(row)
+  }
+
+  for (const row of assignedStageReviews(state, user)) {
+    if (row.settled) continue
+    push({
+      ...row,
+      kind: 'document',
+      sourceAt: row.at,
+    })
+  }
+
+  const pendingRequestIds = new Set(
+    pendingItems(state, user)
+      .filter((task) => task.type === 'request' || task.type === 'quotation')
+      .map((task) => task.recordId),
+  )
+
+  for (const request of openableRequests(state, user)) {
+    const levels = [...(request.approval?.levels || []), ...(request.quoteApproval?.levels || [])]
+    const designated = levels.some((level) => level.designatedUserId === user.id && (!level.status || level.status === 'pending'))
+    if (!designated || pendingRequestIds.has(request.id)) continue
+    push({
+      id: `assigned-request-${request.id}`,
+      kind: 'request',
+      type: request.status === 'recommended' ? 'quotation' : 'request',
+      recordId: request.id,
+      title: `${request.number} · ${request.title}`,
+      detail: 'Request assigned to you',
+      href: `#/requests/${request.id}`,
+      sourceAt: request.updatedAt || request.createdAt,
+    })
+  }
+
+  for (const task of pendingItems(state, user)) {
+    if (task.type === 'document') continue
+    const request = task.type === 'request' || task.type === 'quotation' ? requestById(state, task.recordId) : null
+    const verification = task.type === 'verify' ? (state.verifications || []).find((item) => item.id === task.recordId) : null
+    push({
+      ...task,
+      kind: task.type === 'document' ? 'document' : 'request',
+      sourceAt: request?.updatedAt || request?.createdAt || verification?.assignedAt || verification?.createdAt || '',
+    })
+  }
+
+  return rows
+}
+
 export function decidedItems(state, user) {
   if (!user) return []
   const rows = []

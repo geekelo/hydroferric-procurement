@@ -3,8 +3,10 @@ import logo from '../assets/logo.png'
 import { ROLE_TONE, roleLabel } from '../domain/constants.js'
 import { homeHash, navFor } from '../domain/desk.js'
 import { menuComments } from '../domain/documents.js'
-import { flaggedNavCount, pendingPaymentRequestCount } from '../domain/flags.js'
-import { currentUser, pendingItems } from '../domain/selectors.js'
+import { flaggedRequests, pendingFlagRequests, pendingPaymentRequestCount } from '../domain/flags.js'
+import { canSeeEditRequests, pendingEditRequests } from '../domain/edits.js'
+import { assignedItems, currentUser } from '../domain/selectors.js'
+import { isDismissed, unreadNotificationCount } from '../domain/inbox.js'
 import { useStore } from '../domain/store.jsx'
 import { Icon } from './Icons.jsx'
 import { Badge } from './ui.jsx'
@@ -20,11 +22,15 @@ export function Shell({ hash, children }) {
     setOpen(false)
     setMenu(false)
   }
-  const pending = user ? pendingItems(state, user).length : 0
-  const unread = state.notifications.filter((item) => item.userId === user?.id && !item.read).length
-  const openComments = user ? menuComments(state, user).filter((comment) => !comment.resolved).length : 0
-  const flagged = user ? flaggedNavCount(state, user) : 0
-  const inbox = unread + openComments + flagged
+  const unread = user ? unreadNotificationCount(state, user) : 0
+  const assigned = user ? assignedItems(state, user).filter((item) => !isDismissed(state, user, 'assigned', item.id)).length : 0
+  const openComments = user ? menuComments(state, user).filter((comment) => !comment.resolved && !isDismissed(state, user, 'comment', comment.id)).length : 0
+  const flagged = user ? (
+    flaggedRequests(state, user).filter((request) => !isDismissed(state, user, 'flagged', request.id)).length
+    + pendingFlagRequests(state, user).filter((item) => !isDismissed(state, user, 'flagged', `flagreq-${item.id}`)).length
+    + (canSeeEditRequests(user) ? pendingEditRequests(state, user).filter((item) => !isDismissed(state, user, 'flagged', `editreq-${item.id}`)).length : 0)
+  ) : 0
+  const inbox = unread + assigned + openComments + flagged
   const paymentRequests = user ? pendingPaymentRequestCount(state) : 0
   const path = hash.split('?')[0]
   const home = homeHash(user)
@@ -48,7 +54,7 @@ export function Shell({ hash, children }) {
         <nav>
           {navFor(user).map((item) => {
             const active = navActive(path, item.href)
-            const count = item.badge === 'pending' ? pending : item.badge === 'notes' ? inbox : item.badge === 'paymentRequests' ? paymentRequests : 0
+            const count = item.badge === 'notes' ? inbox : item.badge === 'paymentRequests' ? paymentRequests : 0
             return (
               <div key={item.href}>
                 {item.section ? <p className="nav-section">{item.section}</p> : null}
@@ -103,8 +109,7 @@ function initials(name) {
 }
 
 function navActive(path, href) {
-  if (href === '#/desk') return path === '#/desk' || path.startsWith('#/desk/') || path === '#/pending' || path === '#/done'
-  if (href === '#/notifications') return path === '#/notifications' || path.startsWith('#/notifications/') || path === '#/comments' || path === '#/flagged'
+  if (href === '#/notifications') return path === '#/notifications' || path.startsWith('#/notifications/') || path === '#/comments' || path === '#/flagged' || path === '#/desk' || path.startsWith('#/desk/') || path === '#/pending' || path === '#/done'
   return path === href || path.startsWith(`${href}/`)
 }
 

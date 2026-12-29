@@ -74,6 +74,7 @@ export function createSeed() {
     schedules: [],
     payments: [],
     notifications: [],
+    dismissals: [],
     audit: [],
   }
 }

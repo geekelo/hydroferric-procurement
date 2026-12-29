@@ -3,6 +3,7 @@ import { REQUEST_STATUS, statusMeta } from '../domain/constants.js'
 import { canArchiveFlagged, canFlag, canSeeFlagRequests, displayStatus, flaggedRequests, pendingFlagRequests, requestHasFlag } from '../domain/flags.js'
 import { canSeeEditRequests, pendingEditRequests } from '../domain/edits.js'
 import { currentUser, personName, projectById } from '../domain/selectors.js'
+import { isDismissed } from '../domain/inbox.js'
 import { useStore } from '../domain/store.jsx'
 import { formatWhen } from '../lib/format.js'
 import { FlagControl } from '../components/Documents.jsx'
@@ -16,11 +17,11 @@ export function Flagged({ embedded = false }) {
   const seeRequests = canSeeFlagRequests(user)
   const seeEdits = canSeeEditRequests(user)
   const [tab, setTab] = useState(seeRequests ? 'requests' : 'flagged')
-  const flagged = flaggedRequests(state, user)
-  const archived = flaggedRequests(state, user, { archived: true })
+  const flagged = flaggedRequests(state, user).filter((request) => !isDismissed(state, user, 'flagged', request.id))
+  const archived = flaggedRequests(state, user, { archived: true }).filter((request) => !isDismissed(state, user, 'flagged', request.id))
   const rows = tab === 'archive' ? archived : flagged
-  const requests = pendingFlagRequests(state, user)
-  const edits = pendingEditRequests(state, user)
+  const requests = pendingFlagRequests(state, user).filter((item) => !isDismissed(state, user, 'flagged', `flagreq-${item.id}`))
+  const edits = pendingEditRequests(state, user).filter((item) => !isDismissed(state, user, 'flagged', `editreq-${item.id}`))
   return (
     <>
       {embedded ? (
@@ -46,6 +47,14 @@ export function Flagged({ embedded = false }) {
                   <p>{item.reason}</p>
                 </div>
                 <div className="btn-row">
+                  <button className="btn btn-small btn-ghost" type="button" onClick={() => store.dismissItem({
+                    kind: 'flagged',
+                    targetId: `editreq-${item.id}`,
+                    title: `${item.request.number} edit request`,
+                    detail: item.reason,
+                    href: `#/requests/${item.request.id}`,
+                    sourceAt: item.requestedAt,
+                  })}>Dismiss</button>
                   <button className="btn btn-small btn-ghost" type="button" onClick={() => store.ignoreEditRequest(item.request.id, item.id)}>Ignore</button>
                   <button className="btn btn-small btn-primary" type="button" onClick={() => store.approveEditRequest(item.request.id, item.id)}>Approve</button>
                 </div>
@@ -65,6 +74,14 @@ export function Flagged({ embedded = false }) {
                   <p>{item.reason}</p>
                 </div>
                 <div className="btn-row">
+                  <button className="btn btn-small btn-ghost" type="button" onClick={() => store.dismissItem({
+                    kind: 'flagged',
+                    targetId: `flagreq-${item.id}`,
+                    title: `${item.request.number} flag request`,
+                    detail: item.reason,
+                    href: `#/requests/${item.request.id}`,
+                    sourceAt: item.requestedAt,
+                  })}>Dismiss</button>
                   <button className="btn btn-small btn-ghost" type="button" onClick={() => store.ignoreFlagRequest(item.request.id, item.id)}>Ignore</button>
                   <FlagControl
                     flagged={false}
@@ -108,6 +125,16 @@ export function Flagged({ embedded = false }) {
                   <td data-label="Status"><StatusBadge map={REQUEST_STATUS} status={displayStatus(state, request)} /></td>
                   <td data-label="Flagged">{formatWhen(request.flaggedAt || request.archivedAt)}</td>
                   <td data-label="Archive">
+                    {tab === 'flagged' || tab === 'archive' ? (
+                      <button className="btn btn-small btn-ghost" type="button" onClick={() => store.dismissItem({
+                        kind: 'flagged',
+                        targetId: request.id,
+                        title: `${request.number} flagged`,
+                        detail: request.title,
+                        href: `#/requests/${request.id}`,
+                        sourceAt: request.flaggedAt || request.archivedAt,
+                      })}>Dismiss</button>
+                    ) : null}
                     {tab === 'flagged' && canFlag(user) && request.flagged ? (
                       <button className="btn btn-small btn-ghost" type="button" onClick={() => store.unflagRecord({ requestId: request.id, target: 'request' })}>Unflag</button>
                     ) : null}

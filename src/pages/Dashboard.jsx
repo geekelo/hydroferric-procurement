@@ -1,7 +1,7 @@
 import {
   currentUser,
   requestById,
-  decidedItems,
+  assignedItems,
   pendingItems,
   personName,
 } from '../domain/selectors.js'
@@ -10,59 +10,177 @@ import { formatWhen } from '../lib/format.js'
 import { StepDocuments } from '../components/Documents.jsx'
 import { approvalBlock, firstStageApprovalBlock, menuComments } from '../domain/documents.js'
 import { VerificationCard } from '../components/Verification.jsx'
-import { hasPrivilege } from '../domain/privileges.js'
-import { flaggedNavCount } from '../domain/flags.js'
+import { flaggedRequests, pendingFlagRequests } from '../domain/flags.js'
+import { canSeeEditRequests, pendingEditRequests } from '../domain/edits.js'
+import { dismissalsOf, inboxDateInRange, isDismissed, unreadNotificationCount, visibleNotifications } from '../domain/inbox.js'
 import { Comments } from './Comments.jsx'
 import { Flagged } from './Flagged.jsx'
 import { DecisionForm, Empty, PageHead } from '../components/ui.jsx'
 import { useState } from 'react'
 
-export function Desk({ tab = 'pending' }) {
-  const { state } = useStore()
+function dismissAssigned(store, item) {
+  store.dismissItem({
+    kind: 'assigned',
+    targetId: item.id,
+    title: item.title,
+    detail: item.detail,
+    href: item.href,
+    sourceAt: item.sourceAt,
+  })
+}
+
+function DismissButton({ onClick }) {
+  return <button className="btn btn-small btn-ghost" type="button" onClick={onClick}>Dismiss</button>
+}
+
+export function Notifications({ tab = '' }) {
+  const store = useStore()
+  const { state, readNotifications, readNotification } = store
   const user = currentUser(state)
-  const verifying = user.role === 'verifier'
-  const showPending = hasPrivilege(user, 'see_pending')
-  const showDone = hasPrivilege(user, 'see_done')
-  const active = tab === 'done' && showDone ? 'done' : showPending ? 'pending' : 'done'
+  const notes = visibleNotifications(state, user)
+  const unread = unreadNotificationCount(state, user)
+  const assigned = assignedItems(state, user).filter((item) => !isDismissed(state, user, 'assigned', item.id))
+  const openComments = menuComments(state, user).filter((comment) => !comment.resolved && !isDismissed(state, user, 'comment', comment.id)).length
+  const flagged = flaggedInboxCount(state, user)
+  const dismissed = dismissalsOf(state, user)
+  const active = ['assigned', 'comments', 'flagged', 'dismissed'].includes(tab) ? tab : 'inbox'
+  const tabs = [
+    { id: 'inbox', href: '#/notifications', label: 'Notifications', count: unread },
+    { id: 'assigned', href: '#/notifications?tab=assigned', label: 'Assigned', count: assigned.length },
+    { id: 'comments', href: '#/notifications?tab=comments', label: 'Comments', count: openComments },
+    { id: 'flagged', href: '#/notifications?tab=flagged', label: 'Flagged', count: flagged },
+    { id: 'dismissed', href: '#/notifications?tab=dismissed', label: 'Dismissed', count: dismissed.length },
+  ]
   return (
     <>
-      <PageHead
-        kicker={verifying ? 'Verifying' : 'Approving'}
-        title="Tasks"
-        lead={active === 'done'
-          ? (verifying ? 'Delivery confirmations you have already recorded.' : 'Decisions and stage reviews you have already recorded.')
-          : (verifying ? 'Delivery checklists waiting for your confirmation.' : 'Items waiting for your decision.')}
-      />
-      <div className="cm-tabs desk-tabs" role="tablist" aria-label="Tasks">
-        {showPending ? <a className={`cm-tab ${active === 'pending' ? 'on' : ''}`} href="#/desk" role="tab" aria-selected={active === 'pending'}>PENDING</a> : null}
-        {showDone ? <a className={`cm-tab ${active === 'done' ? 'on' : ''}`} href="#/desk/done" role="tab" aria-selected={active === 'done'}>DONE</a> : null}
+      <PageHead kicker="Inbox" title="Notifications" lead="Updates on requisitions, approvals and payments that involve you. Assigned requests and documents, comments, flagged items and dismissed items sit on their own tabs.">
+        {active === 'inbox' && unread ? <button className="btn btn-ghost" type="button" onClick={readNotifications}>Mark all read</button> : null}
+      </PageHead>
+      <div className="cm-tabs" role="tablist" aria-label="Notification lists">
+        {tabs.map((item) => (
+          <a
+            key={item.id}
+            className={`cm-tab ${active === item.id ? 'on' : ''} ${item.count ? 'alert' : ''}`}
+            href={item.href}
+            role="tab"
+            aria-selected={active === item.id}
+          >
+            {item.label} ({item.count})
+          </a>
+        ))}
       </div>
-      {active === 'done' ? <DoneList /> : <PendingList />}
+      {active === 'assigned' ? <AssignedList /> : null}
+      {active === 'comments' ? <Comments embedded /> : null}
+      {active === 'flagged' ? <Flagged embedded /> : null}
+      {active === 'dismissed' ? <DismissedList /> : null}
+      {active === 'inbox' ? (
+        notes.length ? (
+          <section className="card card-pad">
+            {notes.map((item) => (
+              <div key={item.id} className={`inbox-row ${item.read ? '' : 'unread-row'}`}>
+                <a className="task" href={item.href} onClick={() => readNotification(item.id)}>
+                  <strong>{item.title}</strong>
+                  <span>{item.body}</span>
+                  <span>{formatWhen(item.at)}</span>
+                </a>
+                <DismissButton onClick={() => store.dismissItem({
+                  kind: 'notification',
+                  targetId: item.id,
+                  title: item.title,
+                  detail: item.body,
+                  href: item.href,
+                  sourceAt: item.at,
+                })} />
+              </div>
+            ))}
+          </section>
+        ) : <Empty title="No Notifications" />
+      ) : null}
     </>
   )
 }
 
-export function Pending() {
-  return <Desk tab="pending" />
+function flaggedInboxCount(state, user) {
+  const flagged = flaggedRequests(state, user).filter((request) => !isDismissed(state, user, 'flagged', request.id)).length
+  const requests = pendingFlagRequests(state, user).filter((item) => !isDismissed(state, user, 'flagged', `flagreq-${item.id}`)).length
+  const edits = canSeeEditRequests(user)
+    ? pendingEditRequests(state, user).filter((item) => !isDismissed(state, user, 'flagged', `editreq-${item.id}`)).length
+    : 0
+  return flagged + requests + edits
 }
 
-function PendingList() {
+function AssignedList() {
+  const store = useStore()
+  const { state } = store
+  const user = currentUser(state)
+  const pending = new Map(pendingItems(state, user).map((item) => [item.id, item]))
+  const rows = assignedItems(state, user).filter((item) => !isDismissed(state, user, 'assigned', item.id))
+  if (!rows.length) {
+    return <Empty title="Nothing Assigned" text="When a request or document is assigned to you, it will appear here." />
+  }
+  return (
+    <div className="stack">
+      {rows.map((item) => {
+        const task = pending.get(item.id)
+        if (task) {
+          return (
+            <div key={item.id} className="assigned-card">
+              <PendingCard task={task} />
+              <div className="inbox-actions">
+                <DismissButton onClick={() => dismissAssigned(store, item)} />
+              </div>
+            </div>
+          )
+        }
+        return (
+          <article key={item.id} className="card card-pad inbox-row">
+            <a className="task" href={item.href}>
+              <strong>{item.title}</strong>
+              <span>{item.detail}</span>
+              {item.sourceAt ? <span>{formatWhen(item.sourceAt)}</span> : null}
+            </a>
+            <DismissButton onClick={() => dismissAssigned(store, item)} />
+          </article>
+        )
+      })}
+    </div>
+  )
+}
+
+function DismissedList() {
   const { state } = useStore()
   const user = currentUser(state)
-  const tasks = pendingItems(state, user)
-  const verifying = user.role === 'verifier'
-  return tasks.length ? (
-    <div className="stack">
-      {tasks.map((task) => <PendingCard key={task.id} task={task} />)}
-    </div>
-  ) : (
-    <Empty
-      title="Nothing Is Pending"
-      text={verifying
-        ? 'When accounts hold an invoice for delivery confirmation, the checklist will appear here.'
-        : 'When a requisition, quotation, payment, delivery or assigned stage reaches you, it will appear here.'}
-    />
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const rows = dismissalsOf(state, user)
+    .filter((item) => inboxDateInRange(item.sourceAt || item.at, from, to))
+    .sort((a, b) => String(b.sourceAt || b.at || '').localeCompare(String(a.sourceAt || a.at || '')))
+  return (
+    <>
+      <div className="filters dismissed-filters">
+        <label className="filter-date">From<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} aria-label="Notification date from" /></label>
+        <label className="filter-date">To<input type="date" value={to} onChange={(event) => setTo(event.target.value)} aria-label="Notification date to" /></label>
+      </div>
+      {rows.length ? (
+        <section className="card card-pad">
+          {rows.map((item) => (
+            <a key={item.id} className="task" href={item.href || '#/notifications'}>
+              <strong>{item.title}</strong>
+              <span>{kindLabel(item.kind)}{item.detail ? ` · ${item.detail}` : ''}</span>
+              <span>{formatWhen(item.sourceAt || item.at)}</span>
+            </a>
+          ))}
+        </section>
+      ) : <Empty title="No Dismissed Items" text="Dismissed assigned items, notifications, comments and flagged items appear here. Filter by the date of the notification." />}
+    </>
   )
+}
+
+function kindLabel(kind) {
+  if (kind === 'assigned') return 'Assigned'
+  if (kind === 'comment') return 'Comment'
+  if (kind === 'flagged') return 'Flagged'
+  return 'Notification'
 }
 
 function taskRequest(state, task) {
@@ -124,75 +242,6 @@ function PendingCard({ task }) {
         <DecisionForm comment={comment} setComment={setComment} approveLabel="Approve increase" note={block} approveDisabled={Boolean(block)} onApprove={() => store.decideIncrease(task.recordId, 'approve', comment)} onReject={() => store.decideIncrease(task.recordId, 'reject', comment)} />
       ) : null}
     </article>
-  )
-}
-
-export function Done() {
-  return <Desk tab="done" />
-}
-
-function DoneList() {
-  const { state } = useStore()
-  const user = currentUser(state)
-  const rows = decidedItems(state, user)
-  return rows.length ? (
-    <section className="card card-pad">
-      {rows.map((row) => (
-        <a key={row.id} className="task" href={row.href}>
-          <strong>{row.title}</strong>
-          <span>{row.detail} · {formatWhen(row.at)}</span>
-        </a>
-      ))}
-    </section>
-  ) : <Empty title="No Decisions Yet" />
-}
-
-export function Notifications({ tab = '' }) {
-  const { state, readNotifications, readNotification } = useStore()
-  const user = currentUser(state)
-  const notes = state.notifications.filter((item) => item.userId === user.id)
-  const unread = notes.filter((item) => !item.read).length
-  const openComments = menuComments(state, user).filter((comment) => !comment.resolved).length
-  const flagged = flaggedNavCount(state, user)
-  const active = tab === 'comments' || tab === 'flagged' ? tab : 'inbox'
-  const tabs = [
-    { id: 'inbox', href: '#/notifications', label: 'Notifications', count: unread },
-    { id: 'comments', href: '#/notifications?tab=comments', label: 'Comments', count: openComments },
-    { id: 'flagged', href: '#/notifications?tab=flagged', label: 'Flagged', count: flagged },
-  ]
-  return (
-    <>
-      <PageHead kicker="Inbox" title="Notifications" lead="Updates on requisitions, approvals and payments that involve you. Comments and flagged requests sit on their own tabs.">
-        {active === 'inbox' && unread ? <button className="btn btn-ghost" type="button" onClick={readNotifications}>Mark all read</button> : null}
-      </PageHead>
-      <div className="cm-tabs" role="tablist" aria-label="Notification lists">
-        {tabs.map((item) => (
-          <a
-            key={item.id}
-            className={`cm-tab ${active === item.id ? 'on' : ''} ${item.count ? 'alert' : ''}`}
-            href={item.href}
-            role="tab"
-            aria-selected={active === item.id}
-          >
-            {item.label} ({item.count})
-          </a>
-        ))}
-      </div>
-      {active === 'comments' ? <Comments embedded /> : null}
-      {active === 'flagged' ? <Flagged embedded /> : null}
-      {active === 'inbox' ? (
-        notes.length ? (
-          <section className="card card-pad">
-            {notes.map((item) => (
-              <a key={item.id} className={`task ${item.read ? '' : 'unread-row'}`} href={item.href} onClick={() => readNotification(item.id)}>
-                <strong>{item.title}</strong>
-                <span>{item.body}</span>
-              </a>
-            ))}
-          </section>
-        ) : <Empty title="No Notifications" />
-      ) : null}
-    </>
   )
 }
 

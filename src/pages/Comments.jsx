@@ -3,6 +3,7 @@ import { canResolveRequestComments, commentRequestHref, menuComments } from '../
 import { projectPageHash } from '../domain/projects.js'
 import { commentIsLeadership } from '../domain/flags.js'
 import { currentUser, personName } from '../domain/selectors.js'
+import { isDismissed } from '../domain/inbox.js'
 import { useStore } from '../domain/store.jsx'
 import { ResolveNoteForm } from '../components/Documents.jsx'
 import { Icon } from '../components/Icons.jsx'
@@ -16,7 +17,7 @@ export function Comments({ embedded = false }) {
   const store = useStore()
   const { state } = store
   const user = currentUser(state)
-  const rows = menuComments(state, user)
+  const rows = menuComments(state, user).filter((comment) => !isDismissed(state, user, 'comment', comment.id))
   const open = rows.filter((comment) => !comment.resolved)
   const resolved = rows.filter((comment) => comment.resolved && !comment.archived)
   const archived = rows.filter((comment) => comment.resolved && comment.archived)
@@ -182,6 +183,20 @@ function CommentItem({ state, user, store, comment, mode }) {
         </div>
 
         <div className="cm-actions">
+          <button
+            className="btn btn-small btn-ghost"
+            type="button"
+            onClick={() => store.dismissItem({
+              kind: 'comment',
+              targetId: comment.id,
+              title: `${comment.request.number} comment`,
+              detail: comment.text,
+              href: commentRequestHref(comment),
+              sourceAt: comment.at,
+            })}
+          >
+            Dismiss
+          </button>
           {mode === 'new' ? (
             canManage ? (
               <button className="btn btn-primary cm-resolve-btn" type="button" aria-expanded={resolving} onClick={() => setResolving((value) => !value)}>

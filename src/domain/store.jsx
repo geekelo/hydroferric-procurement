@@ -69,6 +69,7 @@ function deskOnlyState(users) {
     schedules: [],
     payments: [],
     notifications: [],
+    dismissals: [],
     audit: [],
     flash: null,
   }
@@ -103,6 +104,7 @@ function LocalStoreProvider({ children }) {
       logout: () => dispatch({ type: 'logout' }),
       readNotifications: () => dispatch({ type: 'read-notifications' }),
       readNotification: (id) => dispatch({ type: 'read-notification', id }),
+      dismissItem: (payload) => dispatch({ type: 'dismiss-item', ...payload }),
       saveRequest: (request) => dispatch({ type: 'save-request', request }),
       submitRequest: (id) => dispatch({ type: 'submit-request', id }),
       decideRequest: (id, decision, comment) => dispatch({ type: 'decide-request', id, decision, comment }),
@@ -316,6 +318,7 @@ function ApiStoreProvider({ children }) {
       },
       readNotifications: () => { void run({ type: 'read-notifications' }) },
       readNotification: (id) => { void run({ type: 'read-notification', id }) },
+      dismissItem: (payload) => { void run({ type: 'dismiss-item', ...payload }) },
       saveRequest: (request) => { void run({ type: 'save-request', request }) },
       submitRequest: (id) => { void run({ type: 'submit-request', id }) },
       decideRequest: (id, decision, comment) => { void run({ type: 'decide-request', id, decision, comment }) },
