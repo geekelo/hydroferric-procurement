@@ -314,7 +314,9 @@ function assignedStageReviews(state, user) {
         type: 'document',
         recordId: request.id,
         stepId: step.id,
-        title: `${request.number} · ${step.label}`,
+        title: step.label,
+        stageLabel: step.label,
+        requestNumber: request.number,
         detail: reviewed
           ? `${step.decision === 'rejected' ? 'Disapproved' : 'Reviewed'} · ${request.title}`
           : waiting
@@ -370,7 +372,8 @@ export function assignedItems(state, user) {
       kind: 'request',
       type: request.status === 'recommended' ? 'quotation' : 'request',
       recordId: request.id,
-      title: `${request.number} · ${request.title}`,
+      title: request.title,
+      requestNumber: request.number,
       detail: 'Request assigned to you',
       href: `#/requests/${request.id}`,
       sourceAt: request.updatedAt || request.createdAt,
@@ -381,9 +384,11 @@ export function assignedItems(state, user) {
     if (task.type === 'document') continue
     const request = task.type === 'request' || task.type === 'quotation' ? requestById(state, task.recordId) : null
     const verification = task.type === 'verify' ? (state.verifications || []).find((item) => item.id === task.recordId) : null
+    const verificationRequest = verification ? requestById(state, verification.requestId) : null
     push({
       ...task,
       kind: task.type === 'document' ? 'document' : 'request',
+      requestNumber: request?.number || verificationRequest?.number || '',
       sourceAt: request?.updatedAt || request?.createdAt || verification?.assignedAt || verification?.createdAt || '',
     })
   }

@@ -1297,6 +1297,11 @@ p { margin: 0; }
 .inbox-row .task { flex: 1; min-width: 0; }
 .inbox-actions { display: flex; justify-content: flex-end; margin-top: -8px; }
 .assigned-card { display: flex; flex-direction: column; gap: 8px; }
+.assigned-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.assigned-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.assigned-copy strong { overflow-wrap: anywhere; }
+.assigned-copy span { color: var(--muted); }
+.assigned-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .dismissed-filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; }
 .person {
   display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center;
@@ -1470,6 +1475,8 @@ p { margin: 0; }
   .nav-link { min-height: 44px; }
   .btn { min-height: 44px; }
   .btn-small { min-height: 36px; }
+  .assigned-row { flex-wrap: wrap; }
+  .assigned-actions { width: 100%; justify-content: flex-end; }
   input[type="file"] { max-width: 100%; }
   .login-hero { padding-top: 28px; padding-bottom: 28px; }
   .login-hero h1 { font-size: 2rem; }

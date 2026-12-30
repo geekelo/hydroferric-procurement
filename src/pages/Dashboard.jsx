@@ -1,28 +1,25 @@
 import {
   currentUser,
-  requestById,
   assignedItems,
-  pendingItems,
   personName,
 } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { formatWhen } from '../lib/format.js'
-import { StepDocuments } from '../components/Documents.jsx'
-import { approvalBlock, firstStageApprovalBlock, menuComments } from '../domain/documents.js'
-import { VerificationCard } from '../components/Verification.jsx'
+import { menuComments } from '../domain/documents.js'
 import { flaggedRequests, pendingFlagRequests } from '../domain/flags.js'
 import { canSeeEditRequests, pendingEditRequests } from '../domain/edits.js'
 import { dismissalsOf, inboxDateInRange, isDismissed, unreadNotificationCount, visibleNotifications } from '../domain/inbox.js'
 import { Comments } from './Comments.jsx'
 import { Flagged } from './Flagged.jsx'
-import { DecisionForm, Empty, PageHead } from '../components/ui.jsx'
+import { Empty, PageHead } from '../components/ui.jsx'
+import { Icon } from '../components/Icons.jsx'
 import { useState } from 'react'
 
 function dismissAssigned(store, item) {
   store.dismissItem({
     kind: 'assigned',
     targetId: item.id,
-    title: item.title,
+    title: item.requestNumber && (item.stageLabel || item.title) ? `${item.requestNumber} · ${item.stageLabel || item.title}` : item.title,
     detail: item.detail,
     href: item.href,
     sourceAt: item.sourceAt,
@@ -113,36 +110,24 @@ function AssignedList() {
   const store = useStore()
   const { state } = store
   const user = currentUser(state)
-  const pending = new Map(pendingItems(state, user).map((item) => [item.id, item]))
   const rows = assignedItems(state, user).filter((item) => !isDismissed(state, user, 'assigned', item.id))
   if (!rows.length) {
     return <Empty title="Nothing Assigned" text="When a request or document is assigned to you, it will appear here." />
   }
   return (
     <div className="stack">
-      {rows.map((item) => {
-        const task = pending.get(item.id)
-        if (task) {
-          return (
-            <div key={item.id} className="assigned-card">
-              <PendingCard task={task} />
-              <div className="inbox-actions">
-                <DismissButton onClick={() => dismissAssigned(store, item)} />
-              </div>
-            </div>
-          )
-        }
-        return (
-          <article key={item.id} className="card card-pad inbox-row">
-            <a className="task" href={item.href}>
-              <strong>{item.title}</strong>
-              <span>{item.detail}</span>
-              {item.sourceAt ? <span>{formatWhen(item.sourceAt)}</span> : null}
-            </a>
+      {rows.map((item) => (
+        <article key={item.id} className="card card-pad assigned-row">
+          <div className="assigned-copy">
+            <strong>{item.stageLabel || item.title}</strong>
+            {item.requestNumber ? <span>{item.requestNumber}</span> : null}
+          </div>
+          <div className="assigned-actions">
+            <a className="btn btn-small btn-primary" href={item.href}><Icon name="external" size={16} /> Open</a>
             <DismissButton onClick={() => dismissAssigned(store, item)} />
-          </article>
-        )
-      })}
+          </div>
+        </article>
+      ))}
     </div>
   )
 }
@@ -181,68 +166,6 @@ function kindLabel(kind) {
   if (kind === 'comment') return 'Comment'
   if (kind === 'flagged') return 'Flagged'
   return 'Notification'
-}
-
-function taskRequest(state, task) {
-  if (task.type === 'request' || task.type === 'quotation' || task.type === 'document') return requestById(state, task.recordId)
-  if (task.type === 'increase') return requestById(state, state.orders.find((order) => order.id === task.recordId)?.requestId)
-  return null
-}
-
-function taskBlock(state, task) {
-  if (task.type === 'request') return firstStageApprovalBlock(state, taskRequest(state, task))
-  if (task.type === 'quotation') return approvalBlock(state, taskRequest(state, task), 'quotation')
-  if (task.type === 'increase') return approvalBlock(state, taskRequest(state, task), 'po_waybill')
-  if (task.type === 'schedule') {
-    const schedule = state.schedules.find((item) => item.id === task.recordId)
-    for (const line of schedule?.lines || []) {
-      const invoice = state.invoices.find((item) => item.id === line.invoiceId)
-      const block = approvalBlock(state, requestById(state, invoice?.requestId), 'mobilization')
-      if (block) return block
-    }
-  }
-  return ''
-}
-
-function PendingCard({ task }) {
-  const store = useStore()
-  const [comment, setComment] = useState('')
-  const block = taskBlock(store.state, task)
-  const request = taskRequest(store.state, task)
-  if (task.type === 'verify') {
-    const verification = store.state.verifications.find((item) => item.id === task.recordId)
-    if (!verification) return null
-    return (
-      <VerificationCard
-        verification={verification}
-        user={currentUser(store.state)}
-        assignee={personName(store.state, verification.assigneeId)}
-        saveVerification={store.saveVerification}
-      />
-    )
-  }
-  return (
-    <article className="card card-pad stack">
-      <div className="card-head">
-        <h2>{task.title}</h2>
-        <a href={task.href}>Open</a>
-      </div>
-      {request ? <StepDocuments request={request} through={task.type === 'quotation' ? 'quotation' : task.type === 'increase' ? 'po_waybill' : task.type === 'schedule' ? 'mobilization' : 'request'} /> : null}
-      <p>{task.detail}</p>
-      {task.type === 'request' ? (
-        <DecisionForm comment={comment} setComment={setComment} approveLabel="Approve" note={block} approveDisabled={Boolean(block)} onApprove={() => store.decideRequest(task.recordId, 'approve', comment)} onReturn={() => store.decideRequest(task.recordId, 'return', comment)} onReject={() => store.decideRequest(task.recordId, 'reject', comment)} />
-      ) : null}
-      {task.type === 'quotation' ? (
-        <DecisionForm comment={comment} setComment={setComment} approveLabel="Approve and issue order" note={block || 'Approval issues the numbered purchase order.'} approveDisabled={Boolean(block)} onApprove={() => store.decideQuotation(task.recordId, 'approve', comment)} onReject={() => store.decideQuotation(task.recordId, 'reject', comment)} />
-      ) : null}
-      {task.type === 'schedule' ? (
-        <DecisionForm comment={comment} setComment={setComment} approveLabel="Authorise" note={block || 'This records the payment. It does not send a bank transfer.'} approveDisabled={Boolean(block)} onApprove={() => store.decideSchedule(task.recordId, 'approve', comment)} onReject={() => store.decideSchedule(task.recordId, 'reject', comment)} />
-      ) : null}
-      {task.type === 'increase' ? (
-        <DecisionForm comment={comment} setComment={setComment} approveLabel="Approve increase" note={block} approveDisabled={Boolean(block)} onApprove={() => store.decideIncrease(task.recordId, 'approve', comment)} onReject={() => store.decideIncrease(task.recordId, 'reject', comment)} />
-      ) : null}
-    </article>
-  )
 }
 
 export function Activity() {

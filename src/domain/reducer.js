@@ -373,6 +373,11 @@ function approveFlowStep(state, { projectId, requestId, stepId }) {
       href: `#/requests/${nextRequest.id}`,
     })
   }
+  nextState = notifyRequestParties(nextState, nextRequest, {
+    title: `${request.number} Stage Approved`,
+    body: `${step.label} was approved.`,
+    href: `#/requests/${request.id}`,
+  })
   return flash(
     nextState,
     'good',
@@ -407,8 +412,14 @@ function rejectFlowStep(state, { projectId, requestId, stepId, reason }) {
     'Document stage disapproved',
     `${step.label}: ${note}`,
   )
+  let nextState = audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Document stage disapproved', 'request', requestId, `${request.number}: ${step.label}`)
+  nextState = notifyRequestParties(nextState, nextRequest, {
+    title: `${request.number} Stage Disapproved`,
+    body: `${step.label} was disapproved. ${note}`,
+    href: `#/requests/${request.id}`,
+  })
   return flash(
-    audit({ ...state, requests: mapById(state.requests, request.id, () => nextRequest) }, 'Document stage disapproved', 'request', requestId, `${request.number}: ${step.label}`),
+    nextState,
     'good',
     `${step.label} disapproved.`,
   )
@@ -651,6 +662,10 @@ function notify(state, userIds, note) {
     ...note,
   }))
   return { ...state, notifications: [...items, ...state.notifications].slice(0, 250) }
+}
+
+function notifyRequestParties(state, request, note) {
+  return notify(state, [requestOfficerId(request), request?.requesterId], note)
 }
 
 const DISMISS_KINDS = new Set(['notification', 'assigned', 'comment', 'flagged'])
