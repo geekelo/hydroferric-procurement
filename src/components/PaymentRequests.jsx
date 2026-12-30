@@ -723,7 +723,9 @@ function PaymentRequestItem({
   onDeletePayment,
 }) {
   const [open, setOpen] = useState(false)
+  const [instancesOpen, setInstancesOpen] = useState(false)
   const detailsId = `payreq-details-${item.id}`
+  const instancesId = `payreq-instances-${item.id}`
   const canDelete = !locked && canDeletePaymentRequest(user, request, item)
   const canSchedule = !locked && canSchedulePaymentRequest(user, request, item)
   const canReturn = !locked && canReturnPaymentRequestRecord(user, request, item)
@@ -764,24 +766,38 @@ function PaymentRequestItem({
       </header>
       <PaymentRequestDescription text={item.reason} />
       {instances.length ? (
-        <div className="payreq-instance-list">
-          {instances.map((instance) => (
-            <div key={instance.id} className="payreq-instance">
-              <div>
-                <strong>{instance.number}</strong>
-                <span className="muted">{formatDate(instance.scheduleDate || instance.expectedDate)} · {money(instance.amount)}</span>
-                {instance.status === 'declined' && instance.returnNote ? <span className="muted">{instance.returnNote}</span> : null}
-                {instance.paymentId && !paymentIsDeleted(instance) && instance.status !== 'declined' ? <a href={`#/payments/${instance.paymentId}`}>Open payment</a> : null}
-                {instance.status === 'disbursed' && instance.receiptName ? (
-                  <span>
-                    {instance.receiptName}
-                    {instance.receiptFileId ? <FileActions fileId={instance.receiptFileId} name={instance.receiptName} type={instance.receiptType} compact /> : null}
-                  </span>
-                ) : null}
-              </div>
-              <StatusBadge map={PAYMENT_INSTANCE_STATUS} status={paymentInstanceDisplayStatus(instance)} />
+        <div className="payreq-instance-fold">
+          <button
+            className="payreq-instance-toggle"
+            type="button"
+            aria-expanded={instancesOpen}
+            aria-controls={instancesId}
+            onClick={() => setInstancesOpen((value) => !value)}
+          >
+            <span>{`${instances.length} instance${instances.length === 1 ? '' : 's'}`}</span>
+            <Icon name={instancesOpen ? 'chevronup' : 'chevron'} size={16} />
+          </button>
+          {instancesOpen ? (
+            <div id={instancesId} className="payreq-instance-list">
+              {instances.map((instance) => (
+                <div key={instance.id} className="payreq-instance">
+                  <div>
+                    <strong>{instance.number}</strong>
+                    <span className="muted">{formatDate(instance.scheduleDate || instance.expectedDate)} · {money(instance.amount)}</span>
+                    {instance.status === 'declined' && instance.returnNote ? <span className="muted">{instance.returnNote}</span> : null}
+                    {instance.paymentId && !paymentIsDeleted(instance) && instance.status !== 'declined' ? <a href={`#/payments/${instance.paymentId}`}>Open payment</a> : null}
+                    {instance.status === 'disbursed' && instance.receiptName ? (
+                      <span>
+                        {instance.receiptName}
+                        {instance.receiptFileId ? <FileActions fileId={instance.receiptFileId} name={instance.receiptName} type={instance.receiptType} compact /> : null}
+                      </span>
+                    ) : null}
+                  </div>
+                  <StatusBadge map={PAYMENT_INSTANCE_STATUS} status={paymentInstanceDisplayStatus(instance)} />
+                </div>
+              ))}
             </div>
-          ))}
+          ) : null}
         </div>
       ) : null}
       {hasActions ? (

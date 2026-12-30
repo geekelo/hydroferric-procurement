@@ -30,6 +30,7 @@ import { currentUser, personName, projectById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { formatDate, formatWhen, money } from '../lib/format.js'
 import { FileActions } from '../components/FileActions.jsx'
+import { Icon } from '../components/Icons.jsx'
 import { PaymentRequestDeskActions, paymentRequestFullRequestHash } from '../components/PaymentRequests.jsx'
 import { Empty, Notice, PageHead, StatusBadge } from '../components/ui.jsx'
 
@@ -43,6 +44,7 @@ export function PaymentRequests({ tab = 'pending' }) {
   const user = currentUser(state)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
+  const [openInstances, setOpenInstances] = useState({})
   const returnedTab = tab === 'returned'
   const confirmedTab = confirmedTabOf(tab)
   const pendingTab = !returnedTab && !confirmedTab
@@ -145,11 +147,24 @@ export function PaymentRequests({ tab = 'pending' }) {
                     {confirmedTab ? <td data-label="Account"><StatusBadge map={PAYMENT_ACCOUNT_STATUS} status={accountStatus} /></td> : null}
                     {confirmedTab ? (
                       <td data-label="Instances">
-                        {instances.length ? instances.map((instance) => (
-                          <span key={instance.id} className="payreq-instance-chip">
-                            {instance.number} · {PAYMENT_INSTANCE_STATUS[paymentInstanceDisplayStatus(instance)]?.label || instance.status}
-                          </span>
-                        )) : '—'}
+                        {instances.length ? (
+                          <div className="payreq-instance-fold">
+                            <button
+                              className="payreq-instance-toggle"
+                              type="button"
+                              aria-expanded={Boolean(openInstances[item.id])}
+                              onClick={() => setOpenInstances((current) => ({ ...current, [item.id]: !current[item.id] }))}
+                            >
+                              <span>{`${instances.length} instance${instances.length === 1 ? '' : 's'}`}</span>
+                              <Icon name={openInstances[item.id] ? 'chevronup' : 'chevron'} size={16} />
+                            </button>
+                            {openInstances[item.id] ? instances.map((instance) => (
+                              <span key={instance.id} className="payreq-instance-chip">
+                                {instance.number} · {PAYMENT_INSTANCE_STATUS[paymentInstanceDisplayStatus(instance)]?.label || instance.status}
+                              </span>
+                            )) : null}
+                          </div>
+                        ) : '—'}
                       </td>
                     ) : null}
                     <td data-label="Expected">{formatDate(item.expectedDate)}</td>
@@ -179,6 +194,7 @@ export function PaymentRequestDetail({ id, tab = 'pending' }) {
   const store = useStore()
   const { state } = store
   const user = currentUser(state)
+  const [instancesOpen, setInstancesOpen] = useState(false)
   const found = allPaymentRequests(state).find((row) => row.id === id)
   const request = found ? (state.requests || []).find((row) => row.id === found.requestId) : null
   const item = found && request && isPaymentRequestInstance(found) ? (paymentRequestParentOf(request, found) || found) : found
@@ -240,28 +256,40 @@ export function PaymentRequestDetail({ id, tab = 'pending' }) {
       </article>
       {instances.length ? (
         <article className="card card-pad">
-          <h2>Payment Instances</h2>
-          <div className="payreq-instance-list">
-            {instances.map((instance) => {
-              const instanceStatus = paymentInstanceDisplayStatus(instance)
-              return (
-                <div key={instance.id} className="payreq-instance">
-                  <div>
-                    <strong>{instance.number}</strong>
-                    <span className="muted">{formatDate(instance.scheduleDate || instance.expectedDate)} · {money(instance.amount)}</span>
-                    {instance.status === 'declined' && instance.returnNote ? <span className="muted">{instance.returnNote}</span> : null}
-                    {instance.paymentId && !paymentIsDeleted(instance) && instance.status !== 'declined' ? <a href={`#/payments/${instance.paymentId}`}>Open payment</a> : null}
-                    {instance.status === 'disbursed' && instance.receiptName ? (
-                      <span>
-                        {instance.receiptName}
-                        {instance.receiptFileId ? <FileActions fileId={instance.receiptFileId} name={instance.receiptName} type={instance.receiptType} compact /> : null}
-                      </span>
-                    ) : null}
-                  </div>
-                  <StatusBadge map={PAYMENT_INSTANCE_STATUS} status={instanceStatus} />
-                </div>
-              )
-            })}
+          <div className="payreq-instance-fold">
+            <button
+              className="payreq-instance-toggle"
+              type="button"
+              aria-expanded={instancesOpen}
+              onClick={() => setInstancesOpen((value) => !value)}
+            >
+              <span>Payment Instances · {instances.length}</span>
+              <Icon name={instancesOpen ? 'chevronup' : 'chevron'} size={16} />
+            </button>
+            {instancesOpen ? (
+              <div className="payreq-instance-list">
+                {instances.map((instance) => {
+                  const instanceStatus = paymentInstanceDisplayStatus(instance)
+                  return (
+                    <div key={instance.id} className="payreq-instance">
+                      <div>
+                        <strong>{instance.number}</strong>
+                        <span className="muted">{formatDate(instance.scheduleDate || instance.expectedDate)} · {money(instance.amount)}</span>
+                        {instance.status === 'declined' && instance.returnNote ? <span className="muted">{instance.returnNote}</span> : null}
+                        {instance.paymentId && !paymentIsDeleted(instance) && instance.status !== 'declined' ? <a href={`#/payments/${instance.paymentId}`}>Open payment</a> : null}
+                        {instance.status === 'disbursed' && instance.receiptName ? (
+                          <span>
+                            {instance.receiptName}
+                            {instance.receiptFileId ? <FileActions fileId={instance.receiptFileId} name={instance.receiptName} type={instance.receiptType} compact /> : null}
+                          </span>
+                        ) : null}
+                      </div>
+                      <StatusBadge map={PAYMENT_INSTANCE_STATUS} status={instanceStatus} />
+                    </div>
+                  )
+                })}
+              </div>
+            ) : null}
           </div>
         </article>
       ) : null}
