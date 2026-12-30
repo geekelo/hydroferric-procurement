@@ -208,10 +208,10 @@ export function myTasks(state, user) {
 
   for (const request of openableRequests(state, user)) {
     if ((request.oicId || request.requesterId) === user.id && (request.status === 'saved' || request.status === 'draft')) {
-      tasks.push({ id: `saved-${request.id}`, kind: 'work', type: 'saved', recordId: request.id, title: `Submit ${request.number}`, detail: request.title, href: `#/requests/${request.id}` })
+      tasks.push({ id: `saved-${request.id}`, kind: 'work', type: 'saved', recordId: request.id, title: `Open ${request.number}`, detail: request.title, href: `#/requests/${request.id}` })
     }
     if ((request.oicId || request.requesterId) === user.id && request.status === 'returned') {
-      tasks.push({ id: `return-${request.id}`, kind: 'work', type: 'returned', recordId: request.id, title: `Revise ${request.number}`, detail: 'Returned with comments. Update it and resubmit.', href: `#/requests/${request.id}/edit` })
+      tasks.push({ id: `return-${request.id}`, kind: 'work', type: 'returned', recordId: request.id, title: `Revise ${request.number}`, detail: 'Returned with comments. Update the request.', href: `#/requests/${request.id}/edit` })
     }
     const level = request.status === 'in_approval' ? pendingLevel(request.approval?.levels) : null
     if (level && userMayDecide(state, user, level, request) && !alreadyActed(request.approval.levels, user)) {

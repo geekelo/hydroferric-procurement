@@ -70,7 +70,6 @@ export function RequestDetail({ id }) {
 
   const canEdit = canDirectlyEditRequest(state, user, request)
   const canAskEdit = canRequestEdit(state, user, request)
-  const canSubmit = canEdit
   const canRemove = canDeleteRequest(user)
   const paymentRequestsReturn = paymentRequestsHashFromParam(new URLSearchParams((window.location.hash.split('?')[1] || '')).get('from') || '')
   const approvalCount = documentStepsFor(request).length
@@ -107,11 +106,6 @@ export function RequestDetail({ id }) {
           ) : null}
           {canAskEdit ? (
             <a className="btn btn-ghost" href={`#/requests/${request.id}/edit-request`}><Icon name="edit" size={16} /> Edit Request</a>
-          ) : null}
-          {canSubmit ? (
-            <button className="btn btn-primary" type="button" onClick={() => store.submitRequest(request.id)}>
-              {request.status === 'returned' ? 'Resubmit' : 'Submit'}
-            </button>
           ) : null}
           {canRemove ? (
             <button className="btn btn-danger" type="button" onClick={() => setConfirmDelete(true)}>Delete request</button>
@@ -173,8 +167,8 @@ export function RequestDetail({ id }) {
         ) : null}
       </article>
       {level && !locked ? <RequestDecision request={request} level={level} user={user} state={state} store={store} /> : null}
-      {requestIsSaved(request) ? <Notice>Saved. Add the first stage, approve it, then submit this request for approval.</Notice> : null}
-      {request.status === 'returned' ? <Notice tone="warn">Returned. Edit the request and resubmit so the approval chain can start again.</Notice> : null}
+      {requestIsSaved(request) ? <Notice>Saved. Add the first stage and approve it.</Notice> : null}
+      {request.status === 'returned' ? <Notice tone="warn">Returned. Edit the request from the comments.</Notice> : null}
       {request.status === 'approved' && canSource ? <Notice>Approved. Collect at least two supplier quotations, then recommend one.</Notice> : null}
       <QuoteBoard request={request} quotes={quotes} canSource={canSource} user={user} state={state} store={store} quoteLevel={locked ? null : quoteLevel} />
       <div className="rq-request-sections">

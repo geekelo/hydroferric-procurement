@@ -11,7 +11,7 @@ import { Empty, Field, FilesField, Notice, PageHead } from '../components/ui.jsx
 
 export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit' }) {
   const store = useStore()
-  const { state, saveRequest, submitRequest, requestEdit } = store
+  const { state, saveRequest, requestEdit } = store
   const user = currentUser(state)
   const existing = id ? requestById(state, id) : null
   const editingRequest = mode === 'edit-request'
@@ -72,7 +72,7 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
     return ''
   }
 
-  function save(andSubmit) {
+  function save() {
     const body = payload()
     const message = problem(body)
     setError(message)
@@ -82,14 +82,13 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
       return
     }
     saveRequest(body)
-    if (andSubmit && existing) submitRequest(existing.id)
   }
 
   const lead = editingRequest
     ? 'Propose the new details. The MD and the site admin see this Edit Request. If they approve it, the new details replace the current ones.'
     : existing?.status === 'returned'
-      ? 'Update the request from the comments, then resubmit. The approval chain starts again.'
-      : 'Save the request, then add the first stage and submit it for approval.'
+      ? 'Update the request from the comments.'
+      : 'Save the request, then add the first stage for approval.'
 
   return (
     <>
@@ -98,7 +97,7 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
         title={editingRequest ? `Edit Request · ${existing.number}` : existing ? `Edit ${existing.number}` : 'New Request'}
         lead={lead}
       />
-      <form className="card card-pad stack" onSubmit={(event) => { event.preventDefault(); save(false) }}>
+      <form className="card card-pad stack" onSubmit={(event) => { event.preventDefault(); save() }}>
         <div className="form-grid">
           <Field label="Title" className="span-2">
             <input value={title} onChange={(event) => setTitle(event.target.value)} required />
@@ -142,7 +141,6 @@ export function RequestForm({ id, projectId: preferredProject = '', mode = 'edit
         {error ? <Notice tone="bad">{error}</Notice> : null}
         <div className="btn-row">
           <button className="btn btn-primary" type="submit">{editingRequest ? 'Send Edit Request' : 'Save'}</button>
-          {existing && !editingRequest ? <button className="btn btn-ghost" type="button" onClick={() => save(true)}>Save and submit</button> : null}
         </div>
       </form>
     </>
