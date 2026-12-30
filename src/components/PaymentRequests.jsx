@@ -780,21 +780,7 @@ function PaymentRequestItem({
           {instancesOpen ? (
             <div id={instancesId} className="payreq-instance-list">
               {instances.map((instance) => (
-                <div key={instance.id} className="payreq-instance">
-                  <div>
-                    <strong>{instance.number}</strong>
-                    <span className="muted">{formatDate(instance.scheduleDate || instance.expectedDate)} · {money(instance.amount)}</span>
-                    {instance.status === 'declined' && instance.returnNote ? <span className="muted">{instance.returnNote}</span> : null}
-                    {instance.paymentId && !paymentIsDeleted(instance) && instance.status !== 'declined' ? <a href={`#/payments/${instance.paymentId}`}>Open payment</a> : null}
-                    {instance.status === 'disbursed' && instance.receiptName ? (
-                      <span>
-                        {instance.receiptName}
-                        {instance.receiptFileId ? <FileActions fileId={instance.receiptFileId} name={instance.receiptName} type={instance.receiptType} compact /> : null}
-                      </span>
-                    ) : null}
-                  </div>
-                  <StatusBadge map={PAYMENT_INSTANCE_STATUS} status={paymentInstanceDisplayStatus(instance)} />
-                </div>
+                <PaymentInstanceLine key={instance.id} instance={{ ...instance, requestId: instance.requestId || request.id }} />
               ))}
             </div>
           ) : null}
@@ -916,6 +902,34 @@ export function paymentRequestFullRequestHash(requestId, tab = 'open', extra = {
   const search = new URLSearchParams({ from: paymentRequestsFromParam(tab) })
   if (extra.addSchedule) search.set('addSchedule', extra.addSchedule)
   return `#/requests/${requestId}?${search.toString()}`
+}
+
+function paymentInstanceScheduleText(instance) {
+  if (instance.scheduleType === 'one-off') return `One time · ${formatDate(instance.scheduleDate || instance.expectedDate)}`
+  if (instance.scheduleType === 'immediate') return `Immediate · ${formatDate(instance.scheduleDate || instance.expectedDate)}`
+  return `${paymentScheduleLabel(instance)}${instance.scheduleDate ? ` · ${formatDate(instance.scheduleDate)}` : ''}`
+}
+
+export function PaymentInstanceLine({ instance }) {
+  const href = instance.paymentId && !paymentIsDeleted(instance) && instance.status !== 'declined'
+    ? `#/payments/${instance.paymentId}`
+    : instance.requestId
+      ? `#/requests/${instance.requestId}?tab=cash`
+      : ''
+  return (
+    <div className="payreq-instance-line">
+      {href ? <a className="link" href={href}>{instance.number}</a> : <strong>{instance.number}</strong>}
+      <span>{` · ${instance.vendorName || 'No vendor'} · ${money(instance.amount)} · ${paymentInstanceScheduleText(instance)}`}</span>
+      <span className="payreq-instance-status">{' · '}<StatusBadge map={PAYMENT_INSTANCE_STATUS} status={paymentInstanceDisplayStatus(instance)} /></span>
+      {instance.status === 'declined' && instance.returnNote ? <span className="muted">{instance.returnNote}</span> : null}
+      {instance.status === 'disbursed' && instance.receiptName ? (
+        <span>
+          {instance.receiptName}
+          {instance.receiptFileId ? <FileActions fileId={instance.receiptFileId} name={instance.receiptName} type={instance.receiptType} compact /> : null}
+        </span>
+      ) : null}
+    </div>
+  )
 }
 
 function VendorReviewLine({ review, state, showRequest = false }) {

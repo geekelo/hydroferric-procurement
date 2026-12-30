@@ -469,6 +469,10 @@ p { margin: 0; }
 .payreq-instance { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; }
 .payreq-instance .muted, .payreq-instance a { display: block; margin-top: 2px; }
 .payreq-instance-chip { display: block; }
+.payreq-instance-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; line-height: 1.45; }
+.payreq-instance-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.payreq-instance-line .muted { margin-left: 0; }
+.payreq-instance-row td { background: #f8fafc; padding-top: 8px; padding-bottom: 12px; }
 .payreq-instance-fold { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .payreq-instance-toggle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; background: #fff; color: var(--ink); font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
 .payreq-instance-toggle .ico { color: var(--purple-deep); flex: none; }
@@ -1482,6 +1486,9 @@ p { margin: 0; }
   .table td[data-label="Payment"] .btn-row { align-items: flex-end; }
   .table td[data-label="Instances"] { overflow: visible; }
   .table td[data-label="Instances"] .payreq-instance-fold { align-items: flex-end; }
+  .table tr.payreq-instance-row { padding-top: 4px; }
+  .table tr.payreq-instance-row td { text-align: left; overflow: visible; }
+  .table tr.payreq-instance-row td::before { content: none; }
   .table td.num { text-align: right; white-space: normal; }
   .table td::before {
     content: attr(data-label);

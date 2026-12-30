@@ -1,8 +1,7 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import {
   CONFIRMED_ACCOUNT_FILTERS,
   PAYMENT_ACCOUNT_STATUS,
-  PAYMENT_INSTANCE_STATUS,
   PAYMENT_REQUEST_STATUS,
   canAddAnotherSchedule,
   canResumeConfirmedPayment,
@@ -18,7 +17,6 @@ import {
   paymentRequestKindLabel,
   paymentRequestParentOf,
   paymentRequestReadyForAccounts,
-  paymentInstanceDisplayStatus,
   paymentRequestStageLabel,
   paymentRequestsListHash,
   paymentScheduleLabel,
@@ -29,9 +27,8 @@ import { requestPaymentsLocked } from '../domain/flags.js'
 import { currentUser, personName, projectById } from '../domain/selectors.js'
 import { useStore } from '../domain/store.jsx'
 import { formatDate, formatWhen, money } from '../lib/format.js'
-import { FileActions } from '../components/FileActions.jsx'
 import { Icon } from '../components/Icons.jsx'
-import { PaymentRequestDeskActions, paymentRequestFullRequestHash } from '../components/PaymentRequests.jsx'
+import { PaymentInstanceLine, PaymentRequestDeskActions, paymentRequestFullRequestHash } from '../components/PaymentRequests.jsx'
 import { Empty, Notice, PageHead, StatusBadge } from '../components/ui.jsx'
 
 function confirmedTabOf(tab) {
@@ -134,52 +131,60 @@ export function PaymentRequests({ tab = 'pending' }) {
                 const instances = confirmedTab ? paymentRequestInstances(request, item) : []
                 const accountStatus = confirmedTab ? paymentRequestAccountStatus(request, item) : ''
                 return (
-                  <tr key={item.id}>
-                    <td data-label="Number"><a className="link" href={paymentRequestDetailHash(item.id, confirmedTab ? 'confirmed' : tab)}>{item.number}</a></td>
-                    <td data-label="Request">
-                      <strong>{item.requestNumber}</strong>
-                      <span className="muted">{item.requestTitle} · {projectById(state, item.projectId)?.code}</span>
-                    </td>
-                    <td data-label="Vendor">{item.vendorName || '—'}</td>
-                    <td data-label="Type">{paymentRequestKindLabel(item.kind)}</td>
-                    <td data-label="Stage">{stage || '—'}</td>
-                    <td data-label="Status"><StatusBadge map={PAYMENT_REQUEST_STATUS} status={paymentRequestDisplayStatus(item)} /></td>
-                    {confirmedTab ? <td data-label="Account"><StatusBadge map={PAYMENT_ACCOUNT_STATUS} status={accountStatus} /></td> : null}
-                    {confirmedTab ? (
-                      <td data-label="Instances">
-                        {instances.length ? (
-                          <div className="payreq-instance-fold">
-                            <button
-                              className="payreq-instance-toggle"
-                              type="button"
-                              aria-expanded={Boolean(openInstances[item.id])}
-                              onClick={() => setOpenInstances((current) => ({ ...current, [item.id]: !current[item.id] }))}
-                            >
-                              <span>{`${instances.length} instance${instances.length === 1 ? '' : 's'}`}</span>
-                              <Icon name={openInstances[item.id] ? 'chevronup' : 'chevron'} size={16} />
-                            </button>
-                            {openInstances[item.id] ? instances.map((instance) => (
-                              <span key={instance.id} className="payreq-instance-chip">
-                                {instance.number} · {PAYMENT_INSTANCE_STATUS[paymentInstanceDisplayStatus(instance)]?.label || instance.status}
-                              </span>
-                            )) : null}
+                  <Fragment key={item.id}>
+                    <tr>
+                      <td data-label="Number"><a className="link" href={paymentRequestDetailHash(item.id, confirmedTab ? 'confirmed' : tab)}>{item.number}</a></td>
+                      <td data-label="Request">
+                        <strong>{item.requestNumber}</strong>
+                        <span className="muted">{item.requestTitle} · {projectById(state, item.projectId)?.code}</span>
+                      </td>
+                      <td data-label="Vendor">{item.vendorName || '—'}</td>
+                      <td data-label="Type">{paymentRequestKindLabel(item.kind)}</td>
+                      <td data-label="Stage">{stage || '—'}</td>
+                      <td data-label="Status"><StatusBadge map={PAYMENT_REQUEST_STATUS} status={paymentRequestDisplayStatus(item)} /></td>
+                      {confirmedTab ? <td data-label="Account"><StatusBadge map={PAYMENT_ACCOUNT_STATUS} status={accountStatus} /></td> : null}
+                      {confirmedTab ? (
+                        <td data-label="Instances">
+                          {instances.length ? (
+                            <div className="payreq-instance-fold">
+                              <button
+                                className="payreq-instance-toggle"
+                                type="button"
+                                aria-expanded={Boolean(openInstances[item.id])}
+                                onClick={() => setOpenInstances((current) => ({ ...current, [item.id]: !current[item.id] }))}
+                              >
+                                <span>{`${instances.length} instance${instances.length === 1 ? '' : 's'}`}</span>
+                                <Icon name={openInstances[item.id] ? 'chevronup' : 'chevron'} size={16} />
+                              </button>
+                            </div>
+                          ) : '—'}
+                        </td>
+                      ) : null}
+                      <td data-label="Expected">{formatDate(item.expectedDate)}</td>
+                      <td className="num" data-label="Amount">{money(item.amount)}</td>
+                      {confirmedTab ? (
+                        <td data-label="Payment">
+                          <div className="btn-row">
+                            {canStop ? <button className="btn btn-small btn-ghost" type="button" onClick={() => store.stopConfirmedPayment(item.requestId, item.id)}>Stop</button> : null}
+                            {canResume ? <button className="btn btn-small btn-primary" type="button" onClick={() => store.resumeConfirmedPayment(item.requestId, item.id)}>Resume</button> : null}
+                            {canAdd ? <a className="btn btn-small btn-primary" href={paymentRequestFullRequestHash(item.requestId, 'confirmed', { addSchedule: item.id })}>Add another schedule</a> : null}
+                            {!canStop && !canResume && !canAdd ? '—' : null}
                           </div>
-                        ) : '—'}
-                      </td>
+                        </td>
+                      ) : null}
+                    </tr>
+                    {confirmedTab && openInstances[item.id] && instances.length ? (
+                      <tr className="payreq-instance-row">
+                        <td colSpan={11}>
+                          <div className="payreq-instance-list">
+                            {instances.map((instance) => (
+                              <PaymentInstanceLine key={instance.id} instance={{ ...instance, requestId: instance.requestId || item.requestId }} />
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
                     ) : null}
-                    <td data-label="Expected">{formatDate(item.expectedDate)}</td>
-                    <td className="num" data-label="Amount">{money(item.amount)}</td>
-                    {confirmedTab ? (
-                      <td data-label="Payment">
-                        <div className="btn-row">
-                          {canStop ? <button className="btn btn-small btn-ghost" type="button" onClick={() => store.stopConfirmedPayment(item.requestId, item.id)}>Stop</button> : null}
-                          {canResume ? <button className="btn btn-small btn-primary" type="button" onClick={() => store.resumeConfirmedPayment(item.requestId, item.id)}>Resume</button> : null}
-                          {canAdd ? <a className="btn btn-small btn-primary" href={paymentRequestFullRequestHash(item.requestId, 'confirmed', { addSchedule: item.id })}>Add another schedule</a> : null}
-                          {!canStop && !canResume && !canAdd ? '—' : null}
-                        </div>
-                      </td>
-                    ) : null}
-                  </tr>
+                  </Fragment>
                 )
               })}
             </tbody>
@@ -268,26 +273,9 @@ export function PaymentRequestDetail({ id, tab = 'pending' }) {
             </button>
             {instancesOpen ? (
               <div className="payreq-instance-list">
-                {instances.map((instance) => {
-                  const instanceStatus = paymentInstanceDisplayStatus(instance)
-                  return (
-                    <div key={instance.id} className="payreq-instance">
-                      <div>
-                        <strong>{instance.number}</strong>
-                        <span className="muted">{formatDate(instance.scheduleDate || instance.expectedDate)} · {money(instance.amount)}</span>
-                        {instance.status === 'declined' && instance.returnNote ? <span className="muted">{instance.returnNote}</span> : null}
-                        {instance.paymentId && !paymentIsDeleted(instance) && instance.status !== 'declined' ? <a href={`#/payments/${instance.paymentId}`}>Open payment</a> : null}
-                        {instance.status === 'disbursed' && instance.receiptName ? (
-                          <span>
-                            {instance.receiptName}
-                            {instance.receiptFileId ? <FileActions fileId={instance.receiptFileId} name={instance.receiptName} type={instance.receiptType} compact /> : null}
-                          </span>
-                        ) : null}
-                      </div>
-                      <StatusBadge map={PAYMENT_INSTANCE_STATUS} status={instanceStatus} />
-                    </div>
-                  )
-                })}
+                {instances.map((instance) => (
+                  <PaymentInstanceLine key={instance.id} instance={{ ...instance, requestId: instance.requestId || request.id }} />
+                ))}
               </div>
             ) : null}
           </div>
