@@ -325,7 +325,7 @@ export function PaymentRequestsCard({ request, user, store, state, locked, addSc
     <article className="card rq-card">
       <div className="rq-payreq-head">
         <h2 className="rq-h2"><Icon name="invoice" size={20} /> Payment Requests <InfoTip label="Payment request instructions">A payment request sits on this requisition. It is separate from the document stages.</InfoTip></h2>
-        {canCreate ? <button className="btn btn-primary" type="button" onClick={() => { setFromPaymentRequestId(''); setForm(EMPTY_FORM); setFormError(''); setOpen(true) }}>REQUEST PAYMENT</button> : null}
+        {canCreate ? <button className="btn btn-primary" type="button" onClick={() => { setFromPaymentRequestId(''); setForm(EMPTY_FORM); setFormError(''); setOpen(true) }}><Icon name="plus" size={16} /> REQUEST PAYMENT</button> : null}
       </div>
       {rows.length ? (
         <div className="rq-payreq-list">
