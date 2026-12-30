@@ -15,7 +15,6 @@ import {
   canDeletePayment,
   payingPaymentRequests,
   paymentReceiverDetails,
-  paymentRequestDetailHash,
   paymentRequestOccurrenceDate,
   paymentRequestOccursInRange,
   paymentRequestScheduleDate,
@@ -124,18 +123,6 @@ export function Payments({ view = 'all', tab = '' }) {
   const visibleScheduledRequests = scheduledOnlyPaymentRequests(state)
     .filter((item) => user.role !== 'requester' || item.requesterId === user.id || isRequestOfficer(user, state.requests.find((request) => request.id === item.requestId)) || item.createdBy === user.id)
     .filter((item) => paymentRequestOccursInRange(item, range.from, range.to))
-  const visibleScheduledRecords = [
-    ...state.schedules
-      .filter((schedule) => schedule.kind === 'payment-request')
-      .map((schedule) => {
-        const item = visibleScheduledRequests.find((row) => row.id === schedule.paymentRequestId || row.scheduleId === schedule.id)
-        return item ? { schedule, item } : null
-      })
-      .filter(Boolean),
-    ...visibleScheduledRequests
-      .filter((item) => !state.schedules.some((schedule) => schedule.kind === 'payment-request' && (schedule.paymentRequestId === item.id || schedule.id === item.scheduleId)))
-      .map((item) => ({ schedule: { id: item.scheduleId || item.id, number: item.number, date: item.scheduleDate, vendorName: item.vendorName, amount: item.amount }, item })),
-  ]
   const payingRequests = payingPaymentRequests(state)
     .filter((item) => user.role !== 'requester' || item.requesterId === user.id || isRequestOfficer(user, state.requests.find((request) => request.id === item.requestId)) || item.createdBy === user.id)
   const visiblePayments = state.payments
@@ -143,8 +130,8 @@ export function Payments({ view = 'all', tab = '' }) {
     .filter((payment) => payment.status === 'confirmed' || (!payment.paymentRequestId && disbursed(payment) > 0))
     .filter((payment) => user.role !== 'requester' || own.has(payment.requestId) || own.has(state.invoices.find((invoice) => invoice.id === payment.invoiceId)?.requestId))
     .filter((payment) => dateInRange(paymentPaidDay(payment), paidFrom, paidTo))
-  const selectedPayments = visibleScheduledRecords
-    .map(({ item }) => paymentForRequestItem(state, item))
+  const selectedPayments = visibleScheduledRequests
+    .map((item) => paymentForRequestItem(state, item))
     .filter((payment) => payment && selected[payment.id])
   const selectedProcessingPayments = payingRequests
     .map((item) => paymentForRequestItem(state, item))
@@ -300,7 +287,7 @@ export function Payments({ view = 'all', tab = '' }) {
         {canSchedules ? (
           <article className="card card-pad" data-panel="schedules">
             <div className="card-head">
-              <h2>Scheduled records</h2>
+              <h2>Scheduled instances</h2>
               {canPay ? (
                 <div className="btn-row">
                   <button className="btn btn-primary" type="button" disabled={!selectedPayments.length} onClick={() => { void payNow() }}>PAY NOW</button>
@@ -310,12 +297,12 @@ export function Payments({ view = 'all', tab = '' }) {
                 </div>
               ) : null}
             </div>
-            {visibleScheduledRecords.length ? visibleScheduledRecords.map(({ schedule, item }) => {
+            {visibleScheduledRequests.length ? visibleScheduledRequests.map((item) => {
               const payment = paymentForRequestItem(state, item)
               const request = state.requests.find((row) => row.id === item.requestId)
-              const shownDate = paymentRequestOccurrenceDate(item, range.from, range.to) || item.scheduleDate || schedule.date
+              const shownDate = paymentRequestOccurrenceDate(item, range.from, range.to) || item.scheduleDate
               return (
-                <div key={schedule.id} className="pay-select-row">
+                <div key={item.id} className="pay-select-row">
                   <label className="pay-select-row">
                     {canPay && payment ? (
                       <input
@@ -327,15 +314,13 @@ export function Payments({ view = 'all', tab = '' }) {
                           else next[payment.id] = true
                           return next
                         })}
-                        aria-label={`Select ${schedule.number}`}
+                        aria-label={`Select ${item.number}`}
                       />
                     ) : <span />}
                     <span>
-                      <a href={`#/payments/${schedule.id}`}>{schedule.number}</a>
-                      {item.number ? <>{' · '}<a href={paymentRequestDetailHash(item.id, 'confirmed')}>{item.number}</a></> : null}
-                      {request?.number ? <>{' · '}<a href={`#/requests/${request.id}`}>{request.number}</a></> : null}
-                      {' · '}{item.vendorName || schedule.vendorName || 'No vendor'}
-                      {' · '}{money(item.amount || schedule.amount)}
+                      <a href={item.paymentId ? `#/payments/${item.paymentId}` : `#/requests/${item.requestId}`}>{item.number}</a>
+                      {' · '}{item.vendorName || 'No vendor'}
+                      {' · '}{money(item.amount)}
                       {' · '}{item.scheduleType === 'one-off' ? `One time · ${formatDate(shownDate)}` : item.scheduleType === 'immediate' ? `Immediate · ${formatDate(shownDate)}` : `${paymentScheduleLabel(item)} · ${formatDate(shownDate)}`}
                       {' · '}<StatusBadge map={{ scheduled: { label: 'Scheduled', tone: 'info' }, processing: { label: 'Processing', tone: 'teal' }, disbursed: { label: 'Paid', tone: 'good' } }} status={item.status} />
                     </span>
@@ -350,7 +335,7 @@ export function Payments({ view = 'all', tab = '' }) {
                   </span>
                 </div>
               )
-            }) : <p className="hint">No scheduled records in this filter.</p>}
+            }) : <p className="hint">No scheduled instances in this filter.</p>}
             {visibleInvoiceSchedules.length ? (
               <>
                 <h2>Invoice schedules</h2>
