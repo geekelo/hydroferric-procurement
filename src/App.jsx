@@ -187,7 +187,7 @@ function Workspace() {
           {build(hash)}
         </Drawer>
       ) : null}
-      {busy ? <LoadingScreen overlay label="Waiting for the API" /> : null}
+      {busy ? <LoadingScreen overlay label="loading...." /> : null}
     </Shell>
   )
 }
