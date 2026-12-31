@@ -15,7 +15,7 @@ import { PAYMENT_TERMS, requestDates, requestMatches, requestTermMatches, reques
 import { projectPageHash } from '../domain/projects.js'
 import { ConfirmDialog, Drawer, Field, InfoTip, Modal, StatusBadge } from './ui.jsx'
 
-export const DOCUMENT_WORKFLOW_INFO = 'Add the first stage with its name and description. After it is created, the stage is locked. Later stages use Add New Stage. Locked stages can be reordered. Accept or reject each document, then approve or disapprove the stage. When the open stage is approved, the next stage opens.'
+export const DOCUMENT_WORKFLOW_INFO = 'Request approval with a stage name and description. After it is created, the stage is locked. Later approvals use Request Approval. Locked stages can be reordered. Accept or reject each document, then approve or disapprove the stage. When the open stage is approved, the next stage opens.'
 import { FileActions, FileViewer } from './FileActions.jsx'
 import { fileAccept, storeUploadedFile } from '../lib/files.js'
 
@@ -392,10 +392,9 @@ export function DocumentWorkflow({ request, allowed = false, onFile = null, focu
           </section>
         )
       }) : <p className="hint">No document stages on this request yet.</p>}
-      {canEditFlow ? <NewStageButton first={!steps.length} onClick={() => setStageFormOpen(true)} /> : null}
+      {canEditFlow ? <NewStageButton onClick={() => setStageFormOpen(true)} /> : null}
       {canEditFlow && stageFormOpen ? (
         <StageCreateForm
-          first={!steps.length}
           name={stageName}
           description={stageDescription}
           onName={setStageName}
@@ -430,19 +429,19 @@ function StageNotice({ tone = 'info', icon, title, action = null, children }) {
   )
 }
 
-function NewStageButton({ onClick, first = false }) {
+function NewStageButton({ onClick }) {
   return (
     <button className="doc-new-stage" type="button" onClick={onClick}>
       <Icon name="plus" size={16} />
-      {first ? 'ADD FIRST STAGE' : 'ADD NEW STAGE'}
+      Request Approval
     </button>
   )
 }
 
-function StageCreateForm({ first = false, name, description, onName, onDescription, onClose, onCreate }) {
+function StageCreateForm({ name, description, onName, onDescription, onClose, onCreate }) {
   const ready = name.trim().length >= 3 && description.trim().length >= 3
   return (
-    <Modal title={first ? 'Add First Stage' : 'Add New Stage'} onClose={onClose}>
+    <Modal title="Request Approval" onClose={onClose}>
       <form
         className="doc-stage-form"
         onSubmit={(event) => {
